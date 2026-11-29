@@ -1,0 +1,1422 @@
+<!DOCTYPE html>
+<html lang="pt" dir="ltr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Handheld OS Launcher</title>
+  <style>
+    :root {
+      --bg-dark: #0d1017;
+      --bg-panel: #161b26;
+      --bg-card: #1e2534;
+      --accent: #3b82f6;
+      --accent-glow: rgba(59, 130, 246, 0.45);
+      --accent-alt: #10b981;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --brightness: 100%;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      background-color: #05070a;
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Container principal que simula diferentes resoluções de handhelds */
+    #console-viewport {
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at top right, #172033 0%, var(--bg-dark) 65%);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+      filter: brightness(var(--brightness));
+      transition: width 0.25s ease, height 0.25s ease, filter 0.15s ease;
+      box-shadow: 0 0 50px rgba(0, 0, 0, 0.9);
+    }
+
+    /* Modos de resolução simulada para teste */
+    #console-viewport.res-640x480 {
+      width: 640px;
+      height: 480px;
+      border: 3px solid #334155;
+      border-radius: 12px;
+    }
+    #console-viewport.res-800x600 {
+      width: 800px;
+      height: 600px;
+      border: 3px solid #334155;
+      border-radius: 12px;
+    }
+    #console-viewport.res-1280x720 {
+      width: 1280px;
+      height: 720px;
+      max-width: 100vw;
+      max-height: 100vh;
+      border: 3px solid #334155;
+      border-radius: 12px;
+    }
+    #console-viewport.res-1920x1080 {
+      width: 1920px;
+      height: 1080px;
+      max-width: 100vw;
+      max-height: 100vh;
+      border: 3px solid #334155;
+      border-radius: 12px;
+    }
+
+    /* ================= TOP BAR ================= */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.75rem 1.25rem;
+      background: rgba(13, 16, 23, 0.85);
+      border-bottom: 1px solid var(--border-subtle);
+      gap: 0.5rem;
+      flex-shrink: 0;
+    }
+
+    .nav-tabs {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      flex-wrap: wrap;
+    }
+
+    .shoulder-badge {
+      background: #283144;
+      color: #cbd5e1;
+      font-size: 0.7rem;
+      font-weight: 800;
+      padding: 0.2rem 0.45rem;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .tab-btn {
+      padding: 0.45rem 0.9rem;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      background: transparent;
+      border: 1px solid transparent;
+      transition: all 0.15s ease;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .tab-btn.active {
+      background: var(--accent);
+      color: #ffffff;
+      box-shadow: 0 0 15px var(--accent-glow);
+    }
+
+    .status-indicators {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .status-pill {
+      display: flex;
+      align-items: center;
+      gap: 0.3rem;
+      background: rgba(255, 255, 255, 0.05);
+      padding: 0.25rem 0.55rem;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+
+    .status-pill.on {
+      color: #38bdf8;
+    }
+
+    .gamepad-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ef4444;
+    }
+    .gamepad-dot.connected {
+      background: #10b981;
+      box-shadow: 0 0 8px #10b981;
+    }
+
+    /* ================= MAIN CONTENT ================= */
+    .main-area {
+      flex: 1;
+      padding: 1.25rem;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      scrollbar-width: none;
+    }
+    .main-area::-webkit-scrollbar {
+      display: none;
+    }
+
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .section-title {
+      font-size: 1.15rem;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+    }
+
+    .section-subtitle {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    /* Grid de Jogos e Apps */
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      gap: 1rem;
+    }
+
+    /* Ajuste fino para telas pequenas (640x480) */
+    #console-viewport.res-640x480 .cards-grid {
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.65rem;
+    }
+    #console-viewport.res-640x480 .card-art {
+      height: 85px;
+    }
+    #console-viewport.res-640x480 .top-bar {
+      padding: 0.5rem 0.75rem;
+    }
+    #console-viewport.res-640x480 .tab-btn {
+      padding: 0.35rem 0.6rem;
+      font-size: 0.75rem;
+    }
+
+    .item-card {
+      background: var(--bg-card);
+      border: 2px solid transparent;
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+      cursor: pointer;
+    }
+
+    .item-card.focused {
+      border-color: var(--accent);
+      transform: translateY(-4px) scale(1.03);
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5), 0 0 18px var(--accent-glow);
+      background: #252f44;
+    }
+
+    .card-art {
+      height: 115px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2.75rem;
+      position: relative;
+    }
+
+    .platform-tag {
+      position: absolute;
+      top: 8px;
+      inset-inline-end: 8px;
+      background: rgba(0, 0, 0, 0.65);
+      color: #fff;
+      font-size: 0.65rem;
+      font-weight: 800;
+      padding: 0.15rem 0.45rem;
+      border-radius: 4px;
+      text-transform: uppercase;
+    }
+
+    .card-info {
+      padding: 0.7rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+
+    .card-title {
+      font-size: 0.88rem;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .card-meta {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    /* ================= LISTAS (MÍDIA E CONFIGURAÇÕES) ================= */
+    .settings-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+      max-width: 820px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .list-row {
+      background: var(--bg-card);
+      border: 2px solid transparent;
+      border-radius: 10px;
+      padding: 0.75rem 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      transition: all 0.12s ease;
+      cursor: pointer;
+    }
+
+    .list-row.focused {
+      border-color: var(--accent);
+      background: #252f44;
+      transform: scale(1.015);
+      box-shadow: 0 0 15px var(--accent-glow);
+    }
+
+    .row-left {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .row-icon {
+      font-size: 1.3rem;
+      width: 32px;
+      text-align: center;
+    }
+
+    .row-label {
+      font-weight: 700;
+      font-size: 0.92rem;
+    }
+
+    .row-desc {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+
+    .row-value {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-weight: 700;
+      font-size: 0.88rem;
+      color: #60a5fa;
+    }
+
+    .slider-bar {
+      width: 110px;
+      height: 8px;
+      background: #0f172a;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .slider-fill {
+      height: 100%;
+      background: var(--accent);
+      transition: width 0.1s ease;
+    }
+
+    .toggle-pill {
+      padding: 0.2rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 800;
+      background: #334155;
+      color: #94a3b8;
+    }
+    .toggle-pill.active {
+      background: var(--accent-alt);
+      color: #052e16;
+    }
+
+    /* ================= MEDIA PLAYER INTEGRADO ================= */
+    .media-container {
+      display: grid;
+      grid-template-columns: 1fr 1.1fr;
+      gap: 1rem;
+      height: 100%;
+      min-height: 240px;
+    }
+
+    #console-viewport.res-640x480 .media-container {
+      grid-template-columns: 1fr;
+    }
+
+    .media-player-box {
+      background: #0a0d14;
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+
+    #media-visualizer {
+      width: 100%;
+      height: 140px;
+      background: #05070a;
+      border-radius: 8px;
+      border: 1px solid rgba(59, 130, 246, 0.25);
+    }
+
+    .media-controls-hint {
+      display: flex;
+      gap: 0.75rem;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    /* ================= OVERLAY MODAL (WI-FI / BT / LAUNCH) ================= */
+    .modal-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(5, 7, 12, 0.88);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 1rem;
+    }
+
+    .modal-overlay.open {
+      display: flex;
+    }
+
+    .modal-card {
+      background: var(--bg-panel);
+      border: 2px solid var(--accent);
+      border-radius: 14px;
+      width: 100%;
+      max-width: 480px;
+      padding: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8);
+    }
+
+    /* Teclado Virtual para Gamepad (Wi-Fi Password) */
+    .vk-display {
+      background: #090c12;
+      border: 1px solid #334155;
+      padding: 0.6rem 0.8rem;
+      border-radius: 8px;
+      font-family: monospace;
+      font-size: 1rem;
+      color: #38bdf8;
+      min-height: 38px;
+    }
+
+    .vk-grid {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      gap: 4px;
+    }
+
+    .vk-key {
+      background: #1e293b;
+      border: 1px solid transparent;
+      border-radius: 5px;
+      padding: 0.45rem 0;
+      text-align: center;
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+
+    .vk-key.focused {
+      background: var(--accent);
+      color: #fff;
+      transform: scale(1.1);
+    }
+
+    /* ================= BOTTOM BAR ================= */
+    .bottom-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.55rem 1.25rem;
+      background: rgba(10, 12, 18, 0.95);
+      border-top: 1px solid var(--border-subtle);
+      font-size: 0.78rem;
+      flex-shrink: 0;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .btn-hints {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    .hint-item {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      color: #cbd5e1;
+      font-weight: 600;
+    }
+
+    .btn-circle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      font-size: 0.7rem;
+      font-weight: 900;
+      color: #fff;
+    }
+    .btn-a { background: #10b981; }
+    .btn-b { background: #ef4444; }
+    .btn-x { background: #3b82f6; }
+    .btn-y { background: #f59e0b; }
+    .btn-dpad {
+      background: #334155;
+      border-radius: 4px;
+      padding: 0 5px;
+      width: auto;
+    }
+
+    .test-helper {
+      color: var(--text-muted);
+      font-size: 0.72rem;
+    }
+  </style>
+</head>
+<body>
+
+<div id="console-viewport" class="res-full">
+  <!-- TOP BAR -->
+  <header class="top-bar">
+    <nav class="nav-tabs" id="nav-tabs">
+      <span class="shoulder-badge">L1 / Q</span>
+      <button class="tab-btn active" data-tab="0" id="tab-games">JOGOS</button>
+      <button class="tab-btn" data-tab="1" id="tab-apps">APLICATIVOS</button>
+      <button class="tab-btn" data-tab="2" id="tab-media">MÍDIA PLAYER</button>
+      <button class="tab-btn" data-tab="3" id="tab-settings">CONFIGURAÇÕES</button>
+      <span class="shoulder-badge">R1 / E</span>
+    </nav>
+
+    <div class="status-indicators">
+      <div class="status-pill" id="status-gamepad" title="Estado do Controle">
+        <span class="gamepad-dot" id="gp-dot"></span>
+        <span id="gp-label">Teclado</span>
+      </div>
+      <div class="status-pill on" id="status-wifi">📶 <span id="wifi-ssid-badge">Wi-Fi</span></div>
+      <div class="status-pill" id="status-bt">ᛒ <span id="bt-badge">OFF</span></div>
+      <div class="status-pill" id="status-res">1280×720</div>
+      <div class="status-pill" id="status-clock">15:30</div>
+    </div>
+  </header>
+
+  <!-- MAIN VIEWPORT -->
+  <main class="main-area" id="main-area">
+    <!-- Conteúdo renderizado dinamicamente via JS -->
+  </main>
+
+  <!-- MODAL DE AÇÕES (WI-FI, BLUETOOTH, EXECUÇÃO, TESTE DE CONTROLE) -->
+  <div class="modal-overlay" id="modal-overlay">
+    <div class="modal-card" id="modal-content"></div>
+  </div>
+
+  <!-- BOTTOM BAR -->
+  <footer class="bottom-bar">
+    <div class="btn-hints">
+      <div class="hint-item"><span class="btn-circle btn-dpad">D-Pad / Setas</span> <span id="hint-nav">Navegar</span></div>
+      <div class="hint-item"><span class="btn-circle btn-a">A</span> <span id="hint-select">Selecionar (Enter)</span></div>
+      <div class="hint-item"><span class="btn-circle btn-b">B</span> <span id="hint-back">Voltar (Esc)</span></div>
+      <div class="hint-item"><span class="btn-circle btn-x">X</span> <span id="hint-res">Resolução (R)</span></div>
+    </div>
+    <div class="test-helper" id="test-helper-text">
+      Conecte um Gamepad USB/BT ou use Setas + Enter/Esc + Q/E
+    </div>
+  </footer>
+</div>
+
+<script>
+  // =========================================================================
+  // 1. MULTI-IDIOMA: 10 LÍNGUAS MAIS FALADAS DO MUNDO (COM SUPORTE RTL)
+  // =========================================================================
+  const LANGUAGES = [
+    {
+      code: "pt", name: "Português", dir: "ltr",
+      games: "JOGOS", apps: "APLICATIVOS", media: "MÍDIA PLAYER", settings: "CONFIGURAÇÕES",
+      nav: "Navegar", select: "Selecionar", back: "Voltar", resSwitch: "Tela",
+      gamesSub: "Biblioteca de Emuladores & ROMs", appsSub: "Utilitários e Ferramentas do Sistema",
+      mediaSub: "Reprodutor Nativo de Áudio e Vídeo (Controle Físico)", settingsSub: "Hardware, Rede, Tela e Controles",
+      wifi: "Wi-Fi", bt: "Bluetooth", brightness: "Brilho da Tela", volume: "Volume Principal",
+      language: "Idioma do Sistema", resolution: "Simulador de Resolução", gamepadTest: "Testador de Botões / Controle",
+      on: "ATIVADO", off: "DESATIVADO", playing: "Reproduzindo", paused: "Pausado", stopped: "Parado",
+      launching: "Iniciando processo...", pressB: "Pressione [B] ou [ESC] para fechar",
+      wifiScan: "Redes Wi-Fi Disponíveis", btScan: "Dispositivos Bluetooth", enterPass: "Senha (Use D-Pad + A):"
+    },
+    {
+      code: "en", name: "English", dir: "ltr",
+      games: "GAMES", apps: "APPS", media: "MEDIA PLAYER", settings: "SETTINGS",
+      nav: "Navigate", select: "Select", back: "Back", resSwitch: "Screen",
+      gamesSub: "Emulators & ROMs Library", appsSub: "System Utilities & Homebrew",
+      mediaSub: "Built-in Audio & Video Player (Gamepad Driven)", settingsSub: "Hardware, Network, Display & Controls",
+      wifi: "Wi-Fi", bt: "Bluetooth", brightness: "Screen Brightness", volume: "Master Volume",
+      language: "System Language", resolution: "Resolution Simulator", gamepadTest: "Gamepad Input Tester",
+      on: "ON", off: "OFF", playing: "Playing", paused: "Paused", stopped: "Stopped",
+      launching: "Launching process...", pressB: "Press [B] or [ESC] to close",
+      wifiScan: "Available Wi-Fi Networks", btScan: "Bluetooth Devices", enterPass: "Password (Use D-Pad + A):"
+    },
+    {
+      code: "zh", name: "中文 (Mandarin)", dir: "ltr",
+      games: "游戏", apps: "应用程序", media: "媒体播放器", settings: "设置",
+      nav: "导航", select: "选择", back: "返回", resSwitch: "分辨率",
+      gamesSub: "模拟器与游戏库", appsSub: "系统工具与软件",
+      mediaSub: "内置音视频播放器（手柄控制）", settingsSub: "硬件、网络、显示与控制器",
+      wifi: "无线网络 (Wi-Fi)", bt: "蓝牙 (Bluetooth)", brightness: "屏幕亮度", volume: "主音量",
+      language: "系统语言", resolution: "分辨率模拟器", gamepadTest: "手柄按键测试",
+      on: "开启", off: "关闭", playing: "正在播放", paused: "已暂停", stopped: "已停止",
+      launching: "正在启动...", pressB: "按 [B] 或 [ESC] 关闭",
+      wifiScan: "可用 Wi-Fi 网络", btScan: "蓝牙设备", enterPass: "输入密码 (方向键 + A):"
+    },
+    {
+      code: "hi", name: "हिन्दी (Hindi)", dir: "ltr",
+      games: "गेम्स", apps: "ऐप्स", media: "मीडिया प्लेयर", settings: "सेटिंग्स",
+      nav: "नेविगेट", select: "चुनें", back: "पीछे", resSwitch: "स्क्रीन",
+      gamesSub: "एम्यूलेटर और गेम्स लाइब्रेरी", appsSub: "सिस्टम टूल्स और ऐप्स",
+      mediaSub: "इनबिल्ट ऑडियो और वीडियो प्लेयर", settingsSub: "हार्डवेयर, नेटवर्क, डिस्प्ले और कंट्रोल",
+      wifi: "वाई-फाई", bt: "ब्लूटूथ", brightness: "स्क्रीन चमक", volume: "मुख्य आवाज़",
+      language: "सिस्टम भाषा", resolution: "रिज़ॉल्यूशन सिम्युलेटर", gamepadTest: "गेमपैड बटन टेस्टर",
+      on: "चालू", off: "बंद", playing: "चल रहा है", paused: "रुका हुआ", stopped: "बंद",
+      launching: "शुरू हो रहा है...", pressB: "बंद करने के लिए [B] दबाएं",
+      wifiScan: "उपलब्ध वाई-फाई नेटवर्क", btScan: "ब्लूटूथ डिवाइस", enterPass: "पासवर्ड दर्ज करें:"
+    },
+    {
+      code: "es", name: "Español", dir: "ltr",
+      games: "JUEGOS", apps: "APLICACIONES", media: "MULTIMEDIA", settings: "AJUSTES",
+      nav: "Navegar", select: "Seleccionar", back: "Volver", resSwitch: "Pantalla",
+      gamesSub: "Biblioteca de Emuladores y ROMs", appsSub: "Utilidades y Herramientas",
+      mediaSub: "Reproductor Nativo de Audio y Video", settingsSub: "Hardware, Red, Pantalla y Controles",
+      wifi: "Wi-Fi", bt: "Bluetooth", brightness: "Brillo de Pantalla", volume: "Volumen Principal",
+      language: "Idioma del Sistema", resolution: "Simulador de Resolución", gamepadTest: "Probador de Mando",
+      on: "ACTIVADO", off: "DESACTIVADO", playing: "Reproduciendo", paused: "Pausado", stopped: "Detenido",
+      launching: "Iniciando proceso...", pressB: "Pulsa [B] o [ESC] para cerrar",
+      wifiScan: "Redes Wi-Fi Disponibles", btScan: "Dispositivos Bluetooth", enterPass: "Contraseña (D-Pad + A):"
+    },
+    {
+      code: "fr", name: "Français", dir: "ltr",
+      games: "JEUX", apps: "APPLICATIONS", media: "LECTEUR MÉDIA", settings: "PARAMÈTRES",
+      nav: "Naviguer", select: "Choisir", back: "Retour", resSwitch: "Écran",
+      gamesSub: "Bibliothèque d'Émulateurs et ROMs", appsSub: "Utilitaires Système",
+      mediaSub: "Lecteur Audio et Vidéo Intégré", settingsSub: "Matériel, Réseau, Affichage et Contrôles",
+      wifi: "Wi-Fi", bt: "Bluetooth", brightness: "Luminosité", volume: "Volume Principal",
+      language: "Langue du Système", resolution: "Simulateur de Résolution", gamepadTest: "Testeur de Manette",
+      on: "ACTIVÉ", off: "DÉSACTIVÉ", playing: "Lecture", paused: "En pause", stopped: "Arrêté",
+      launching: "Lancement en cours...", pressB: "Appuyez sur [B] pour fermer",
+      wifiScan: "Réseaux Wi-Fi Disponibles", btScan: "Appareils Bluetooth", enterPass: "Mot de passe :"
+    },
+    {
+      code: "ar", name: "العربية (Arabic)", dir: "rtl",
+      games: "الألعاب", apps: "التطبيقات", media: "مشغل الوسائط", settings: "الإعدادات",
+      nav: "تنقل", select: "تحديد", back: "رجوع", resSwitch: "الشاشة",
+      gamesSub: "مكتبة المحاكيات والألعاب", appsSub: "أدوات النظام والتطبيقات",
+      mediaSub: "مشغل الصوت والفيديو المدمج", settingsSub: "الأجهزة والشبكة والشاشة والتحكم",
+      wifi: "واي فاي", bt: "بلوتوث", brightness: "سطوع الشاشة", volume: "مستوى الصوت",
+      language: "لغة النظام", resolution: "محاكي الدقة", gamepadTest: "اختبار أزرار التحكم",
+      on: "مفعل", off: "معطل", playing: "قيد التشغيل", paused: "متوقف مؤقتاً", stopped: "متوقف",
+      launching: "جاري التشغيل...", pressB: "اضغط [B] للإغلاق",
+      wifiScan: "شبكات الواي فاي المتاحة", btScan: "أجهزة البلوتوث", enterPass: "كلمة المرور:"
+    },
+    {
+      code: "bn", name: "বাংলা (Bengali)", dir: "ltr",
+      games: "গেমস", apps: "অ্যাপস", media: "মিডিয়া প্লেয়ার", settings: "সেটিংস",
+      nav: "নেভিগেট", select: "নির্বাচন", back: "ফিরে যান", resSwitch: "স্ক্রিন",
+      gamesSub: "এমুলেটর এবং গেম লাইব্রেরি", appsSub: "সিস্টেম ইউটিলিটি",
+      mediaSub: "বিল্ট-ইন অডিও ও ভিডিও প্লেয়ার", settingsSub: "হার্ডওয়্যার, নেটওয়ার্ক এবং কন্ট্রোল",
+      wifi: "ওয়াই-ফাই", bt: "ব্লুটুথ", brightness: "স্ক্রিনের উজ্জ্বলতা", volume: "ভলিউম",
+      language: "সিস্টেমের ভাষা", resolution: "রেজোলিউশন সিমুলেটর", gamepadTest: "গেমপ্যাড টেস্টার",
+      on: "চালু", off: "বন্ধ", playing: "চলছে", paused: "বিরতি", stopped: "বন্ধ",
+      launching: "চালু হচ্ছে...", pressB: "বন্ধ করতে [B] চাপুন",
+      wifiScan: "উপলব্ধ ওয়াই-ফাই নেটওয়ার্ক", btScan: "ব্লুটুথ ডিভাইস", enterPass: "পাসওয়ার্ড দিন:"
+    },
+    {
+      code: "ru", name: "Русский", dir: "ltr",
+      games: "ИГРЫ", apps: "ПРИЛОЖЕНИЯ", media: "МЕДИАПЛЕЕР", settings: "НАСТРОЙКИ",
+      nav: "Навигация", select: "Выбрать", back: "Назад", resSwitch: "Экран",
+      gamesSub: "Библиотека эмуляторов и ROM", appsSub: "Системные утилиты",
+      mediaSub: "Встроенный аудио и видео плеер", settingsSub: "Оборудование, сеть, экран и управление",
+      wifi: "Wi-Fi", bt: "Bluetooth", brightness: "Яркость экрана", volume: "Громкость",
+      language: "Язык системы", resolution: "Симулятор разрешения", gamepadTest: "Тест геймпада",
+      on: "ВКЛ", off: "ВЫКЛ", playing: "Воспроизведение", paused: "Пауза", stopped: "Остановлено",
+      launching: "Запуск...", pressB: "Нажмите [B] для закрытия",
+      wifiScan: "Доступные сети Wi-Fi", btScan: "Устройства Bluetooth", enterPass: "Введите пароль:"
+    },
+    {
+      code: "ur", name: "اردو (Urdu)", dir: "rtl",
+      games: "گیمز", apps: "ایپس", media: "میڈیا پلیئر", settings: "ترتیبات",
+      nav: "نیویگیٹ", select: "منتخب کریں", back: "واپس", resSwitch: "اسکرین",
+      gamesSub: "ایمولیٹرز اور گیمز لائبریری", appsSub: "سسٹم ٹولز اور ایپس",
+      mediaSub: "بلٹ ان آڈیو اور ویڈیو پلیئر", settingsSub: "ہارڈ ویئر، نیٹ ورک اور کنٹرولز",
+      wifi: "وائی فائی", bt: "بلوٹوتھ", brightness: "اسکرین کی چمک", volume: "آواز",
+      language: "سسٹم کی زبان", resolution: "ریزولوشن سمیلیٹر", gamepadTest: "گیم پیڈ ٹیسٹر",
+      on: "آن", off: "آف", playing: "چل رہا ہے", paused: "رکا ہوا", stopped: "بند",
+      launching: "شروع ہو رہا ہے...", pressB: "بند کرنے کے لیے [B] دبائیں",
+      wifiScan: "دستیاب وائی فائی نیٹ ورکس", btScan: "بلوٹوتھ ڈیوائسز", enterPass: "پاس ورڈ درج کریں:"
+    }
+  ];
+
+  // =========================================================================
+  // 2. DADOS DO SISTEMA (JOGOS, APPS, MÍDIAS, REDES)
+  // =========================================================================
+  const GAMES_DATA = [
+    { title: "Super Mario World", sys: "SNES", time: "14h 20m", bg: "linear-gradient(135deg, #ef4444, #b91c1c)", icon: "🍄" },
+    { title: "God of War: Chains", sys: "PSP", time: "8h 45m", bg: "linear-gradient(135deg, #991b1b, #450a0a)", icon: "⚔️" },
+    { title: "Sonic Mania Plus", sys: "PORT", time: "22h 10m", bg: "linear-gradient(135deg, #2563eb, #1d4ed8)", icon: "💨" },
+    { title: "Castlevania: SotN", sys: "PS1", time: "19h 05m", bg: "linear-gradient(135deg, #6d28d9, #3b0764)", icon: "🦇" },
+    { title: "Pokémon Emerald", sys: "GBA", time: "41h 30m", bg: "linear-gradient(135deg, #059669, #064e3b)", icon: "🐉" },
+    { title: "Metal Slug X", sys: "ARCADE", time: "5h 15m", bg: "linear-gradient(135deg, #d97706, #78350f)", icon: "🎖️" },
+    { title: "Chrono Trigger", sys: "SNES", time: "32h 00m", bg: "linear-gradient(135deg, #0284c7, #0c4a6e)", icon: "⏳" },
+    { title: "Stardew Valley", sys: "PORT", time: "64h 50m", bg: "linear-gradient(135deg, #65a30d, #365314)", icon: "🌾" }
+  ];
+
+  const APPS_DATA = [
+    { title: "PortMaster", sys: "LINUX", desc: "Gerenciador de Ports Nativos", bg: "linear-gradient(135deg, #0ea5e9, #0369a1)", icon: "🚀" },
+    { title: "DinguxCommander", sys: "FILE", desc: "Gerenciador de Arquivos Dual-Pane", bg: "linear-gradient(135deg, #eab308, #a16207)", icon: "📂" },
+    { title: "Moonlight QT", sys: "STREAM", desc: "Streaming de PC via Rede Local", bg: "linear-gradient(135deg, #8b5cf6, #5b21b6)", icon: "🖥️" },
+    { title: "RetroArch Config", sys: "CORE", desc: "Configuração Avançada de Núcleos", bg: "linear-gradient(135deg, #475569, #1e293b)", icon: "🕹️" },
+    { title: "Terminal SSH", sys: "SHELL", desc: "Acesso Root / Linha de Comando", bg: "linear-gradient(135deg, #10b981, #047857)", icon: "💻" },
+    { title: "Theme Downloader", sys: "UI", desc: "Temas e Pacotes de Ícones", bg: "linear-gradient(135deg, #ec4899, #9d174d)", icon: "🎨" }
+  ];
+
+  const MEDIA_DATA = [
+    { title: "Synthwave Retro Drive.mp3", type: "AUDIO", duration: "03:42", freq: [261.63, 329.63, 392.00, 523.25], icon: "🎵" },
+    { title: "8-Bit Boss Battle Theme.ogg", type: "AUDIO", duration: "02:15", freq: [220.00, 261.63, 329.63, 440.00], icon: "🎼" },
+    { title: "Handheld Boot Intro.mp4", type: "VIDEO", duration: "00:45", freq: [293.66, 369.99, 440.00, 587.33], icon: "🎬" },
+    { title: "Gameplay Demo 60FPS.mp4", type: "VIDEO", duration: "04:10", freq: [196.00, 246.94, 293.66, 392.00], icon: "📹" }
+  ];
+
+  const RESOLUTIONS = [
+    { id: "res-full", label: "Auto / Fullscreen" },
+    { id: "res-640x480", label: "640×480 (R36S / 4:3)" },
+    { id: "res-800x600", label: "800×600 (SVGA / 4:3)" },
+    { id: "res-1280x720", label: "1280×720 (Powkiddy X55)" },
+    { id: "res-1920x1080", label: "1920×1080 (Full HD)" }
+  ];
+
+  const WIFI_NETWORKS = [
+    { ssid: "Home_5G_Fiber", signal: "95%", secured: true },
+    { ssid: "Handheld_Hotspot", signal: "82%", secured: true },
+    { ssid: "RetroGaming_Free", signal: "60%", secured: false }
+  ];
+
+  const BT_DEVICES = [
+    { name: "8BitDo Pro 2 Gamepad", type: "Controller", paired: true },
+    { name: "Sony WH-1000XM4", type: "Audio", paired: false },
+    { name: "JBL Go 3 Portable", type: "Speaker", paired: false }
+  ];
+
+  // =========================================================================
+  // 3. ESTADO GLOBAL DO LAUNCHER
+  // =========================================================================
+  const state = {
+    langIdx: 0,
+    tab: 0, // 0: Jogos, 1: Apps, 2: Mídia, 3: Config
+    focusIdx: 0,
+    resIdx: 0,
+    wifiOn: true,
+    connectedWifi: "Home_5G_Fiber",
+    btOn: false,
+    connectedBt: null,
+    brightness: 100,
+    volume: 75,
+    // Media Player
+    mediaIdx: 0,
+    isPlaying: false,
+    mediaProgress: 0,
+    // Modal
+    modalType: null, // 'wifi', 'bt', 'vk', 'launch', 'gptest'
+    modalFocusIdx: 0,
+    vkText: "",
+    targetWifiSsid: "",
+    lastGpButtons: []
+  };
+
+  // =========================================================================
+  // 4. MOTOR DE ÁUDIO WEB (PARA O MEDIA PLAYER INTEGRADO FUNCIONAR SEM ARQUIVOS EXTERNOS)
+  // =========================================================================
+  let audioCtx = null;
+  let synthInterval = null;
+
+  function startSynthAudio(freqs) {
+    stopSynthAudio();
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      let step = 0;
+      synthInterval = setInterval(() => {
+        if (!state.isPlaying) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = MEDIA_DATA[state.mediaIdx].type === "VIDEO" ? "triangle" : "square";
+        osc.frequency.setValueAtTime(freqs[step % freqs.length], audioCtx.currentTime);
+        const vol = (state.volume / 100) * 0.08;
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.22);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.23);
+        step++;
+        state.mediaProgress = (state.mediaProgress + 2) % 100;
+      }, 260);
+    } catch (e) {}
+  }
+
+  function stopSynthAudio() {
+    if (synthInterval) {
+      clearInterval(synthInterval);
+      synthInterval = null;
+    }
+  }
+
+  // =========================================================================
+  // 5. RENDERIZAÇÃO DA INTERFACE
+  // =========================================================================
+  const viewport = document.getElementById("console-viewport");
+  const mainArea = document.getElementById("main-area");
+  const modalOverlay = document.getElementById("modal-overlay");
+  const modalContent = document.getElementById("modal-content");
+
+  function t() {
+    return LANGUAGES[state.langIdx];
+  }
+
+  function updateSystemUI() {
+    const lang = t();
+    document.documentElement.lang = lang.code;
+    document.documentElement.dir = lang.dir;
+
+    // Abas
+    document.getElementById("tab-games").textContent = lang.games;
+    document.getElementById("tab-apps").textContent = lang.apps;
+    document.getElementById("tab-media").textContent = lang.media;
+    document.getElementById("tab-settings").textContent = lang.settings;
+
+    document.querySelectorAll(".tab-btn").forEach((btn, i) => {
+      btn.classList.toggle("active", i === state.tab);
+    });
+
+    // Dicas inferiores
+    document.getElementById("hint-nav").textContent = lang.nav;
+    document.getElementById("hint-select").textContent = lang.select;
+    document.getElementById("hint-back").textContent = lang.back;
+    document.getElementById("hint-res").textContent = lang.resSwitch;
+
+    // Status superiores
+    const wifiBadge = document.getElementById("status-wifi");
+    wifiBadge.classList.toggle("on", state.wifiOn);
+    document.getElementById("wifi-ssid-badge").textContent = state.wifiOn ? (state.connectedWifi || lang.on) : lang.off;
+
+    const btBadge = document.getElementById("status-bt");
+    btBadge.classList.toggle("on", state.btOn);
+    document.getElementById("bt-badge").textContent = state.btOn ? (state.connectedBt || lang.on) : lang.off;
+
+    // Brilho e Resolução
+    viewport.style.setProperty("--brightness", `${state.brightness}%`);
+    RESOLUTIONS.forEach(r => viewport.classList.remove(r.id));
+    viewport.classList.add(RESOLUTIONS[state.resIdx].id);
+    document.getElementById("status-res").textContent = RESOLUTIONS[state.resIdx].label.split(" ")[0];
+  }
+
+  function renderMainContent() {
+    updateSystemUI();
+    const lang = t();
+
+    if (state.tab === 0) {
+      // ABA JOGOS
+      mainArea.innerHTML = `
+        <div class="section-header">
+          <div>
+            <div class="section-title">${lang.games}</div>
+            <div class="section-subtitle">${lang.gamesSub}</div>
+          </div>
+          <div class="section-subtitle">${state.focusIdx + 1} / ${GAMES_DATA.length}</div>
+        </div>
+        <div class="cards-grid">
+          ${GAMES_DATA.map((g, idx) => `
+            <div class="item-card ${idx === state.focusIdx ? 'focused' : ''}" data-idx="${idx}">
+              <div class="card-art" style="background: ${g.bg}">
+                <span class="platform-tag">${g.sys}</span>
+                <span>${g.icon}</span>
+              </div>
+              <div class="card-info">
+                <div class="card-title">${g.title}</div>
+                <div class="card-meta">⏱ ${g.time}</div>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    } else if (state.tab === 1) {
+      // ABA APLICATIVOS (SEPARADOS DOS JOGOS)
+      mainArea.innerHTML = `
+        <div class="section-header">
+          <div>
+            <div class="section-title">${lang.apps}</div>
+            <div class="section-subtitle">${lang.appsSub}</div>
+          </div>
+          <div class="section-subtitle">${state.focusIdx + 1} / ${APPS_DATA.length}</div>
+        </div>
+        <div class="cards-grid">
+          ${APPS_DATA.map((a, idx) => `
+            <div class="item-card ${idx === state.focusIdx ? 'focused' : ''}" data-idx="${idx}">
+              <div class="card-art" style="background: ${a.bg}">
+                <span class="platform-tag">${a.sys}</span>
+                <span>${a.icon}</span>
+              </div>
+              <div class="card-info">
+                <div class="card-title">${a.title}</div>
+                <div class="card-meta">${a.desc}</div>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    } else if (state.tab === 2) {
+      // ABA MEDIA PLAYER INTEGRADO
+      const currentMedia = MEDIA_DATA[state.mediaIdx];
+      mainArea.innerHTML = `
+        <div class="section-header">
+          <div>
+            <div class="section-title">${lang.media}</div>
+            <div class="section-subtitle">${lang.mediaSub}</div>
+          </div>
+        </div>
+        <div class="media-container">
+          <div class="settings-list" style="margin: 0;">
+            ${MEDIA_DATA.map((m, idx) => `
+              <div class="list-row ${idx === state.focusIdx ? 'focused' : ''}" data-idx="${idx}">
+                <div class="row-left">
+                  <span class="row-icon">${m.icon}</span>
+                  <div>
+                    <div class="row-label">${m.title}</div>
+                    <div class="row-desc">${m.type} • ${m.duration}</div>
+                  </div>
+                </div>
+                <div class="row-value">${idx === state.mediaIdx && state.isPlaying ? '🔊' : '▶'}</div>
+              </div>
+            `).join("")}
+          </div>
+
+          <div class="media-player-box">
+            <canvas id="media-visualizer" width="400" height="140"></canvas>
+            <div style="text-align: center; width: 100%;">
+              <div style="font-weight: 800; font-size: 0.95rem;">${currentMedia.icon} ${currentMedia.title}</div>
+              <div style="font-size: 0.78rem; color: #38bdf8; margin-top: 2px;">
+                ${state.isPlaying ? lang.playing : lang.paused} • ${currentMedia.duration}
+              </div>
+              <div class="slider-bar" style="width: 100%; margin-top: 8px;">
+                <div class="slider-fill" style="width: ${state.mediaProgress}%;"></div>
+              </div>
+            </div>
+            <div class="media-controls-hint">
+              <span>[A] Play/Pause</span>
+              <span>[◀/▶] Seek</span>
+              <span>[B] Stop</span>
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (state.tab === 3) {
+      // ABA CONFIGURAÇÕES E CONTROLES DO DISPOSITIVO
+      const settingsItems = [
+        {
+          icon: "📶", label: lang.wifi,
+          desc: state.wifiOn ? `Conectado: ${state.connectedWifi || "Nenhuma"} (A: Redes)` : "Rádio Wi-Fi desligado",
+          right: `<span class="toggle-pill ${state.wifiOn ? 'active' : ''}">${state.wifiOn ? lang.on : lang.off}</span>`
+        },
+        {
+          icon: "ᛒ", label: lang.bt,
+          desc: state.btOn ? `Pareado: ${state.connectedBt || "Nenhum"} (A: Dispositivos)` : "Rádio Bluetooth desligado",
+          right: `<span class="toggle-pill ${state.btOn ? 'active' : ''}">${state.btOn ? lang.on : lang.off}</span>`
+        },
+        {
+          icon: "☀️", label: lang.brightness,
+          desc: "Use ◀ / ▶ para ajustar o backlight",
+          right: `<div class="slider-bar"><div class="slider-fill" style="width:${state.brightness}%"></div></div><span>${state.brightness}%</span>`
+        },
+        {
+          icon: "🔊", label: lang.volume,
+          desc: "Use ◀ / ▶ para ajustar o som ALSA/Pulse",
+          right: `<div class="slider-bar"><div class="slider-fill" style="width:${state.volume}%"></div></div><span>${state.volume}%</span>`
+        },
+        {
+          icon: "🌐", label: lang.language,
+          desc: "10 idiomas mais falados (◀ / ▶)",
+          right: `<span>◀ ${lang.name} ▶</span>`
+        },
+        {
+          icon: "🖥️", label: lang.resolution,
+          desc: "Testar escalonamento R36S / X55 / 1080p",
+          right: `<span>◀ ${RESOLUTIONS[state.resIdx].label} ▶</span>`
+        },
+        {
+          icon: "🎮", label: lang.gamepadTest,
+          desc: "Verificar eixos analógicos, D-Pad e botões",
+          right: `<span>[A] Abrir ➔</span>`
+        }
+      ];
+
+      mainArea.innerHTML = `
+        <div class="section-header">
+          <div>
+            <div class="section-title">${lang.settings}</div>
+            <div class="section-subtitle">${lang.settingsSub}</div>
+          </div>
+        </div>
+        <div class="settings-list">
+          ${settingsItems.map((item, idx) => `
+            <div class="list-row ${idx === state.focusIdx ? 'focused' : ''}" data-idx="${idx}">
+              <div class="row-left">
+                <span class="row-icon">${item.icon}</span>
+                <div>
+                  <div class="row-label">${item.label}</div>
+                  <div class="row-desc">${item.desc}</div>
+                </div>
+              </div>
+              <div class="row-value">${item.right}</div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    }
+
+    // Garante que o item focado fique visível no scroll
+    const focusedEl = mainArea.querySelector(".focused");
+    if (focusedEl) {
+      focusedEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }
+
+  // =========================================================================
+  // 6. MODAIS INTERATIVOS (WI-FI + TECLADO VIRTUAL, BLUETOOTH, LAUNCH, GP TEST)
+  // =========================================================================
+  const VK_CHARS = "1234567890QWERTYUIOPASDFGHJKL@ZXCVBNM._-⌫✓".split("");
+
+  function renderModal() {
+    const lang = t();
+    if (!state.modalType) {
+      modalOverlay.classList.remove("open");
+      return;
+    }
+    modalOverlay.classList.add("open");
+
+    if (state.modalType === "wifi") {
+      modalContent.innerHTML = `
+        <div class="section-title">📶 ${lang.wifiScan}</div>
+        <div class="settings-list">
+          ${WIFI_NETWORKS.map((net, i) => `
+            <div class="list-row ${i === state.modalFocusIdx ? 'focused' : ''}">
+              <div class="row-left">
+                <span>${net.secured ? '🔒' : '🔓'}</span>
+                <span class="row-label">${net.ssid}</span>
+              </div>
+              <span class="row-value">${net.signal}</span>
+            </div>
+          `).join("")}
+        </div>
+        <div class="section-subtitle">${lang.pressB}</div>
+      `;
+    } else if (state.modalType === "vk") {
+      modalContent.innerHTML = `
+        <div class="section-title">🔒 ${state.targetWifiSsid}</div>
+        <div class="section-subtitle">${lang.enterPass}</div>
+        <div class="vk-display">${state.vkText || "_"}</div>
+        <div class="vk-grid">
+          ${VK_CHARS.map((ch, i) => `
+            <div class="vk-key ${i === state.modalFocusIdx ? 'focused' : ''}">${ch}</div>
+          `).join("")}
+        </div>
+        <div class="section-subtitle">${lang.pressB}</div>
+      `;
+    } else if (state.modalType === "bt") {
+      modalContent.innerHTML = `
+        <div class="section-title">ᛒ ${lang.btScan}</div>
+        <div class="settings-list">
+          ${BT_DEVICES.map((dev, i) => `
+            <div class="list-row ${i === state.modalFocusIdx ? 'focused' : ''}">
+              <div class="row-left">
+                <span>🎧</span>
+                <div>
+                  <div class="row-label">${dev.name}</div>
+                  <div class="row-desc">${dev.type}</div>
+                </div>
+              </div>
+              <span class="row-value">${state.connectedBt === dev.name ? '✔ Conectado' : 'Conectar'}</span>
+            </div>
+          `).join("")}
+        </div>
+        <div class="section-subtitle">${lang.pressB}</div>
+      `;
+    } else if (state.modalType === "launch") {
+      modalContent.innerHTML = `
+        <div style="text-align: center; padding: 1.5rem 0;">
+          <div style="font-size: 3.5rem; margin-bottom: 0.75rem;">${state.launchItem.icon}</div>
+          <div class="section-title">${state.launchItem.title}</div>
+          <div class="section-subtitle" style="margin-top: 0.5rem; color: #38bdf8;">${lang.launching}</div>
+          <div style="font-family: monospace; font-size: 0.75rem; color: #64748b; margin-top: 0.75rem;">
+            exec: /usr/bin/run-handheld "${state.launchItem.title}"
+          </div>
+        </div>
+        <div class="section-subtitle" style="text-align: center;">${lang.pressB}</div>
+      `;
+    } else if (state.modalType === "gptest") {
+      modalContent.innerHTML = `
+        <div class="section-title">🎮 ${lang.gamepadTest}</div>
+        <div class="section-subtitle" id="gp-test-readout">
+          Pressione qualquer botão no seu Gamepad ou Teclado...
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; font-weight: 700; font-size: 0.8rem;">
+          <div style="background:#1e293b; padding:10px; border-radius:8px;">D-PAD / SETAS</div>
+          <div style="background:#1e293b; padding:10px; border-radius:8px;">A / ENTER</div>
+          <div style="background:#1e293b; padding:10px; border-radius:8px;">B / ESC</div>
+          <div style="background:#1e293b; padding:10px; border-radius:8px;">L1 / R1 (Q/E)</div>
+        </div>
+        <div class="section-subtitle">${lang.pressB}</div>
+      `;
+    }
+  }
+
+  // =========================================================================
+  // 7. LÓGICA DE NAVEGAÇÃO UNIFICADA (GAMEPAD + TECLADO)
+  // =========================================================================
+  function getGridColumns() {
+    const grid = mainArea.querySelector(".cards-grid");
+    if (!grid) return 1;
+    const style = window.getComputedStyle(grid);
+    return style.gridTemplateColumns.split(" ").length || 1;
+  }
+
+  function getMaxItems() {
+    if (state.tab === 0) return GAMES_DATA.length;
+    if (state.tab === 1) return APPS_DATA.length;
+    if (state.tab === 2) return MEDIA_DATA.length;
+    if (state.tab === 3) return 7;
+    return 0;
+  }
+
+  function handleAction(action) {
+    // Se algum modal estiver aberto, redireciona os comandos para o modal
+    if (state.modalType) {
+      if (action === "BACK") {
+        state.modalType = null;
+        renderModal();
+        renderMainContent();
+        return;
+      }
+      if (state.modalType === "wifi") {
+        if (action === "UP") state.modalFocusIdx = (state.modalFocusIdx - 1 + WIFI_NETWORKS.length) % WIFI_NETWORKS.length;
+        if (action === "DOWN") state.modalFocusIdx = (state.modalFocusIdx + 1) % WIFI_NETWORKS.length;
+        if (action === "SELECT") {
+          const chosen = WIFI_NETWORKS[state.modalFocusIdx];
+          if (chosen.secured) {
+            state.targetWifiSsid = chosen.ssid;
+            state.vkText = "";
+            state.modalType = "vk";
+            state.modalFocusIdx = 0;
+          } else {
+            state.connectedWifi = chosen.ssid;
+            state.modalType = null;
+            renderMainContent();
+          }
+        }
+        renderModal();
+        return;
+      }
+      if (state.modalType === "vk") {
+        const cols = 10;
+        if (action === "LEFT") state.modalFocusIdx = (state.modalFocusIdx - 1 + VK_CHARS.length) % VK_CHARS.length;
+        if (action === "RIGHT") state.modalFocusIdx = (state.modalFocusIdx + 1) % VK_CHARS.length;
+        if (action === "UP") state.modalFocusIdx = (state.modalFocusIdx - cols + VK_CHARS.length) % VK_CHARS.length;
+        if (action === "DOWN") state.modalFocusIdx = (state.modalFocusIdx + cols) % VK_CHARS.length;
+        if (action === "SELECT") {
+          const key = VK_CHARS[state.modalFocusIdx];
+          if (key === "⌫") state.vkText = state.vkText.slice(0, -1);
+          else if (key === "✓") {
+            state.connectedWifi = state.targetWifiSsid;
+            state.modalType = null;
+            renderMainContent();
+          } else {
+            state.vkText += key;
+          }
+        }
+        renderModal();
+        return;
+      }
+      if (state.modalType === "bt") {
+        if (action === "UP") state.modalFocusIdx = (state.modalFocusIdx - 1 + BT_DEVICES.length) % BT_DEVICES.length;
+        if (action === "DOWN") state.modalFocusIdx = (state.modalFocusIdx + 1) % BT_DEVICES.length;
+        if (action === "SELECT") {
+          state.connectedBt = BT_DEVICES[state.modalFocusIdx].name;
+          state.modalType = null;
+          renderMainContent();
+        }
+        renderModal();
+        return;
+      }
+      if (state.modalType === "gptest") {
+        const el = document.getElementById("gp-test-readout");
+        if (el) el.textContent = `Sinal detectado: [ ${action} ]`;
+        return;
+      }
+      return;
+    }
+
+    // Troca rápida de resolução (Botão X / Tecla R)
+    if (action === "RES_TOGGLE") {
+      state.resIdx = (state.resIdx + 1) % RESOLUTIONS.length;
+      renderMainContent();
+      return;
+    }
+
+    // Troca de abas (L1 / R1)
+    if (action === "TAB_PREV") {
+      state.tab = (state.tab - 1 + 4) % 4;
+      state.focusIdx = 0;
+      renderMainContent();
+      return;
+    }
+    if (action === "TAB_NEXT") {
+      state.tab = (state.tab + 1) % 4;
+      state.focusIdx = 0;
+      renderMainContent();
+      return;
+    }
+
+    const total = getMaxItems();
+    const isGrid = (state.tab === 0 || state.tab === 1);
+    const cols = isGrid ? getGridColumns() : 1;
+
+    if (action === "UP") {
+      state.focusIdx = (state.focusIdx - cols + total) % total;
+    } else if (action === "DOWN") {
+      state.focusIdx = (state.focusIdx + cols) % total;
+    } else if (action === "LEFT") {
+      if (isGrid) {
+        state.focusIdx = (state.focusIdx - 1 + total) % total;
+      } else if (state.tab === 2) {
+        state.mediaProgress = Math.max(0, state.mediaProgress - 10);
+      } else if (state.tab === 3) {
+        adjustSetting(-1);
+      }
+    } else if (action === "RIGHT") {
+      if (isGrid) {
+        state.focusIdx = (state.focusIdx + 1) % total;
+      } else if (state.tab === 2) {
+        state.mediaProgress = Math.min(100, state.mediaProgress + 10);
+      } else if (state.tab === 3) {
+        adjustSetting(1);
+      }
+    } else if (action === "SELECT") {
+      activateFocusedItem();
+    } else if (action === "BACK") {
+      if (state.tab === 2 && state.isPlaying) {
+        state.isPlaying = false;
+        state.mediaProgress = 0;
+        stopSynthAudio();
+      }
+    }
+
+    renderMainContent();
+  }
+
+  function adjustSetting(dir) {
+    if (state.focusIdx === 0) {
+      state.wifiOn = !state.wifiOn;
+    } else if (state.focusIdx === 1) {
+      state.btOn = !state.btOn;
+    } else if (state.focusIdx === 2) {
+      state.brightness = Math.max(20, Math.min(100, state.brightness + dir * 10));
+    } else if (state.focusIdx === 3) {
+      state.volume = Math.max(0, Math.min(100, state.volume + dir * 10));
+    } else if (state.focusIdx === 4) {
+      state.langIdx = (state.langIdx + dir + LANGUAGES.length) % LANGUAGES.length;
+    } else if (state.focusIdx === 5) {
+      state.resIdx = (state.resIdx + dir + RESOLUTIONS.length) % RESOLUTIONS.length;
+    }
+  }
+
+  function activateFocusedItem() {
+    if (state.tab === 0) {
+      state.launchItem = GAMES_DATA[state.focusIdx];
+      state.modalType = "launch";
+      renderModal();
+    } else if (state.tab === 1) {
+      state.launchItem = APPS_DATA[state.focusIdx];
+      state.modalType = "launch";
+      renderModal();
+    } else if (state.tab === 2) {
+      if (state.mediaIdx === state.focusIdx) {
+        state.isPlaying = !state.isPlaying;
+      } else {
+        state.mediaIdx = state.focusIdx;
+        state.mediaProgress = 0;
+        state.isPlaying = true;
+      }
+      if (state.isPlaying) startSynthAudio(MEDIA_DATA[state.mediaIdx].freq);
+      else stopSynthAudio();
+    } else if (state.tab === 3) {
+      if (state.focusIdx === 0) {
+        state.wifiOn = true;
+        state.modalType = "wifi";
+        state.modalFocusIdx = 0;
+        renderModal();
+      } else if (state.focusIdx === 1) {
+        state.btOn = true;
+        state.modalType = "bt";
+        state.modalFocusIdx = 0;
+        renderModal();
+      } else if (state.focusIdx === 6) {
+        state.modalType = "gptest";
+        renderModal();
+      } else {
+        adjustSetting(1);
+      }
+    }
+  }
+
+  // =========================================================================
+  // 8. LISTENERS DE TECLADO + GAMEPAD API REAL + VISUALIZADOR DE MÍDIA
+  // =========================================================================
+  window.addEventListener("keydown", (e) => {
+    const keyMap = {
+      ArrowUp: "UP", KeyW: "UP",
+      ArrowDown: "DOWN", KeyS: "DOWN",
+      ArrowLeft: "LEFT", KeyA: "LEFT",
+      ArrowRight: "RIGHT", KeyD: "RIGHT",
+      Enter: "SELECT", Space: "SELECT", KeyZ: "SELECT",
+      Escape: "BACK", Backspace: "BACK", KeyX: "BACK",
+      KeyQ: "TAB_PREV", PageUp: "TAB_PREV",
+      KeyE: "TAB_NEXT", PageDown: "TAB_NEXT",
+      KeyR: "RES_TOGGLE"
+    };
+    if (keyMap[e.code]) {
+      e.preventDefault();
+      handleAction(keyMap[e.code]);
+    }
+  });
+
+  // Suporte opcional a clique/toque para facilitar testes rápidos
+  document.querySelectorAll(".tab-btn").forEach((btn, i) => {
+    btn.addEventListener("click", () => {
+      state.tab = i;
+      state.focusIdx = 0;
+      renderMainContent();
+    });
+  });
+
+  // Polling da API Nativa de Gamepad (XInput / DirectInput / Switch / DualShock)
+  let lastInputTime = 0;
+  function pollGamepad(timestamp) {
+    const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const gp = gamepads[0] || gamepads[1] || gamepads[2] || gamepads[3];
+
+    const gpDot = document.getElementById("gp-dot");
+    const gpLabel = document.getElementById("gp-label");
+
+    if (gp) {
+      gpDot.classList.add("connected");
+      gpLabel.textContent = "Gamepad";
+
+      if (timestamp - lastInputTime > 155) {
+        const b = gp.buttons;
+        const axX = gp.axes[0] || 0;
+        const axY = gp.axes[1] || 0;
+
+        if (b[12]?.pressed || axY < -0.55) { handleAction("UP"); lastInputTime = timestamp; }
+        else if (b[13]?.pressed || axY > 0.55) { handleAction("DOWN"); lastInputTime = timestamp; }
+        else if (b[14]?.pressed || axX < -0.55) { handleAction("LEFT"); lastInputTime = timestamp; }
+        else if (b[15]?.pressed || axX > 0.55) { handleAction("RIGHT"); lastInputTime = timestamp; }
+        else if (b[0]?.pressed) { handleAction("SELECT"); lastInputTime = timestamp + 70; }
+        else if (b[1]?.pressed) { handleAction("BACK"); lastInputTime = timestamp + 70; }
+        else if (b[2]?.pressed) { handleAction("RES_TOGGLE"); lastInputTime = timestamp + 70; }
+        else if (b[4]?.pressed) { handleAction("TAB_PREV"); lastInputTime = timestamp + 70; }
+        else if (b[5]?.pressed) { handleAction("TAB_NEXT"); lastInputTime = timestamp + 70; }
+      }
+    } else {
+      gpDot.classList.remove("connected");
+      gpLabel.textContent = "Teclado";
+    }
+
+    // Animação do visualizador do Media Player
+    const canvas = document.getElementById("media-visualizer");
+    if (canvas) {
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#05070a";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      const bars = 28;
+      const barW = canvas.width / bars;
+      for (let i = 0; i < bars; i++) {
+        const h = state.isPlaying
+          ? (Math.sin(timestamp * 0.008 + i * 0.6) * 0.5 + 0.5) * 95 + 12
+          : 8;
+        ctx.fillStyle = MEDIA_DATA[state.mediaIdx].type === "VIDEO" ? "#10b981" : "#3b82f6";
+        ctx.fillRect(i * barW + 2, canvas.height - h - 10, barW - 4, h);
+      }
+    }
+
+    requestAnimationFrame(pollGamepad);
+  }
+
+  // Atualiza relógio
+  setInterval(() => {
+    const now = new Date();
+    document.getElementById("status-clock").textContent =
+      now.toTimeString().slice(0, 5);
+  }, 1000);
+
+  // Inicialização
+  renderMainContent();
+  requestAnimationFrame(pollGamepad);
+</script>
+</body>
+</html>
