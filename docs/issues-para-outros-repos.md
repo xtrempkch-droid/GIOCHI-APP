@@ -879,8 +879,20 @@ Detalhe do lado do app, com as medições e a tabela de sintomas:
 
 ## 7. `GIOCHI-SYSTEM` — a p3 tem 115 GiB na tabela e **702 MiB** de filesystem: jogo grande não cabe
 
+> **ATENDIDA** — verificada na imagem `main-64b7d0d6`, construída em
+> 01/12/2026. A p3 e o filesystem dentro dela têm **120761344 KiB os dois**
+> (`cat /proc/partitions` e `df -k /user` concordam pela primeira vez), e o
+> `/run/giochi/userdata` registra `particao_kib`/`filesystem_kib` — o item 3
+> saiu melhor que o pedido, porque o número passou a ser de quem montou e o app
+> não precisa mais do `df`. O `grow` agora compara **filesystem × partição**
+> (`tamanho_fs_setores` + `_precisa_fs`), reformata exFAT **só se estiver
+> vazio**, roda `e2fsck` antes do `resize2fs` quando o ext4 está com
+> `needs_recovery`, e adia para o próximo boot quando o kernel não releu a
+> tabela. **Não reenviar.** O texto abaixo é o registro do defeito como foi
+> medido.
+>
 > **Criada:** [GIOCHI-SYSTEM#8](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/8)
-> em 01/12/2026. Conferido antes de abrir: nenhuma issue nos dois repositórios
+> em 01/12/2026, fechada como concluída no mesmo dia. Conferido antes de abrir: nenhuma issue nos dois repositórios
 > vizinhos tratava de partição, filesystem ou espaço — a busca foi feita por
 > `p3`, `userdata`, `exfat`, `partição`, `filesystem`, `grow`, `resize`, `GiB` e
 > `MiB`.

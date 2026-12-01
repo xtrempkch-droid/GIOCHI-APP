@@ -486,7 +486,32 @@ def itch_importar(
 
         # A arquitetura vem do **arquivo**, não do nome e não do upload. `None`
         # = não é ELF (script): aí não há o que afirmar.
+        # ## Entrypoint que é **script**: mede-se o binário que ele vai rodar
+        #
+        # O SuperTuxKart tem `run_game.sh` na raiz, e é ele o ponto de entrada
+        # certo (carrega o `LD_LIBRARY_PATH` do `lib/` do próprio jogo). Um
+        # script não tem `e_machine` — mas os ELF que ele executa têm, e é eles
+        # que o console vai rodar. Ler de lá é medir, não afirmar por destino.
         arq = _arquitetura_do_elf(executavel)
+        aviso_arq = ""
+        if arq is None and executavel.suffix.lower() == ".sh":
+            cands = _elfos_da_arvore(raiz_jogo)
+            if cands:
+                arqs = sorted({_arquitetura_do_elf(c) or "?" for c in cands})
+                if "aarch64" not in arqs:
+                    raise ErroDeAcao(
+                        f"os binários de «{titulo or slug}» são {', '.join(arqs)}, e o "
+                        "console é aarch64: este cartão abriria e morreria. Procure um "
+                        "build ARM64 do jogo"
+                    )
+                # Um aarch64 entre vários basta: o script escolhe o certo em
+                # tempo de execução (é o que o SuperTuxKart faz com o `lib/`).
+                arq = "aarch64"
+                aviso_arq = (
+                    f"o entrypoint é o script `{executavel.name}`; a arquitetura foi "
+                    f"lida dos binários da árvore ({', '.join(arqs)})"
+                )
+
         if arq is not None and arq != "aarch64":
             raise ErroDeAcao(
                 f"o executável de «{titulo or slug}» é {arq}, e o console é aarch64: "
@@ -555,11 +580,13 @@ def itch_importar(
             # `None` quando o entrypoint é script e não há o que medir. A
             # interface mostra a diferença; o `metadata.json` carrega o destino.
             "arquitetura": arq,
-            "aviso": (
+            "aviso": aviso_arq
+            if aviso_arq
+            else (
                 ""
                 if arq == "aarch64"
-                else "entrypoint é script: a arquitetura do que ele executa não foi "
-                "verificada — o pacote vai como aarch64 por destino"
+                else "entrypoint é script sem ELF na árvore: a arquitetura do que ele "
+                "executa não foi verificada — o pacote vai como aarch64 por destino"
             ),
         }
     finally:
@@ -735,31 +762,69 @@ _NAO_EXECUTAVEIS = frozenset(
 )
 
 
-def _achar_executavel(raiz: Path) -> Path | None:
-    """O binário do jogo — quem decide é o **conteúdo**, não o bit de execução.
+#: Nome de script que é **lançador** do jogo, na raiz do pacote.
+#:
+#: Estes vêm antes de qualquer binário porque carregam o ambiente que o jogo
+#: precisa — tipicamente `LD_LIBRARY_PATH` para o `lib/` que ele mesmo traz.
+#: Medido em 01/12/2026 com o SuperTuxKart: o `run_game.sh` da raiz é o ponto de
+#: entrada que o autor declara, e chamar o ELF direto falha em
+#: `libopenal.so.1: cannot open shared object file`.
+_LAUNCHERS = ("run_game.sh", "run.sh", "start.sh", "launch.sh", "play.sh", "game.sh", "main.sh")
 
-    ## O bit de execução não existe neste zip
+#: Diretórios de biblioteca: nada dentro deles é ponto de entrada.
+_DIRS_DE_BIBLIOTECA = frozenset({"lib", "lib64", "lib32", "libs", "libexec"})
 
-    Até 01/12/2026 a regra era "primeiro arquivo com bit de execução, senão um
-    `.sh` na raiz". Medido no primeiro download de verdade: o zip do itch.io
-    entrega **todo mundo em 0644**, binários inclusive. A regra não achava nada
-    e a importação morria em "não achei o executável" com o jogo na frente.
 
-    Hoje o candidato é reconhecido pela assinatura `\\x7fELF`, que o
-    empacotador do itch.io não mexe. Bit de execução e `.sh` continuam valendo
-    como alternativa, porque zip de outra origem pode não trazer ELF.
+def _eh_biblioteca(raiz: Path, caminho: Path) -> bool:
+    """Biblioteca compartilhada: `*.so`, `*.so.N`, ou qualquer coisa em `lib*/`.
 
-    ## Vários binários: o aarch64 vence
+    ## O defeito que isto conserta, medido em 01/12/2026
 
-    O Terra traz `terra-1.4.4b` (arm32), `terra-1.4.4b_dyn` (arm32) e
-    `terra-1.4.4b_64` (aarch64) na mesma pasta. Pegar o primeiro em ordem
-    alfabética escolheria um arm32 e a importação recusaria um jogo que **tem**
-    build do console. A ordem é: ELF aarch64 primeiro; se não houver nenhum, os
-    ELF de outra arquitetura (para a recusa nomear o que existe); depois script
-    e bit de execução.
+    O SuperTuxKart traz os próprios `.so` em `lib/`. O primeiro deles em ordem
+    alfabética, `libz.so.1`, passou por "binário do jogo" — e o invólucro gerado
+    executava **uma biblioteca**:
 
-    Não procura por nome de jogo: isso produziria um chute com cara de regra.
+    ```text
+    exec "./lib/libz.so.1" "$@"
+    ```
+
+    A extensão `.so` estava na lista de exclusão, mas `libz.so.1` termina em
+    `.1`: o filtro por **sufixo** não pega a versão do SONAME. E o diretório
+    `lib/` é a marca mais forte de todas — biblioteca não é ponto de entrada.
     """
+    import re
+
+    if re.search(r"\.so(\.\d+)*$", caminho.name):
+        return True
+    return any(
+        parte.lower() in _DIRS_DE_BIBLIOTECA
+        for parte in caminho.relative_to(raiz).parts[:-1]
+    )
+
+
+def _achar_executavel(raiz: Path) -> Path | None:
+    """O ponto de entrada do jogo — quem decide é o **conteúdo** e a convenção.
+
+    ## A ordem, e o que cada degrau já custou
+
+    1. **o lançador declarado na raiz** (`run_game.sh`, `start.sh`, …): é o que o
+       autor escreveu para carregar o `LD_LIBRARY_PATH` do jogo. Chamar o ELF
+       direto falha em SuperTuxKart com `libopenal.so.1` não encontrado.
+    2. **ELF aarch64 fora de `lib*/`**: o bit de execução não existe no zip do
+       itch.io (tudo 0644, medido), então o candidato é reconhecido pela
+       assinatura `\\x7fELF`. Entre vários, aarch64 vence — o Terra traz arm32,
+       arm32-dyn e arm64 na mesma pasta.
+    3. **ELF de outra arquitetura**: só para a recusa nomear o que existe.
+    4. **script ou executável**, para zip sem ELF nenhum.
+
+    `libz.so.1` foi escolhido como "o binário" na primeira versão: a extensão
+    `.so` estava excluída, mas a versão do SONAME não. Ver `_eh_biblioteca`.
+    """
+    for nome in _LAUNCHERS:
+        alvo = raiz / nome
+        if alvo.is_file():
+            return alvo
+
     elfos: list[Path] = []
     executaveis: list[Path] = []
     scripts: list[Path] = []
@@ -767,6 +832,8 @@ def _achar_executavel(raiz: Path) -> Path | None:
         if not p.is_file() or p.is_symlink() or p.name == "metadata.json":
             continue
         if p.suffix.lower() in _NAO_EXECUTAVEIS:
+            continue
+        if _eh_biblioteca(raiz, p):
             continue
         if _elf_maquina(p) is not None:
             elfos.append(p)
@@ -779,9 +846,26 @@ def _achar_executavel(raiz: Path) -> Path | None:
         arm64 = [p for p in elfos if _arquitetura_do_elf(p) == "aarch64"]
         return _o_mais_provavel(arm64 or elfos, raiz)
 
-    # Sem ELF: um `launch.sh` na raiz primeiro, depois qualquer executável.
     na_raiz = [p for p in scripts if p.parent == raiz]
     return _o_mais_provavel(na_raiz or executaveis or scripts, raiz)
+
+
+def _elfos_da_arvore(raiz: Path) -> list[Path]:
+    """Todo ELF de verdade na árvore, fora das bibliotecas do jogo.
+
+    Serve para o caso em que o **entrypoint é script**: não há arquitetura para
+    ler no script, mas há nos binários que ele vai executar. Ler de lá é medir o
+    que o console vai rodar, em vez de afirmar por destino.
+    """
+    return [
+        p
+        for p in sorted(raiz.rglob("*"))
+        if p.is_file()
+        and not p.is_symlink()
+        and p.suffix.lower() not in _NAO_EXECUTAVEIS
+        and not _eh_biblioteca(raiz, p)
+        and _elf_maquina(p) is not None
+    ]
 
 
 def _extrair_tar_seguro(origem: Path, destino: Path) -> None:
@@ -1291,7 +1375,9 @@ def enviar(
         ambiente = dict(os.environ)
         if host:
             ambiente["GIOCHI_DEVICE"] = host
-        return _executar(comando, ambiente, modo="ssh")
+        return _executar(
+            comando, ambiente, modo="ssh", tamanho_bytes=arquivo.stat().st_size
+        )
 
     alvo = destino_mod.descobrir()
     if alvo is None:
@@ -1332,19 +1418,49 @@ def enviar(
     }
 
 
-def _executar(comando: list[str], ambiente: dict[str, str], modo: str) -> dict[str, Any]:
+def _espera_para(tamanho_bytes: int | None) -> float:
+    """Quanto esperar por um envio, a partir do tamanho do pacote.
+
+    ## Por que o teto fixo de 180 s deixou de servir
+
+    Enquanto o `/user` do console tinha 702 MiB (pedido 7 do §17, hoje
+    corrigido), nenhum pacote grande chegava a ser enviado — a recusa de espaço
+    acontecia antes. Com 115 GiB, um jogo de 800 MiB passa: são ~30 s de `scp`
+    em USB 2.0 **mais** a extração no cartão SD, que é a parte lenta.
+
+    A conta é deliberadamente folgada: 5 MiB/s cobre `scp` e `tar` somados num
+    cartão modesto, e o piso de 180 s mantém o comportamento antigo para pacote
+    pequeno. Estourar este prazo **não** cancela a instalação no aparelho (ver a
+    mensagem em `_executar`), então errar para cima custa espera; errar para
+    baixo faz o usuário achar que falhou quando ainda estava rodando.
+    """
+    if not tamanho_bytes or tamanho_bytes <= 0:
+        return 180.0
+    return max(180.0, 60.0 + tamanho_bytes / (5 * 1024 * 1024))
+
+
+def _executar(
+    comando: list[str],
+    ambiente: dict[str, str],
+    modo: str,
+    *,
+    tamanho_bytes: int | None = None,
+) -> dict[str, Any]:
     """Roda um comando e devolve saída e código — sem `shell=True`.
 
     Lista de argumentos e não string: o caminho do pacote pode ter espaço, e
     concatenar num `sh -c` reproduziria o defeito das aspas aninhadas que o
     `extrair-pacote.sh` documenta.
+
+    `tamanho_bytes` dimensiona a espera — ver `_espera_para`.
     """
+    espera = _espera_para(tamanho_bytes)
     try:
         r = subprocess.run(
             comando,
             capture_output=True,
             text=True,
-            timeout=180,
+            timeout=espera,
             env=ambiente,
         )
     except FileNotFoundError as exc:
@@ -1353,7 +1469,9 @@ def _executar(comando: list[str], ambiente: dict[str, str], modo: str) -> dict[s
         # `timeout` na ponta do host **não** mata o processo remoto: matar o
         # `ssh` deixa o comando rodando no aparelho. Aqui o aviso diz isso.
         raise ErroDeAcao(
-            "o envio passou de 180 s. O processo remoto pode continuar rodando no aparelho"
+            f"o envio passou de {espera:.0f} s. O processo remoto pode continuar "
+            "rodando no aparelho — espere um pouco e confira em "
+            "`bash scripts/aparelho.sh` antes de repetir"
         ) from exc
 
     return {

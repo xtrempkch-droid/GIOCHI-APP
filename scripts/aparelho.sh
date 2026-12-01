@@ -1258,16 +1258,23 @@ cmd_instalar_pacote() {
   destino="/user/apps/$slug"
 
   titulo "instalando em $destino"
-  local temp
-  temp=$(mktemp "${TMPDIR:-/tmp}/giochi-pkg.XXXXXX.giochi")
-  cp "$arquivo" "$temp"
 
-  if ! "${SCP_BIN[@]}" "${SCP_OPTS[@]}" -q "$temp" "root@$HOST:/tmp/pacote.giochi" 2>/dev/null; then
+  # ## O pacote vai para a partição de dados, **não** para `/tmp`
+  #
+  # `/tmp` no aparelho é tmpfs: 983 MB de **RAM**. Enquanto o `/user` tinha
+  # 702 MiB, pacote grande nem chegava aqui (a recusa de espaço acontecia
+  # antes). Com os 115 GiB da imagem de 01/12/2026, um jogo de 804 MB passou a
+  # ser possível — e o `scp` para `/tmp` truncava o arquivo quando a tmpfs
+  # enchia. O sintoma era `tar recusou o pacote (corrompido, ou não é tar)`,
+  # que manda procurar defeito no empacotador, não no destino do `scp`.
+  #
+  # O caminho é fixo e não aleatório de propósito: o `extrair-pacote.sh` recebe
+  # só o destino, e um nome previsível mantém o par de scripts legível.
+  local remoto="/user/.giochi-incoming.giochi"
+  if ! "${SCP_BIN[@]}" "${SCP_OPTS[@]}" -q "$arquivo" "root@$HOST:$remoto" 2>/dev/null; then
     falha "não consegui enviar o pacote"
-    rm -f "$temp"
     return 1
   fi
-  rm -f "$temp"
 
   # O extrator é um script **do aparelho**, copiado junto com o pacote.
   #
@@ -1281,7 +1288,7 @@ cmd_instalar_pacote() {
   fi
 
   local saida
-  saida=$(no_aparelho "sh /tmp/extrair-pacote.sh /tmp/pacote.giochi '$destino'; rm -f /tmp/extrair-pacote.sh" 2>&1)
+  saida=$(no_aparelho "sh /tmp/extrair-pacote.sh '$remoto' '$destino'; rm -f /tmp/extrair-pacote.sh '$remoto'" 2>&1)
 
   # O veredito é uma **linha** com prefixo, e o resto da saída é diagnóstico.
   # A versão anterior casava `$saida` inteira contra `OK*`, então qualquer
@@ -1295,7 +1302,7 @@ cmd_instalar_pacote() {
       ;;
     ERRO*)
       falha "${veredito#ERRO }"
-      no_aparelho "rm -f /tmp/pacote.giochi" >/dev/null 2>&1
+      no_aparelho "rm -f '$remoto'" >/dev/null 2>&1
       return 1
       ;;
     *)

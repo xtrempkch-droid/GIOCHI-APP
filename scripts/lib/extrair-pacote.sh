@@ -38,7 +38,21 @@ falhar() {
 # Extrai num temporário primeiro. Extrair direto no destino deixaria um app pela
 # metade se o `tar` falhasse no meio — e app pela metade no catálogo é pior que
 # app ausente: o cartão aparece e não abre.
-TEMP="${TMPDIR:-/tmp}/giochi-extrai.$$"
+#
+# ## O temporário fica na **mesma partição do destino**, não em `/tmp`
+#
+# Medido em 01/12/2026: `/tmp` no aparelho é **tmpfs** — 983 MB de RAM. O
+# `instalar-pacote` copiava o `.giochi` para lá e extraía para lá, então um jogo
+# de 804 MB precisava de ~1,7 GB de RAM num aparelho de 1,9 GB. O sintoma era
+# mentiroso: o `scp` "dava certo" e o `tar` recusava o arquivo como
+# **corrompido** — ele tinha sido truncado quando a tmpfs encheu.
+#
+# Em `/user` (a partição de dados, com 115 GiB desde a imagem de 01/12/2026) o
+# mesmo pacote instala sem tocar na RAM, e a cópia final é um `mv` dentro do
+# mesmo filesystem.
+_DEST_DIR=$(dirname "$DESTINO")
+mkdir -p "$_DEST_DIR" 2>/dev/null
+TEMP="$_DEST_DIR/.giochi-extrai.$$"
 rm -rf "$TEMP"
 mkdir -p "$TEMP" || falhar "não consegui criar $TEMP"
 

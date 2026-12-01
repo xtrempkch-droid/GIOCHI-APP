@@ -460,6 +460,48 @@ class TestEspacoAntesDeEnviar(unittest.TestCase):
             espaco.assert_not_called()
 
 
+class TestEsperaDoEnvio(unittest.TestCase):
+    """O teto de 180 s deixou de servir quando o `/user` passou a ter 115 GiB.
+
+    Enquanto o console tinha 702 MiB, pacote grande era recusado **antes** de
+    sair (checagem de espaço), então o teto fixo nunca era exercitado. Com
+    espaço, um jogo de 800 MiB passa: ~30 s de `scp` em USB 2.0 mais a extração
+    no cartão SD.
+    """
+
+    def test_pacote_pequeno_mantem_o_piso(self):
+        self.assertEqual(acoes._espera_para(80 * 1024 * 1024), 180.0)
+
+    def test_pacote_grande_ganha_mais_tempo(self):
+        espera = acoes._espera_para(803 * 1024 * 1024)
+        self.assertGreater(espera, 180.0, "803 MiB com o mesmo teto do pacote de 80")
+        self.assertLess(espera, 900.0, "espera absurda: erro para cima vira 'travou'")
+
+    def test_cresce_com_o_tamanho(self):
+        a = acoes._espera_para(500 * 1024 * 1024)
+        b = acoes._espera_para(1500 * 1024 * 1024)
+        self.assertGreater(b, a)
+
+    def test_tamanho_desconhecido_nao_encurta_a_espera(self):
+        self.assertEqual(acoes._espera_para(None), 180.0)
+        self.assertEqual(acoes._espera_para(0), 180.0)
+        self.assertEqual(acoes._espera_para(-1), 180.0)
+
+    def test_o_envio_usa_o_tamanho_do_arquivo(self):
+        """A espera é do **pacote**, não uma constante: ligar no chamador é o que
+        faz o pacote grande ter tempo e o pequeno não esperar à toa."""
+        with tempfile.TemporaryDirectory() as tmp:
+            pacote = Path(tmp) / "x.giochi"
+            pacote.write_bytes(b"x" * 1024)
+            with mock.patch.object(acoes, "espaco_no_console", return_value=None):
+                with mock.patch.object(acoes, "raiz_do_repo", return_value=Path("/repo")):
+                    with mock.patch.object(
+                        acoes, "_executar", return_value={"ok": True, "modo": "ssh"}
+                    ) as executar:
+                        acoes.enviar(str(pacote), modo="ssh", aceitar_sideload=True)
+        self.assertEqual(executar.call_args.kwargs.get("tamanho_bytes"), 1024)
+
+
 class TestEnviar(unittest.TestCase):
     """O botão "Enviar" — e a diferença entre copiar e instalar.
 
@@ -583,7 +625,7 @@ class TestEnviar(unittest.TestCase):
             pacote = self._pacote(Path(tmp))
             capturado = {}
 
-            def falso(comando, ambiente, modo):
+            def falso(comando, ambiente, modo, **extra):
                 capturado["comando"] = comando
                 capturado["ambiente"] = ambiente
                 return {"ok": True, "modo": modo, "codigo": 0, "saida": "", "erro": ""}
@@ -811,6 +853,77 @@ class TestItchImportar(unittest.TestCase):
                     info.size = len(conteudo)
                     tar.addfile(info, io.BytesIO(conteudo))
             return alvo.read_bytes()
+
+    def test_biblioteca_nao_e_ponto_de_entrada(self):
+        """`libz.so.1` foi escolhido como "o binário" e o invólucro o executava.
+
+        Medido em 01/12/2026 com o SuperTuxKart: ele traz os próprios `.so` em
+        `lib/`, e a extensão `.so` estava na lista de exclusão — mas o filtro era
+        por **sufixo**, e `libz.so.1` termina em `.1`. O console recebia um
+        cartão que abre e não roda.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            dados = self._zip_de_arquivos(
+                "stk.zip",
+                {
+                    "STK/lib/libz.so.1": (self._elf(b"\xb7\x00"), 0o644),
+                    "STK/lib/libopenal.so.1": (self._elf(b"\xb7\x00"), 0o644),
+                    "STK/bin/supertuxkart": (self._elf(b"\xb7\x00"), 0o644),
+                },
+            )
+            r = self._importar(raiz, dados, "Tem Lib")
+            self.assertEqual(r["entrypoint"], "bin/tem-lib")
+            import tarfile
+            with tarfile.open(r["arquivo"]) as tar:
+                invólucro = tar.extractfile(r["entrypoint"]).read().decode()
+            self.assertIn("./bin/supertuxkart", invólucro, "apontou para uma biblioteca")
+            self.assertNotIn(".so", invólucro)
+
+    def test_usa_o_lancador_declarado_quando_existe(self):
+        """`run_game.sh` na raiz vence o ELF: é ele que carrega o `LD_LIBRARY_PATH`.
+
+        Medido em 01/12/2026: chamar o binário do SuperTuxKart direto falha em
+        `libopenal.so.1: cannot open shared object file` — a biblioteca está no
+        `lib/` do próprio jogo, e é o script que monta o caminho.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            dados = self._zip_de_arquivos(
+                "lancador.zip",
+                {
+                    "Jogo/run_game.sh": (b'#!/bin/sh\nexec ./bin/jogo "$@"\n', 0o644),
+                    "Jogo/bin/jogo": (self._elf(b"\xb7\x00"), 0o644),
+                },
+            )
+            r = self._importar(raiz, dados, "Com Lancador")
+            import tarfile
+            with tarfile.open(r["arquivo"]) as tar:
+                invólucro = tar.extractfile(r["entrypoint"]).read().decode()
+            self.assertIn("./run_game.sh", invólucro)
+            self.assertEqual(r["arquitetura"], "aarch64", "não mediu o ELF da árvore")
+            self.assertIn("run_game.sh", r["aviso"], "não disse que leu do script")
+
+    def test_script_com_so_binarios_de_outra_arquitetura_e_recusado(self):
+        """Entrypoint script não pode virar passe livre: os ELF da árvore decidem."""
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            dados = self._zip_de_arquivos(
+                "x86.zip",
+                {
+                    "Jogo/start.sh": (b'#!/bin/sh\nexec ./bin/jogo "$@"\n', 0o644),
+                    "Jogo/bin/jogo": (self._elf(b"\x3e\x00"), 0o644),
+                },
+            )
+            srv, url = self._servir(dados)
+            try:
+                with mock.patch("giochi_store.itch.baixar", return_value=url):
+                    with self.assertRaises(acoes.ErroDeAcao) as ctx:
+                        acoes.itch_importar(10, "chave", str(raiz / "saida"), titulo="X86")
+            finally:
+                srv.shutdown()
+                srv.server_close()
+            self.assertIn("x86_64", str(ctx.exception))
 
     def test_importa_tar_gz_como_o_do_supertuxkart(self):
         """Muito jogo ARM64 do itch.io sai em `.tar.gz`, não em zip.
