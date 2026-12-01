@@ -512,10 +512,8 @@ class TestItchImportar(unittest.TestCase):
         """Zip com `{caminho: (conteúdo, modo)}`, sem depender do umask."""
         import zipfile
 
-        caminho = RAIZ / "tests" / "_tmp_zip_nao_usar.zip"
-        del caminho
         with tempfile.TemporaryDirectory() as tmp:
-            alvo = Path(tmp) / "upload.zip"
+            alvo = Path(tmp) / nome
             with zipfile.ZipFile(alvo, "w") as z:
                 for arcabouco, (conteudo, modo) in arquivos.items():
                     info = zipfile.ZipInfo(arcabouco)
