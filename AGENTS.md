@@ -28,7 +28,7 @@
 | Star Dust / launcher-teste | **193** / **95** Rust |
 | `compilar-musica.sh --testes` | **166** Rust (120 núcleo sem SDL + 46 binário) |
 | `compilar-loja.sh --testes` | **147** Rust (100 núcleo + 47 interface) |
-| `testar-apps-pc.sh` | **172** Python (58 forge + 28 store + **86 painel**) |
+| `testar-apps-pc.sh` | **180** Python (58 forge + 28 store + **94 painel**) |
 | apps no catálogo do aparelho | **4** — 3 jogos (`/user/games`) + `musica` (`/opt/giochi/apps`), detectados do disco (§8) — **mais um cartão por port do PortMaster** (§6.11) |
 | `/user` no X55 (p3) | **115 GiB desde a imagem `main-64b7d0d6`** (01/12/2026) — partição e filesystem com o mesmo tamanho, medido; antes eram 702 MiB de exFAT numa partição de 115 GiB (§17 pedido 7) |
 | idiomas da interface | **10** (os do site), padrão **inglês**, escolhidos na primeira abertura e em Config › Aparência (§6.10) |
@@ -336,7 +336,7 @@ Detalhe de cada campo e o motivo:
 node scripts/validate-app.mjs --all         # valida todos
 node scripts/validate-app.mjs app/pc/loja      # valida um
 node tests/run-all.mjs                      # 253 testes JS (lista vem de readdir)
-bash scripts/testar-apps-pc.sh              # 172 testes Python (forge + store + painel)
+bash scripts/testar-apps-pc.sh              # 180 testes Python (forge + store + painel)
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
 bash scripts/compilar-launcher.sh --testes  # 362 testes
@@ -1037,6 +1037,8 @@ armadilha aqui; o caso completo em
 | biblioteca como ponto de entrada | `libz.so.1` passou por "binário do jogo": a lista excluía a extensão `.so`, mas o filtro era por **sufixo** e o SONAME termina em `.1`. O cartão executava uma `.so`. Excluir `lib*/` e `\.so(\.\d+)*$`, e preferir o lançador que o autor declara (`run_game.sh`) |
 | `/tmp` do aparelho é RAM | é tmpfs de 983 MB: copiar um `.giochi` de 804 MB para lá e extrair para lá pede ~1,7 GB de RAM num aparelho de 1,9 GB. O sintoma era `tar recusou o pacote (corrompido)` — o arquivo truncara. O payload vai para a **partição de dados**, ao lado do destino |
 | GPU que estoura timeout leva o fence junto | `panfrost` 6.12 no X55: job timeout → `Panfrost Dump: BO has no sgt` → Oops em `panfrost_gpu_soft_reset`, e o app fica em `dma_fence_default_wait` para sempre (0 % de CPU, não é lentidão). `dmesg` é a única fonte — o jogo não escreve erro |
+| `BatchMode` e a imagem recém-gravada | regravar apaga `authorized_keys`, e `BatchMode=yes` proíbe o ssh de pedir senha: o painel dizia "nenhum console respondeu" com o aparelho a 0,5 s, mandando conferir o cabo. Senha no cabeçalho, `SSH_ASKPASS` temporário apagado no `finally`, e um botão que instala a chave |
+| gravar e supor que funcionou | o "instalar chave" confere **pela chave**, não pela senha: reautenticar com a senha que acabou de funcionar provaria que a senha funciona, não que a chave foi instalada |
 | o padrão embutido não é o aparelho | `default_map()` tem **13** nomes e só roda quando `/etc/giochi/buttons.map` não existe; concluir "o mapa não tem `thumbl`" por ele é medir o fallback — o mapa do R35S tem 19. Conferir com `grep`, no aparelho |
 
 ## 14. O que está provado e o que é afirmação
@@ -1067,6 +1069,7 @@ armadilha aqui; o caso completo em
 | app instalado aparece **sem reiniciar** | **medido** no X55 em 01/12/2026: launcher rodando (pid 1538), app criado em `/user/apps` → `catálogo: entrou o app «…»` e a contagem foi de 2 para 3 apps **com o mesmo pid**; jogo criado em `/user/games` → `6 jogo(s)`; removidos → `saiu o app/jogo` e volta a 5/2 |
 | jogo de 803 MiB chega ao console e é detectado | **medido** em 01/12/2026 no X55 (`main-64b7d0d6`): import do itch.io → `.giochi` de 842168320 bytes (5612 membros) → `instalar-pacote` (40 s de `scp`, `tar` no cartão) → catálogo republicado → launcher detecta e inicia. **A execução trava na GPU** — `GIOCHI-SYSTEM#9` |
 | pacote × instalado, e espaço antes de enviar | **medido** em 01/12/2026: `GET /api/instalados` devolve `arcade-volleyball`, `terra-a-terraria-demake`; `supertuxkart.giochi` (803 MiB) é recusado com os dois números antes de qualquer `scp`; o `arcade-volleyball` (80 KiB) instala e republica |
+| painel entra em imagem sem a chave | **medido** em 01/12/2026 no X55: `authorized_keys` apagado → 0 consoles sem senha, X55 com `auth: senha` pelo cabeçalho, `POST /api/console/preparar` instala a chave e a chamada seguinte volta com `auth: chave` |
 | painel acha e envia pelo cabo | **medido** em 01/12/2026: `/api/consoles` devolve o X55 (powkiddy-x55, aarch64, 696 MiB livres, launcher rodando) em 0,5 s; `dist/pacotes/x.giochi` relativo e `/api/enviar` instalam e republicam o catálogo |
 | jogo ARM64 do itch.io vira cartão no console | **medido** em 01/12/2026 no X55 com imagem limpa: `Terra - A Terraria Demake` (coleção do usuário, `scanned_platforms` = `linux-arm64`) → `.giochi` sem `.sig` → `instalar-pacote --aceitar-sideload` → catálogo → `--lancar` → o jogo abriu `/dev/dri/card0` e `renderD128`, carregou `libEGL`/`libGLESv2`, rodou 18 s sem erro, 5 threads |
 | ports do PortMaster no launcher | **medido** no R35S em 26/11/2026: cartão criado, detectado e **lançado**, com o FORM rodando dentro do `bwrap` — inclusive o **ciclo inteiro**: launcher sai por `SIGTERM`, o port abre com `opengles2`, e o supervisor devolve a interface quando ele termina (§6.11) |

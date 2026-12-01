@@ -502,6 +502,96 @@ class TestEsperaDoEnvio(unittest.TestCase):
         self.assertEqual(executar.call_args.kwargs.get("tamanho_bytes"), 1024)
 
 
+class TestAcessoPorSenha(unittest.TestCase):
+    """Imagem recém-gravada não tem a chave — e `BatchMode=yes` proíbe pedir senha.
+
+    Medido em 01/12/2026: depois de regravar o cartão, o painel dizia "nenhum
+    console respondeu" com o aparelho a 0,5 s de distância. A tela mandava
+    conferir o cabo, que estava plugado. O `aparelho.sh` já resolvia isso com
+    `GIOCHI_SENHA`; o painel não tinha como receber a senha do usuário.
+    """
+
+    def test_sem_senha_usa_batch_mode(self):
+        with mock.patch.object(acoes.subprocess, "run") as run:
+            run.return_value = mock.Mock(returncode=255, stdout="", stderr="denied")
+            acoes._ssh_correr("10.55.0.2", "echo oi")
+        argv = run.call_args[0][0]
+        self.assertIn("BatchMode=yes", argv, "sem senha o ssh ficaria esperando digitação")
+
+    def test_com_senha_nao_usa_batch_mode(self):
+        with mock.patch.object(acoes.subprocess, "run") as run:
+            run.return_value = mock.Mock(returncode=0, stdout="", stderr="")
+            acoes._ssh_correr("10.55.0.2", "echo oi", senha="giochi-dev")
+        argv = run.call_args[0][0]
+        self.assertNotIn("BatchMode=yes", argv, "BatchMode impede a autenticação por senha")
+
+    def test_askpass_e_apagado_depois_do_uso(self):
+        """Senha em disco é credencial que sobra — o temporário não pode ficar."""
+        with mock.patch.object(acoes.shutil, "which", return_value=None):
+            with mock.patch.object(acoes.subprocess, "run") as run:
+                run.return_value = mock.Mock(returncode=0, stdout="", stderr="")
+                acoes._ssh_correr("10.55.0.2", "echo oi", senha="segredo")
+                ambiente = run.call_args.kwargs["env"]
+                caminho = ambiente["SSH_ASKPASS"]
+                self.assertEqual(ambiente["SSH_ASKPASS_REQUIRE"], "force")
+                self.assertFalse(Path(caminho).exists(), "o arquivo com a senha ficou no disco")
+
+    def test_consoles_diz_como_autenticou(self):
+        saida = (
+            "device=powkiddy-x55\n@@GIOCHI@@\naarch64\n@@GIOCHI@@\n"
+            "/dev/mmcblk1p3 1000 10 990 1% /user\n@@GIOCHI@@\n0\n"
+        )
+        with mock.patch.object(acoes.subprocess, "run",
+                               return_value=mock.Mock(returncode=0, stdout=saida, stderr="")):
+            r = acoes.consoles(senha="giochi-dev")
+        self.assertEqual(r["consoles"][0]["auth"], "senha",
+                         "não disse que entrou por senha — o usuário não descobre que a chave falta")
+
+    def test_senha_nao_vai_para_a_url(self):
+        """Credencial em URL fica em histórico, log de proxy e `Referer`."""
+        import inspect
+        fonte = inspect.getsource(acoes.consoles)
+        self.assertNotIn("subprocess.run(", fonte, "consoles deveria usar _ssh_correr")
+        # e o servidor põe a senha no cabeçalho, não na query
+        import giochi_painel.servidor as srv
+        fonte_srv = inspect.getsource(srv.Handler.do_GET)
+        self.assertIn("X-Giochi-Senha", fonte_srv)
+        self.assertNotIn('query.get("senha")', fonte_srv)
+
+    def test_preparar_sem_senha_ensina_o_que_falta(self):
+        with self.assertRaises(acoes.ErroDeAcao) as ctx:
+            acoes.preparar_acesso(senha="")
+        self.assertIn("senha", str(ctx.exception))
+
+    def test_preparar_sem_chave_publica_avisa_antes_da_rede(self):
+        with mock.patch.object(acoes, "chaves_publicas_do_pc", return_value=[]):
+            with mock.patch.object(acoes, "_ssh_correr") as ssh:
+                with self.assertRaises(acoes.ErroDeAcao) as ctx:
+                    acoes.preparar_acesso(senha="x")
+        self.assertIn("ssh-keygen", str(ctx.exception))
+        ssh.assert_not_called()
+
+    def test_preparar_confere_pela_chave_e_nao_pela_senha(self):
+        """Gravar e supor que funcionou é a ferramenta medindo a intenção.
+
+        A primeira chamada (achar o console, com senha) responde; a segunda
+        (conferir, **sem** senha) não. É o retrato de uma gravação que não pegou.
+        """
+        respostas = [{"host": "10.55.0.2", "device": "x55", "auth": "senha"}, None]
+        with mock.patch.object(acoes, "chaves_publicas_do_pc", return_value=["ssh-ed25519 AAA x"]):
+            with mock.patch.object(acoes, "_ssh_correr",
+                                   return_value=mock.Mock(returncode=0, stdout="1\n", stderr="")):
+                with mock.patch.object(
+                    acoes, "_procurar_console", side_effect=respostas
+                ) as conf:
+                    r = acoes.preparar_acesso(senha="x", host="10.55.0.2")
+        self.assertFalse(r["ok"], "disse que instalou sem conseguir entrar pela chave")
+        self.assertTrue(any("ainda falha" in e for e in r["erros"]), r["erros"])
+        # a conferência foi a segunda chamada, e sem senha
+        self.assertEqual(conf.call_args_list[1].kwargs.get("senha", ""), "",
+                         "conferiu com a senha em vez da chave")
+
+
 class TestEnviar(unittest.TestCase):
     """O botão "Enviar" — e a diferença entre copiar e instalar.
 

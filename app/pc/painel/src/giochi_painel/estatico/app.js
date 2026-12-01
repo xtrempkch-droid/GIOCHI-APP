@@ -145,7 +145,7 @@ async function listarPacotes() {
     // decisões diferentes.
     let noConsole = { slugs: [], total: 0, host: "", erro: "não conferido" };
     try {
-      noConsole = await api("/api/instalados");
+      noConsole = await api("/api/instalados", { headers: cabecalhoSenha() });
     } catch (e) {
       noConsole = { slugs: [], total: 0, host: "", erro: e.message };
     }
@@ -302,7 +302,10 @@ async function enviar(pasta, arquivo, botao, origem, forcar = false) {
     const r = await api("/api/enviar", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pacote: caminho, modo, host, aceitar_sideload: aceitar }),
+      body: JSON.stringify({
+        pacote: caminho, modo, host, aceitar_sideload: aceitar,
+        senha: ($("senha").value || "").trim(),
+      }),
     });
     const classe = r.ok ? "ok" : "erro";
     const detalhe = r.modo === "ssh"
@@ -353,6 +356,15 @@ async function enviar(pasta, arquivo, botao, origem, forcar = false) {
 
 // ── console conectado ─────────────────────────────────────
 //
+// A senha é do **console**, não do painel: ela só existe em memória enquanto a
+// aba está aberta, e nunca é gravada. Serve para o primeiro contato depois de
+// uma regravação, quando `/root/.ssh/authorized_keys` está vazio e o ssh por
+// chave responde "Permission denied".
+function cabecalhoSenha() {
+  const senha = ($("senha").value || "").trim();
+  return senha ? { "X-Giochi-Senha": senha } : {};
+}
+//
 // ## Dois caminhos, e a tela antiga só conhecia um
 //
 // `/api/destinos` responde "onde eu copio arquivos": cartão montado ou MTP. Com
@@ -368,13 +380,18 @@ async function procurarConsoles() {
   botao.disabled = true;
   status("procurando o console…");
   try {
-    const r = await api("/api/consoles");
+    // A senha vai no cabeçalho: ela é credencial e não pode virar URL — que
+    // fica em histórico, log de proxy e `Referer`.
+    const r = await api("/api/consoles", { headers: cabecalhoSenha() });
 
     const ssh = r.consoles.map((c) => `
       <li class="console">
         <div class="console-nome">
           <strong>${escapar(c.device_name || c.device)}</strong>
           <span class="dica">${escapar(c.device)} · ${escapar(c.arch || "?")}</span>
+          ${c.auth === "senha"
+            ? `<span class="aviso-min" title="a chave deste PC não está no aparelho — instale para não digitar a senha de novo">senha</span>`
+            : `<span class="ok-min" title="entrou pela chave deste PC">chave</span>`}
         </div>
         <div class="dica">SSH <code>${escapar(c.usuario)}@${escapar(c.host)}</code>
           · build <code>${escapar((c.build || "?").slice(0, 12))}</code>
@@ -415,6 +432,12 @@ async function procurarConsoles() {
         “Console” acima.</p>` : ""}
       ${ssh ? `<ul class="consoles">${ssh}</ul>` : ""}
       ${cartoes ? `<ul class="consoles">${cartoes}</ul>` : ""}
+      ${r.consoles.some((c) => c.auth === "senha")
+        ? `<p class="aviso-min" style="margin-top:10px">entrei por <strong>senha</strong>:
+           a chave deste PC não está no aparelho. Use <strong>Instalar minha chave</strong>
+           para não digitar a senha em cada envio — e lembre que regravar o cartão
+           apaga a chave de novo.</p>`
+        : ""}
       ${r.consoles.length ? `<p class="dica" style="margin-top:10px">o espaço é o da
         <strong>partição de dados</strong> (<code>/user</code>), não o do sistema:
         são devices diferentes e instalar consome a p3</p>` : ""}`;
@@ -431,6 +454,50 @@ async function procurarConsoles() {
     status(`${r.consoles.length} console(s) por SSH, ${r.cartoes.length} por cartão`);
   } catch (e) {
     $("destinos").innerHTML = `<p class="erro-min">${escapar(e.message)}</p>`;
+    status("erro", "erro-min");
+  } finally {
+    botao.disabled = false;
+  }
+}
+
+/** Instala a chave pública deste PC no console, usando a senha uma vez. */
+async function prepararAcesso() {
+  const senha = ($("senha").value || "").trim();
+  if (!senha) {
+    // Pedir a senha no campo em vez de um `prompt` é o que mantém a regra
+    // visível: ela é do console, não do painel, e é descartada.
+    status("informe a senha do console no campo ao lado", "erro-min");
+    $("senha").focus();
+    return;
+  }
+  const botao = $("btn-preparar");
+  botao.disabled = true;
+  status("instalando a chave no console…");
+  try {
+    const r = await api("/api/console/preparar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ senha, host: $("host").value.trim() }),
+    });
+    if (!r.ok) {
+      $("destinos").innerHTML = `<div class="veredito erro">
+        <strong>não consegui instalar a chave</strong>
+        <ul class="problemas">${(r.erros || []).map((e) => `<li>${escapar(e)}</li>`).join("")}</ul>
+        <div class="dica" style="margin-top:6px">a senha padrão da imagem de
+        desenvolvimento é <code>giochi-dev</code>; se ela foi trocada na build,
+        use a nova</div></div>`;
+      return status("não instalou", "erro-min");
+    }
+    $("host").value = r.host;
+    $("senha").value = "";
+    $("destinos").innerHTML = `<div class="veredito ok">
+      <strong>chave instalada</strong> em <code>${escapar(r.host)}</code>
+      <div class="dica" style="margin-top:6px">${escapar(r.detalhe)}</div></div>`;
+    status("chave instalada");
+    await procurarConsoles();
+  } catch (e) {
+    $("destinos").innerHTML = `<div class="veredito erro"><strong>erro</strong>
+      <div class="dica" style="margin-top:6px">${escapar(e.message)}</div></div>`;
     status("erro", "erro-min");
   } finally {
     botao.disabled = false;
@@ -596,6 +663,7 @@ $("btn-classificar").addEventListener("click", classificar);
 $("btn-empacotar").addEventListener("click", empacotar);
 $("btn-pacotes").addEventListener("click", listarPacotes);
 $("btn-consoles").addEventListener("click", procurarConsoles);
+$("btn-preparar").addEventListener("click", prepararAcesso);
 $("btn-itch").addEventListener("click", lerItch);
 $("btn-itch-colecoes").addEventListener("click", lerColecoes);
 // Enter no campo do projeto classifica: é o uso mais frequente.

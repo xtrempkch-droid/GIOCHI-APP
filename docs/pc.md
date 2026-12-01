@@ -356,6 +356,39 @@ remédios diferentes: sem ele, o usuário confere o cabo duas vezes à toa. Ele 
 O botão **usar este console** leva o endereço achado para o campo de envio —
 digitar o IP de novo era o passo em que se errava.
 
+### Imagem recém-gravada: a chave não está lá, e `BatchMode` proíbe pedir senha
+
+**Medido em 01/12/2026.** Regravar o cartão apaga `/root/.ssh/authorized_keys`
+— o reflash troca a imagem inteira. Com `BatchMode=yes` (postura certa para
+script) o ssh **não pede** senha, então o painel respondia "nenhum console
+respondeu" com o aparelho a **0,5 s** de distância, e a tela mandava conferir o
+cabo. O `aparelho.sh` já resolvia com `GIOCHI_SENHA`; o painel não tinha como
+receber a senha de quem está na frente do aparelho.
+
+A seção **Console conectado** ganhou um campo de senha e o botão **Instalar
+minha chave**:
+
+| situação | o que a tela mostra |
+| --- | --- |
+| chave deste PC no aparelho | selo verde **chave** |
+| entrou com a senha digitada | selo amarelo **senha** + o aviso de que a chave falta |
+| sem senha e sem chave | "nenhum console respondeu" + os endereços tentados |
+
+O botão instala a chave pública de `~/.ssh/id_*.pub`, confere **pela chave** (não
+pela senha — gravar e supor que funcionou é a ferramenta medindo a intenção) e
+devolve o endereço já autenticado. A instalação é idempotente (`grep -qxF || >>`):
+repetir não duplica linha e não apaga chave de outra máquina.
+
+**A senha não é guardada.** Ela vai no cabeçalho `X-Giochi-Senha` (URL fica em
+histórico, log de proxy e `Referer`) e, quando o `sshpass` não existe, num
+arquivo `SSH_ASKPASS` temporário com `0700` que é **apagado** no `finally` do
+mesmo processo. Senha em disco é credencial que sobra.
+
+A senha padrão da imagem de desenvolvimento é `giochi-dev` — está em
+[`checklist-imagem.md`](checklist-imagem.md) e no `build-device.sh` do
+`GIOCHI-SYSTEM`. A tela a cita como dica quando a instalação falha; o campo
+nasce vazio.
+
 ### Caminho relativo é do **repositório**, não do cwd
 
 `dist/pacotes` digitado no painel significa o `dist/` do repositório. A primeira
@@ -405,6 +438,7 @@ app sem CI, e o sintoma é silêncio, não falha.
 | os três `.pyz` rodam | **executado**, Linux, `python3` 3.14 |
 | o painel serve página, estáticos e API | **executado**: `/`, `/app.js`, `/estilo.css`, `/itch-render.js`, `/api/aparelhos`, `/api/consoles` |
 | o painel acha o console pelo cabo | **executado** em 01/12/2026: `/api/consoles` devolveu o X55 (`powkiddy-x55`, aarch64, 696 MiB livres) em 0,5 s |
+| o painel entra numa imagem **sem a chave** | **executado** em 01/12/2026: `authorized_keys` apagado → `/api/consoles` sem senha devolveu 0; com `X-Giochi-Senha` devolveu o X55 com `auth: senha`; `POST /api/console/preparar` instalou a chave e a chamada seguinte voltou com `auth: chave` |
 | o painel envia um jogo importado | **executado**: API key → coleção → `.giochi` → `/api/enviar` → extraído no aparelho e catálogo republicado |
 | o painel recusa `Host` estrangeiro e `..` | **executado**: 403 e 404 |
 | um `.giochi` assinado pelo painel verifica | **executado**: `openssl pkeyutl -verify` aceita |

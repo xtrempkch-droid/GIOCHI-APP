@@ -87,8 +87,16 @@
     <h2>Console conectado</h2>
     <p class="dica">Procura pelos dois caminhos: <strong>SSH</strong> (cabo USB ou
     rede) e <strong>cartão/MTP</strong> montado no PC.</p>
+    <p class="dica">Imagem <strong>recém-gravada</strong> não tem a chave deste PC:
+    entrar por senha e instalá-la uma vez resolve — o cartão é apagado a cada
+    regravação, a chave não volta sozinha.</p>
     <div class="linha">
+      <label>Senha do console (só se pedir)
+        <input id="senha" type="password" autocomplete="off"
+               placeholder="a senha da imagem — usada e descartada">
+      </label>
       <button id="btn-consoles">Procurar</button>
+      <button id="btn-preparar" class="secundario">Instalar minha chave</button>
     </div>
     <div id="destinos" class="saida"></div>
   </section>

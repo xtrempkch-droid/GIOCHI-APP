@@ -131,7 +131,13 @@ class Handler(BaseHTTPRequestHandler):
                 # Um clique, dois caminhos: SSH (cabo/rede) e cartão/MTP.
                 # Devolver os dois juntos evita a tela dizer "nada encontrado"
                 # com o console respondendo a 0,5 s de distância.
-                self._json(200, acoes.consoles((query.get("host") or [None])[0]))
+                #
+                # A senha vai por **cabeçalho**, não por query: URL fica em
+                # histórico de proxy e em log, e isto é credencial.
+                self._json(200, acoes.consoles(
+                    (query.get("host") or [None])[0],
+                    senha=self.headers.get("X-Giochi-Senha") or "",
+                ))
             elif url.path == "/api/instalados":
                 # "instalado" é diretório com metadata.json em /user/{apps,games}
                 # — a mesma regra do launcher. Um `.giochi` em `dist/pacotes`
@@ -176,6 +182,14 @@ class Handler(BaseHTTPRequestHandler):
                     api_key=str(dados.get("api_key", "")),
                     buscar_uploads=bool(dados.get("buscar_uploads", True)),
                 ))
+            elif url.path == "/api/console/preparar":
+                # Instala a chave pública deste PC no console. O corpo leva a
+                # senha; ela é usada e descartada — mesma regra da API key do
+                # itch.io, que também nunca é guardada.
+                self._json(200, acoes.preparar_acesso(
+                    host=(dados.get("host") or None),
+                    senha=str(dados.get("senha", "")),
+                ))
             elif url.path == "/api/itch/colecoes":
                 # A descoberta de jogo ARM64 passa por coleção: a API só
                 # enumera coleções, não compras (medido em 01/12/2026).
@@ -201,6 +215,7 @@ class Handler(BaseHTTPRequestHandler):
                     modo=str(dados.get("modo", "ssh")),
                     host=(dados.get("host") or None),
                     aceitar_sideload=bool(dados.get("aceitar_sideload", False)),
+                    senha=str(dados.get("senha", "")),
                 ))
             else:
                 self._json(404, {"erro": f"rota desconhecida: {url.path}"})

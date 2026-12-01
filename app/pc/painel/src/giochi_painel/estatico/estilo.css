@@ -86,6 +86,15 @@ button {
 }
 button:hover { background: #2a3b56; }
 button:disabled { opacity: 0.45; cursor: default; }
+/* Ação de apoio: mesmo peso visual do "Procurar" seria mentir sobre a ordem —
+   procurar é o que se faz sempre, instalar a chave é o conserto de uma vez. */
+button.secundario {
+  background: transparent;
+  border-color: var(--linha);
+  color: var(--texto2);
+  font-weight: 500;
+}
+button.secundario:hover:not(:disabled) { border-color: var(--acento); color: var(--texto); }
 
 details { margin-top: 14px; }
 summary { cursor: pointer; color: var(--texto2); font-size: 13px; margin-bottom: 12px; }

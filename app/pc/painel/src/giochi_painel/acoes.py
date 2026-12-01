@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import urllib.request
 from dataclasses import asdict
@@ -1057,19 +1058,111 @@ def _candidatos_de_host(host: str | None) -> list[str]:
     return lista
 
 
-def _procurar_console(host: str, tempo: float = 3.0) -> dict[str, Any] | None:
-    """Uma tentativa de SSH, com a mesma postura dos scripts do repositório."""
-    comando = [
+#: Senha que a imagem de desenvolvimento traz de fábrica.
+#:
+#: Está escrita no `GIOCHI-SYSTEM` (`scripts/build-device.sh`, `SENHA_PADRAO`) e
+#: é trocada quando a imagem é publicada com senha própria. Serve como **dica** na
+#: tela, não como credencial embutida: o campo vem vazio e o usuário decide.
+SENHA_DE_DESENVOLVIMENTO = "giochi-dev"
+
+#: Chaves públicas do PC que podem ser oferecidas ao console.
+_CHAVES_PUBLICAS = ("id_ed25519.pub", "id_ecdsa.pub", "id_rsa.pub")
+
+
+def _ssh_base(host: str, tempo: float = 3.0) -> list[str]:
+    """O prefixo comum de todo comando ssh do painel.
+
+    `StrictHostKeyChecking=no` porque a host key muda **a cada regravação** do
+    cartão, e o aviso de MITM num aparelho na própria mesa manda procurar o
+    problema errado. `ConnectTimeout=3` porque o `usb0` responde em 0,5 s ou não
+    responde.
+    """
+    return [
         "ssh",
-        "-o", "BatchMode=yes",
         "-o", "StrictHostKeyChecking=no",
-        "-o", "ConnectTimeout=3",
-        "-o", f"ServerAliveInterval={max(int(tempo), 1)}",
+        "-o", f"ConnectTimeout={max(int(tempo), 1)}",
+        "-o", "PubkeyAuthentication=yes",
         f"root@{host}",
-        _SONDA,
     ]
+
+
+def _comando_com_senha(
+    host: str, senha: str, comando_remoto: str, tempo: float = 3.0
+) -> tuple[list[str], dict[str, str], str | None]:
+    """Monta o comando ssh autenticando por **senha**, sem `sshpass` obrigatório.
+
+    ## Por que isto existe, e o defeito que ele conserta
+
+    O painel usava `BatchMode=yes` sempre — postura certa para script, e ela
+    **proíbe** o ssh de pedir senha. Consequência medida em 01/12/2026: numa
+    imagem recém-gravada, `authorized_keys` está vazio (o reflash apaga), o
+    painel dizia "nenhum console respondeu" com o aparelho respondendo em 0,5 s
+    por SSH. A tela mandava conferir o cabo, que estava plugado.
+
+    O `aparelho.sh` já resolvia isso com `GIOCHI_SENHA`; o painel não tinha como
+    receber a senha do usuário, que é quem está na frente do aparelho.
+
+    ## Os dois caminhos, e por que os dois
+
+    `sshpass` é o mais direto, e nem sempre existe (não está neste host de
+    desenvolvimento). Sem ele, `SSH_ASKPASS` com `SSH_ASKPASS_REQUIRE=force`
+    funciona desde o OpenSSH 8.4 e não precisa de terminal — mas precisa de um
+    **arquivo executável** que imprima a senha, e esse arquivo é temporário e
+    apagado antes de o processo terminar.
+
+    Devolve `(argv, ambiente, arquivo_temporário)`. Quem chama **tem** de apagar
+    o temporário no `finally`: senha em disco, mesmo em `/tmp` com 0700, é
+    credencial que sobra.
+    """
+    import tempfile
+
+    argv = _ssh_base(host, tempo)
+    ambiente = dict(os.environ)
+
+    if shutil.which("sshpass"):
+        return (["sshpass", "-p", senha] + argv + [comando_remoto], ambiente, None)
+
+    fd, caminho = tempfile.mkstemp(prefix="giochi-askpass-", suffix=".sh")
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write("#!/bin/sh\nprintf '%s\\n' " + _aspas_sh(senha) + "\n")
+    os.chmod(caminho, 0o700)
+    ambiente["SSH_ASKPASS"] = caminho
+    ambiente["SSH_ASKPASS_REQUIRE"] = "force"
+    # `DISPLAY` vazio já basta no OpenSSH 8.4+; definir evita que uma variável
+    # herdada aponte para um X que não existe e o askpass falhe por engano.
+    ambiente.setdefault("DISPLAY", ":0")
+    return (argv + [comando_remoto], ambiente, caminho)
+
+
+def _aspas_sh(texto: str) -> str:
+    """Aspas simples para `sh`, com a aspa simples escapada como `'\\''`."""
+    return "'" + texto.replace("'", "'\\''") + "'"
+
+
+def _ssh_correr(
+    host: str,
+    comando_remoto: str,
+    *,
+    senha: str = "",
+    tempo: float = 3.0,
+) -> subprocess.CompletedProcess[str] | None:
+    """Roda um comando no console; `None` quando não deu para falar com ele.
+
+    Sem senha usa **chave** (`BatchMode=yes`, falha rápido). Com senha usa o
+    caminho de `_comando_com_senha`. FileNotFoundError sobe como `ErroDeAcao`
+    porque "não há ssh nesta máquina" é diagnóstico diferente de "o console não
+    respondeu".
+    """
+    temporario: str | None = None
     try:
-        r = subprocess.run(comando, capture_output=True, text=True, timeout=tempo + 12)
+        if senha:
+            argv, ambiente, temporario = _comando_com_senha(host, senha, comando_remoto, tempo)
+        else:
+            argv = _ssh_base(host, tempo) + ["-o", "BatchMode=yes", comando_remoto]
+            ambiente = dict(os.environ)
+        return subprocess.run(
+            argv, capture_output=True, text=True, timeout=tempo + 15, env=ambiente
+        )
     except FileNotFoundError:
         raise ErroDeAcao(
             "não achei o `ssh` no PATH — sem ele o painel não alcança o console "
@@ -1077,15 +1170,132 @@ def _procurar_console(host: str, tempo: float = 3.0) -> dict[str, Any] | None:
         ) from None
     except subprocess.TimeoutExpired:
         return None
-    if r.returncode != 0:
+    finally:
+        if temporario:
+            try:
+                os.unlink(temporario)
+            except OSError:
+                pass
+
+
+def _procurar_console(
+    host: str, senha: str = "", tempo: float = 3.0
+) -> dict[str, Any] | None:
+    """Uma tentativa de SSH, e o resultado diz **como** autenticou."""
+    r = _ssh_correr(host, _SONDA, senha=senha, tempo=tempo)
+    if r is None or r.returncode != 0:
         return None
     dados = _interpretar_sonda(r.stdout or "")
     if dados is None:
         return None
-    return {"host": host, "usuario": "root", **dados}
+    return {"host": host, "usuario": "root", "auth": "senha" if senha else "chave", **dados}
 
 
-def consoles(host: str | None = None) -> dict[str, Any]:
+def chaves_publicas_do_pc() -> list[str]:
+    """As chaves públicas que este PC tem para oferecer ao console."""
+    achadas = []
+    for nome in _CHAVES_PUBLICAS:
+        caminho = Path.home() / ".ssh" / nome
+        try:
+            if caminho.is_file():
+                achadas.append(caminho.read_text(encoding="utf-8").strip())
+        except OSError:
+            continue
+    return [c for c in achadas if c]
+
+
+#: Instalação da chave no aparelho, em três pedaços para o `sh` ler sem susto.
+#:
+#: A linha é montada assim porque a alternativa — uma string só com `print '...'`
+#: dentro — já custou um `SyntaxError` neste arquivo: aspas simples dentro de
+#: aspas simples. Pedaço colado é chato de ler e impossível de errar.
+_SCRIPT_INSTALAR_CHAVE = (
+    "mkdir -p /root/.ssh && chmod 700 /root/.ssh && "
+    "for k in " 
+)
+_SCRIPT_INSTALAR_CHAVE_FIM = (
+    "; do grep -qxF \"$k\" /root/.ssh/authorized_keys 2>/dev/null || "
+    "printf '%s\\n' \"$k\" >> /root/.ssh/authorized_keys; done; "
+    "chmod 600 /root/.ssh/authorized_keys; "
+    "wc -l < /root/.ssh/authorized_keys"
+)
+
+
+def preparar_acesso(host: str | None = None, senha: str = "") -> dict[str, Any]:
+    """Instala a chave pública deste PC no `authorized_keys` do console.
+
+    ## Por que isto é uma ação da interface
+
+    Regravar o cartão apaga `/root/.ssh/authorized_keys` — o reflash troca a
+    imagem inteira. Sem a chave, **todo** envio pelo painel vira "não achei o
+    console", e o remédio (entrar por senha e instalar a chave) morava só no
+    `aparelho.sh`, no terminal.
+
+    O que esta função faz, na ordem: acha o console (por senha), cria
+    `/root/.ssh` com 0700, acrescenta a chave se ela ainda não estiver lá, e
+    **devolve o endereço já autenticado** para a tela preencher o campo de envio.
+    """
+    if not senha:
+        raise ErroDeAcao(
+            "informe a senha do console para instalar a chave — é ela que autoriza "
+            "a gravação no aparelho"
+        )
+    chaves = chaves_publicas_do_pc()
+    if not chaves:
+        raise ErroDeAcao(
+            "este PC não tem chave pública SSH. Gere uma com "
+            "`ssh-keygen -t ed25519` e tente de novo"
+        )
+
+    erros = []
+    for candidato in _candidatos_de_host(host):
+        console = _procurar_console(candidato, senha=senha)
+        if console is None:
+            erros.append(f"{candidato}: não respondeu com essa senha")
+            continue
+
+        # `grep -qxF || >>` é o que torna a operação idempotente: repetir não
+        # duplica a linha, e a chave que já estava lá (de outra máquina) fica.
+        #
+        # As chaves são **itens** do `for`, cada uma entre aspas: a primeira
+        # versão pôs `printf` no lugar dos itens e o `sh` respondeu
+        # `syntax error: unexpected ";" (expecting "do")`.
+        remoto = (
+            _SCRIPT_INSTALAR_CHAVE
+            + " ".join(_aspas_sh(c) for c in chaves)
+            + _SCRIPT_INSTALAR_CHAVE_FIM
+        )
+        r = _ssh_correr(candidato, remoto, senha=senha)
+        if r is None or r.returncode != 0:
+            erros.append(f"{candidato}: a senha funcionou, mas gravar a chave falhou")
+            continue
+
+        # Confere pelo caminho que importa: a **chave**, não a senha. Gravar e
+        # supor que funcionou é o "ferramenta que mede a intenção".
+        confirma = _procurar_console(candidato)
+        if confirma is None:
+            erros.append(
+                f"{candidato}: a chave foi gravada mas a autenticação por chave "
+                "ainda falha — confira /root/.ssh/authorized_keys e as permissões"
+            )
+            continue
+
+        return {
+            "ok": True,
+            "host": candidato,
+            "chaves": len(chaves),
+            "console": confirma,
+            "detalhe": (
+                f"chave instalada em {candidato} — o painel agora entra sem senha, "
+                "e isso vale até regravar o cartão"
+            ),
+            "erros": erros,
+        }
+
+    return {"ok": False, "host": "", "chaves": len(chaves), "erros": erros}
+
+
+def consoles(host: str | None = None, senha: str = "") -> dict[str, Any]:
     """Onde o console está: pelo **cabo/rede (SSH)** e pelo **cartão/MTP**.
 
     ## Por que SSH, e por que a seção anterior mentia
@@ -1102,6 +1312,15 @@ def consoles(host: str | None = None) -> dict[str, Any]:
     `cabo` diz se existe uma interface do PC na faixa 10.55.0.0/24 — é o que
     separa "o cabo não está conectado" de "está conectado e o console não
     respondeu". Sem esse dado, o usuário confere o cabo duas vezes à toa.
+
+    ## `senha` existe porque imagem recém-gravada não tem a nossa chave
+
+    Regravar o cartão apaga `/root/.ssh/authorized_keys`. Com `BatchMode=yes`
+    (postura certa para script) o ssh **não pede** senha, então o painel dizia
+    "nenhum console respondeu" com o aparelho a 0,5 s de distância — medido em
+    01/12/2026, numa instalação limpa. A tela agora aceita a senha e diz **como**
+    autenticou (`auth`: `chave` ou `senha`), porque "conectou" esconde a
+    pergunta seguinte: vai continuar funcionando no próximo boot?
     """
     achados: list[dict[str, Any]] = []
     tentados: list[str] = []
@@ -1111,7 +1330,7 @@ def consoles(host: str | None = None) -> dict[str, Any]:
         if any(c["host"] == candidato for c in achados):
             continue
         try:
-            console = _procurar_console(candidato)
+            console = _procurar_console(candidato, senha=senha)
         except ErroDeAcao as exc:
             # Sem `ssh` no PATH (Windows sem o Recurso Opcional, imagem mínima),
             # a descoberta por cabo não existe — mas o cartão e o MTP continuam
@@ -1165,7 +1384,7 @@ _LISTA_INSTALADOS = (
 )
 
 
-def espaco_no_console(host: str | None = None) -> dict[str, Any] | None:
+def espaco_no_console(host: str | None = None, senha: str = "") -> dict[str, Any] | None:
     """Quanto cabe na partição de dados (`/user`) do console, por SSH.
 
     `None` = não consegui medir (sem console, ou sem `df`). **`None` não é zero**:
@@ -1174,23 +1393,10 @@ def espaco_no_console(host: str | None = None) -> dict[str, Any] | None:
     temos.
     """
     for candidato in _candidatos_de_host(host):
-        try:
-            r = subprocess.run(
-                [
-                    "ssh",
-                    "-o", "BatchMode=yes",
-                    "-o", "StrictHostKeyChecking=no",
-                    "-o", "ConnectTimeout=3",
-                    f"root@{candidato}",
-                    "df -Pk /user 2>/dev/null | tail -1",
-                ],
-                capture_output=True,
-                text=True,
-                timeout=20,
-            )
-        except (FileNotFoundError, subprocess.TimeoutExpired):
-            return None
-        if r.returncode != 0:
+        r = _ssh_correr(
+            candidato, "df -Pk /user 2>/dev/null | tail -1", senha=senha, tempo=6
+        )
+        if r is None or r.returncode != 0:
             continue
         campos = (r.stdout or "").split()
         if len(campos) >= 4 and campos[3].isdigit() and campos[1].isdigit():
@@ -1204,7 +1410,7 @@ def espaco_no_console(host: str | None = None) -> dict[str, Any] | None:
     return None
 
 
-def instalados_no_console(host: str | None = None) -> dict[str, Any]:
+def instalados_no_console(host: str | None = None, senha: str = "") -> dict[str, Any]:
     """Os slugs instalados no console, por SSH.
 
     ## Por que o painel precisa saber isto
@@ -1220,28 +1426,8 @@ def instalados_no_console(host: str | None = None) -> dict[str, Any]:
     sido instalado — o dado estava certo no disco e a tela não dizia.
     """
     for candidato in _candidatos_de_host(host):
-        try:
-            r = subprocess.run(
-                [
-                    "ssh",
-                    "-o", "BatchMode=yes",
-                    "-o", "StrictHostKeyChecking=no",
-                    "-o", "ConnectTimeout=3",
-                    f"root@{candidato}",
-                    _LISTA_INSTALADOS,
-                ],
-                capture_output=True,
-                text=True,
-                timeout=20,
-            )
-        except FileNotFoundError:
-            raise ErroDeAcao(
-                "não achei o `ssh` no PATH — sem ele o painel não sabe o que está "
-                "instalado no console. Instale o cliente OpenSSH."
-            ) from None
-        except subprocess.TimeoutExpired:
-            continue
-        if r.returncode != 0:
+        r = _ssh_correr(candidato, _LISTA_INSTALADOS, senha=senha, tempo=6)
+        if r is None or r.returncode != 0:
             continue
         slugs = sorted({linha.strip() for linha in (r.stdout or "").splitlines() if linha.strip()})
         return {"host": candidato, "slugs": slugs, "total": len(slugs)}
@@ -1289,6 +1475,7 @@ def enviar(
     host: str | None = None,
     *,
     aceitar_sideload: bool = False,
+    senha: str = "",
 ) -> dict[str, Any]:
     """Leva um `.giochi` ao console, e diz **o que** aconteceu.
 
@@ -1354,7 +1541,7 @@ def enviar(
         #
         # O que **não** se faz aqui: recusar quando a medida falhou. `None` é
         # "não sei", e bloquear por falta de dado é pior que tentar.
-        espaco = espaco_no_console(host)
+        espaco = espaco_no_console(host, senha=senha)
         if espaco is not None:
             tamanho = arquivo.stat().st_size
             if tamanho > espaco["livre_bytes"]:
@@ -1375,6 +1562,11 @@ def enviar(
         ambiente = dict(os.environ)
         if host:
             ambiente["GIOCHI_DEVICE"] = host
+        if senha:
+            # `aparelho.sh` já sabe autenticar por senha (`GIOCHI_SENHA`) —
+            # reaproveitar é melhor que uma segunda implementação de SSH aqui,
+            # que envelheceria diferente da primeira. Sem senha, ele usa a chave.
+            ambiente["GIOCHI_SENHA"] = senha
         return _executar(
             comando, ambiente, modo="ssh", tamanho_bytes=arquivo.stat().st_size
         )
