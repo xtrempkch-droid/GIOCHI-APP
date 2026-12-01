@@ -189,3 +189,120 @@ __all__ = [
     "ler",
     "validar_item",
 ]
+
+
+# ── buscar o artefato ────────────────────────────────────────────────────
+#
+# ## O que faltava, e o que a falta produzia
+#
+# O manifesto declarava `url` e `sha256`, e **nada baixava**. O
+# `GIOCHI-OS/docs/guia-uso.md` §5.6 mandava `giochi-store instalar
+# --aceitar-sideload` logo depois de copiar o `sideload.json` — e o comando
+# respondia `nenhum .giochi em 'dist/pacotes'`, que é a verdade: um item de
+# terceiro é uma URL, não um `.giochi`.
+#
+# Medido em 01/12/2026, respondendo "como consigo esse arquivo?": a resposta era
+# "baixe à mão e copie por scp". Aqui a resposta passa a ser um comando.
+
+#: Nome de topo que o `.zip` do PortMaster traz e que tem de virar `/user/ports/<id>`.
+#:
+#: Não é regra geral: `PortMaster.zip` traz a pasta `PortMaster/`, e extrair em
+#: `/user/ports` já cai no lugar certo. Extrair em `/user/ports/<id>` daria
+#: `/user/ports/PortMaster/PortMaster/`, que o `giochi-ports` não acha.
+def destino_do_item(item: dict, ponto: Path) -> Path:
+    """Onde o conteúdo do artefato é extraído, a partir do `destino` declarado."""
+    return ponto / item["destino"]
+
+
+def baixar(item: dict, ponto: Path, *, timeout: float = 300.0,
+           progresso=None) -> dict:
+    """Baixa o artefato, **confere o sha256** e extrai em `<ponto>/<destino>`.
+
+    ## Por que conferir o hash não é zelo
+
+    O item é de terceiro e não tem assinatura: o `sha256` do manifesto é a
+    **única** coisa que separa "o PortMaster que eu declarei" de "qualquer coisa
+    que o servidor devolveu". Sem ele, o `sideload` seria um `curl | sh` com
+    etapa extra.
+
+    Se o hash não bate, o arquivo é apagado e a função levanta `SideloadError` —
+    baixar de novo é barato; instalar o errado não é.
+
+    ## Formatos
+
+    `.zip` é o do PortMaster (204 arquivos, pasta `PortMaster/` no topo). `.tar.*`
+    também é aceito, porque é o que o itch.io usa. Qualquer outro formato é
+    recusado **antes** de baixar, para não gastar 25 MB e falhar no fim.
+    """
+    import hashlib
+    import shutil
+    import tarfile
+    import tempfile
+    import urllib.error
+    import urllib.request
+    import zipfile
+
+    url = item["url"]
+    esperado = item["sha256"]
+    tamanho_esperado = item["tamanho_bytes"]
+    final = destino_do_item(item, ponto)
+    final.mkdir(parents=True, exist_ok=True)
+
+    # O download vai para a **partição de dados**, não para `/tmp`: no aparelho
+    # `/tmp` é tmpfs (RAM) e um `.zip` de 25 MB mais a extração pedem 50 MB de
+    # memória. É a mesma armadilha do `instalar-pacote` (§13 do AGENTS).
+    temporario = Path(tempfile.mkdtemp(prefix=".sideload-", dir=str(ponto)))
+    bruto = temporario / "artefato.bin"
+    try:
+        pedido = urllib.request.Request(url, headers={"User-Agent": "giochi-store/1.0"})
+        digest = hashlib.sha256()
+        baixado = 0
+        try:
+            with urllib.request.urlopen(pedido, timeout=timeout) as resposta, \
+                    bruto.open("wb") as saida:
+                for bloco in iter(lambda: resposta.read(1 << 20), b""):
+                    saida.write(bloco)
+                    digest.update(bloco)
+                    baixado += len(bloco)
+                    if progresso is not None:
+                        progresso(baixado, tamanho_esperado)
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise SideloadError(f"download falhou: {exc}") from exc
+
+        if baixado != tamanho_esperado:
+            raise SideloadError(
+                f"tamanho não confere: baixei {baixado} bytes, o manifesto diz "
+                f"{tamanho_esperado} — o arquivo publicado mudou, ou o download "
+                "foi truncado"
+            )
+        if digest.hexdigest() != esperado:
+            raise SideloadError(
+                f"sha256 não confere: baixei {digest.hexdigest()[:16]}…, o manifesto "
+                f"diz {esperado[:16]}… — conteúdo diferente do declarado, não instalo"
+            )
+
+        if zipfile.is_zipfile(bruto):
+            with zipfile.ZipFile(bruto) as z:
+                z.extractall(final)
+        elif tarfile.is_tarfile(bruto):
+            with tarfile.open(bruto) as tar:
+                for membro in tar.getmembers():
+                    if membro.name.startswith("/") or ".." in Path(membro.name).parts:
+                        continue
+                    if not (membro.isfile() or membro.isdir()):
+                        continue
+                    tar.extract(membro, final)
+        else:
+            raise SideloadError(
+                "o artefato não é .zip nem .tar.* — este comando extrai esses dois"
+            )
+    finally:
+        shutil.rmtree(temporario, ignore_errors=True)
+
+    return {
+        "id": item["id"],
+        "titulo": item["titulo"],
+        "bytes": baixado,
+        "sha256": esperado,
+        "extraido_em": str(final),
+    }

@@ -196,7 +196,19 @@ giochi-store listar --src dist/pacotes
 giochi-store instalar --src dist/pacotes
 #   SIDELOAD app-nativo.giochi   sem .sig — nao instala sem --aceitar-sideload
 giochi-store instalar --src dist/pacotes --aceitar-sideload
+
+# e o artefato de terceiro **em si** (o PortMaster.zip): baixa, confere e extrai
+giochi-store terceiros --listar --src dist/pacotes      # o que ele declara
+giochi-store terceiros --src dist/pacotes --ponto /media/$USER/GIOCHI_USER
 ```
+
+O `terceiros` existe porque `instalar` só lê `.giochi`, e um item de terceiro é
+uma **URL**. Durante um mês o manifesto declarava `url`/`sha256` e nada baixava:
+a instrução era copiar o `sideload.json` e rodar `instalar --aceitar-sideload`,
+que responde `nenhum .giochi` — verdade, e inútil. Hoje o download compara
+**tamanho e sha256** e, se não bater, apaga o que baixou e recusa: sem
+assinatura, o hash do manifesto é a única coisa que separa o artefato declarado
+de qualquer coisa que o servidor devolva.
 
 O manifesto de terceiro é um `sideload.json` ao lado dos pacotes, validado
 **campo por campo**: `https` obrigatório (a loja recusa `http`), `sha256` de 64

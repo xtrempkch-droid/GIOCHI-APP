@@ -202,6 +202,98 @@ class TestManifestoSideload(unittest.TestCase):
         self.assertFalse(itens[0]["assinado"])
 
 
+class TestBaixarSideload(unittest.TestCase):
+    """O `terceiros` fecha o buraco: o manifesto declarava e nada baixava.
+
+    Medido em 01/12/2026: a instrucao era copiar o `sideload.json` e rodar
+    `instalar --aceitar-sideload`, que respondia `nenhum .giochi` — um item de
+    terceiro e' uma URL, nao um pacote. Os testes usam um `file://` local para
+    nao depender da rede, e um `.zip` de verdade para exercitar a extracao.
+    """
+
+    def _zip(self, destino: Path, membros: dict) -> bytes:
+        import io
+        import zipfile
+
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            for nome, conteudo in membros.items():
+                z.writestr(nome, conteudo)
+        dados = buf.getvalue()
+        destino.write_bytes(dados)
+        return dados
+
+    def _item(self, url: str, dados: bytes, **extra) -> dict:
+        import hashlib
+
+        item = {
+            "id": "portmaster",
+            "titulo": "PortMaster",
+            "url": url,
+            "sha256": hashlib.sha256(dados).hexdigest(),
+            "tamanho_bytes": len(dados),
+            "destino": "ports",
+        }
+        item.update(extra)
+        return item
+
+    def test_extrai_o_zip_no_destino_declarado(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            zip_ = raiz / "PortMaster.zip"
+            dados = self._zip(zip_, {"PortMaster/pugwash": "#!/usr/bin/env python3\n",
+                                     "PortMaster/libs/x.so": "b"})
+            ponto = raiz / "ponto"
+            ponto.mkdir()
+            r = sideload.baixar(self._item(zip_.as_uri(), dados), ponto)
+            self.assertEqual(r["bytes"], len(dados))
+            self.assertEqual(r["sha256"],
+                             __import__("hashlib").sha256(dados).hexdigest())
+            # `ports/PortMaster/` e nao `ports/PortMaster/PortMaster/`: o
+            # `giochi-ports` procura `<destino>/<id>/`, e o zip ja' traz a pasta.
+            self.assertTrue((ponto / "ports" / "PortMaster" / "pugwash").is_file())
+
+    def test_hash_trocado_nao_instala_nada_e_nao_deixa_lixo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            zip_ = raiz / "PortMaster.zip"
+            dados = self._zip(zip_, {"PortMaster/pugwash": "x"})
+            ponto = raiz / "ponto"
+            ponto.mkdir()
+            item = self._item(zip_.as_uri(), dados, sha256="0" * 64)
+            with self.assertRaises(sideload.SideloadError) as ctx:
+                sideload.baixar(item, ponto)
+            self.assertIn("sha256", str(ctx.exception))
+            # Nada extraido, e o temporario apagado: a particao de dados do
+            # aparelho tem 115 GiB, mas `/tmp` e' tmpfs de 983 MB.
+            self.assertFalse((ponto / "ports" / "PortMaster").exists())
+            self.assertEqual(list(ponto.glob(".sideload-*")), [])
+
+    def test_tamanho_que_nao_confere_e_recusado(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            zip_ = raiz / "PortMaster.zip"
+            dados = self._zip(zip_, {"PortMaster/pugwash": "x"})
+            ponto = raiz / "ponto"
+            ponto.mkdir()
+            item = self._item(zip_.as_uri(), dados, tamanho_bytes=len(dados) + 1)
+            with self.assertRaises(sideload.SideloadError) as ctx:
+                sideload.baixar(item, ponto)
+            self.assertIn("tamanho", str(ctx.exception))
+
+    def test_arquivo_que_nao_e_zip_nem_tar_e_recusado(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            bruto = raiz / "artefato.bin"
+            dados = b"isto nao e' um arquivo compactado\n" * 4
+            bruto.write_bytes(dados)
+            ponto = raiz / "ponto"
+            ponto.mkdir()
+            with self.assertRaises(sideload.SideloadError) as ctx:
+                sideload.baixar(self._item(bruto.as_uri(), dados), ponto)
+            self.assertIn("nem", str(ctx.exception))
+
+
 class TestEspaco(unittest.TestCase):
     def test_le_a_particao_do_caminho(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -147,6 +147,88 @@ def instalar(pacotes, games: Path, dry_run: bool,
     return copiados, falhas
 
 
+def cmd_terceiros(args) -> int:
+    """Baixa e extrai os artefatos de terceiro declarados no `sideload.json`.
+
+    ## O buraco que este comando tapa
+
+    O manifesto declarava `url`, `sha256` e `tamanho_bytes`, e **nada baixava**.
+    A instrução era "copie o `sideload.json` e rode `instalar --aceitar-sideload`",
+    que responde `nenhum .giochi` — porque um item de terceiro é uma URL, não um
+    pacote `.giochi`. Medido em 01/12/2026, respondendo "como consigo esse
+    arquivo?": baixar à mão e copiar por `scp`.
+
+    `--listar` mostra o manifesto sem tocar na rede: é o que responde "o que ele
+    declara, e quanto vai baixar?" antes de gastar 25 MB.
+    """
+    # `--sideload` sozinho basta: o arquivo **é** onde o manifesto está. Exigir
+    # `--src` junto obrigava a repetir o diretório que o caminho já dizia.
+    if not args.src and not args.sideload:
+        print("giochi-store: informe --src (ou --sideload <arquivo.json>)",
+              file=sys.stderr)
+        return 2
+    if args.sideload:
+        manifesto = Path(args.sideload).expanduser()
+    else:
+        manifesto = sideload_mod.caminho_padrao(Path(args.src).expanduser())
+    try:
+        itens = sideload_mod.ler(manifesto)
+    except sideload_mod.SideloadError as exc:
+        print(f"giochi-store: {exc}", file=sys.stderr)
+        return 2
+
+    if not itens:
+        print(f"giochi-store: nenhum artefato de terceiro em '{manifesto}'",
+              file=sys.stderr)
+        print("  o manifesto e' opcional e so' existe quando ha' item de "
+              "terceiro a declarar (ex.: PortMaster)", file=sys.stderr)
+        return 2
+
+    if args.id:
+        itens = [i for i in itens if i["id"] == args.id]
+        if not itens:
+            print(f"giochi-store: '{args.id}' nao esta' em '{manifesto}'",
+                  file=sys.stderr)
+            return 2
+
+    if args.listar:
+        for i in itens:
+            print(f"  {i['id']:<16} {bytes_legivel(i['tamanho_bytes']):>10}  "
+                  f"{i['destino']:<6} {i['titulo']}")
+            print(f"  {'':16} {i['url']}")
+            print(f"  {'':16} licenca: {i['licenca']}")
+        return 0
+
+    ponto = Path(args.ponto).expanduser() if args.ponto else None
+    if ponto is None:
+        alvo = destino_mod.descobrir()
+        if alvo is None:
+            print("giochi-store: nenhum console/cartao encontrado — use --ponto "
+                  "para dizer onde extrair", file=sys.stderr)
+            return 2
+        ponto = alvo.caminho
+        print(f"destino: {alvo}")
+    if not ponto.is_dir():
+        print(f"giochi-store: '{ponto}' nao e' um diretorio", file=sys.stderr)
+        return 2
+
+    codigo = 0
+    for item in itens:
+        print(f"  baixando {item['titulo']} ({bytes_legivel(item['tamanho_bytes'])})")
+        try:
+            r = sideload_mod.baixar(item, ponto)
+        except sideload_mod.SideloadError as exc:
+            print(f"  ERRO     {item['id']:<16} {exc}", file=sys.stderr)
+            codigo = 1
+            continue
+        print(f"  ok       {r['id']:<16} extraido em {r['extraido_em']}")
+        print(f"           sha256 conferido: {r['sha256'][:16]}...")
+    if codigo == 0:
+        print("\n  nada disso tem assinatura da Giochi: e' conteudo de "
+              "terceiro, e roda no sandbox do sistema (bwrap, rootfs ro)")
+    return codigo
+
+
 def cmd_catalogo(args) -> int:
     origem = Path(args.src).expanduser()
     if not origem.is_dir():
@@ -427,6 +509,21 @@ def main(argv: list[str] | None = None) -> int:
     o.add_argument("--token", help="token do GitHub (ou GITHUB_TOKEN)")
     o.set_defaults(func=cmd_obter)
 
+    t = sub.add_parser(
+        "terceiros",
+        help="baixa e extrai um artefato do sideload.json (o PortMaster, por ex.)")
+    t.add_argument("--src", default=None,
+                   help="pasta com o sideload.json (ou use --sideload)")
+    t.add_argument("--sideload", default=None,
+                   help="manifesto explicito; padrao: sideload.json em --src")
+    t.add_argument("--id", default=None,
+                   help="so' este item (padrao: todos os do manifesto)")
+    t.add_argument("--ponto", default=None,
+                   help="raiz de destino (padrao: descobre cartao/MTP)")
+    t.add_argument("--listar", action="store_true",
+                   help="mostra o que o manifesto declara, sem baixar nada")
+    t.set_defaults(func=cmd_terceiros)
+
     l = sub.add_parser("listar", help="mostra o catalogo em texto")
     l.add_argument("--src", required=True)
     l.add_argument("--json", action="store_true")
@@ -434,3 +531,12 @@ def main(argv: list[str] | None = None) -> int:
 
     args = ap.parse_args(argv)
     return args.func(args)
+
+
+# `python3 -m giochi_store.cli` importava o módulo e **não chamava nada**: o
+# processo saía com 0 sem fazer o que foi pedido. Medido em 01/12/2026, dentro do
+# `aparelho.sh portmaster` — o `if !` do shell viu sucesso, tentou usar um arquivo
+# que nunca foi baixado e a mensagem culpou o manifesto. Um comando que aceita
+# argumentos e não age é a pior forma de errar: o código de saída diz "ok".
+if __name__ == "__main__":
+    sys.exit(main())
