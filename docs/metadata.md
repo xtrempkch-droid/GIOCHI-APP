@@ -9,7 +9,7 @@ Identidade de um app. Schema em [`schemas/metadata.schema.json`](../schemas/meta
 | `title` | string | sim | nome exibido na loja, 1–120 caracteres |
 | `developer` | string | sim | 1–120 caracteres |
 | `version` | string | sim | **semver**: `1.0.0`, nunca `1.0` |
-| `arch` | enum | sim | `aarch64` no aparelho; `x86_64`, `arm64` ou `any` em app de PC |
+| `arch` | enum | sim | `aarch64` no aparelho; `x86_64`, `arm64` ou `any` em programa de PC |
 | `runtime` | enum | sim | `godot`, `retroarch`, `proton` ou `native` |
 | `entrypoint` | string | sim | começa em `bin/`, não absoluto, sem `..` |
 | `graphics_api` | enum | não | `gles2` ou `gles3` |
@@ -100,7 +100,7 @@ Hoje o valor é validado **em par** com `distribution`:
 | `image`, `store` | `aarch64` | vai para o console |
 | `host` | `x86_64`, `arm64`, `any` | roda no PC; `any` = sem binário nativo (Python puro) |
 
-Declarar `aarch64` num app de PC reprova com
+Declarar `aarch64` num programa de PC reprova com
 `arquitetura_de_console_em_app_de_pc`, e o inverso com
 `arquitetura_de_pc_em_app_do_aparelho`. Só ampliar o enum teria deixado o campo
 voltar a não significar nada — a graça de um valor só era justamente não poder

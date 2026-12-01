@@ -1,4 +1,4 @@
-# Apps de PC: a loja gráfica, a CLI, o forge e o painel
+# Programas de PC: forge, store, painel e loja
 
 > Medido em 06/11/2026. **Os três sistemas: executados no GitHub Actions** —
 > run `42214382640`, commit `f12051e`, sete jobs verdes incluindo macOS e
@@ -10,15 +10,26 @@
 > ao **console**: empacotam, compram e entregam em `/user/apps`. Nada aqui vende
 > ou executa jogo de PC. A regra completa está no `AGENTS.md` §1.0.
 
-Quatro apps com `distribution: "host"` rodam no computador do usuário, não no
-console. Três são Python (`.pyz`): a **loja CLI** (`app/pc/store`), o **forge**
-(`app/pc/forge`) e o **painel** (`app/pc/painel`, interface web local). O quarto é
-nativo: a **loja gráfica** (`app/pc/loja`, Rust + SDL2), com build próprio em
-[`loja.yml`](../.github/workflows/loja.yml) — ver [`loja.md`](loja.md).
+Quatro **programas** com `distribution: "host"` rodam no computador do usuário,
+não no console. Três são Python (`.pyz`); o quarto é nativo.
 
-A divisão entre `store` e `loja` é de público, não de função: a CLI serve script
-e CI, a loja serve pessoa. As duas leem o **mesmo formato** de catálogo; quem
-escreve é o backend, nunca um cliente.
+| Pasta | Nome | Tipo | O que faz |
+| --- | --- | --- | --- |
+| `app/pc/forge` | Giochi Forge | programa, CLI (Python) | classifica e empacota em `.giochi` assinado |
+| `app/pc/store` | Giochi Store | programa, CLI (Python) | baixa, confere e **copia** o pacote para o cartão |
+| `app/pc/painel` | Giochi Painel | programa, web local (Python) | interface: classifica, empacota e **envia** por SSH |
+| `app/pc/loja` | Giochi Loja | programa, GUI (Rust + SDL2) | loja gráfica: catálogo, licença e entrega |
+
+> **`store` × `loja` não são sinônimos neste repositório.** `store` é o nome da
+> pasta do programa de **linha de comando**; `loja` é o da **interface
+> gráfica**. Em português os dois dariam "loja", e era essa a confusão: a doc
+> chamava `app/pc/store` de "loja CLI" e `app/pc/loja` de "loja gráfica", então
+> "a loja" não dizia qual dos dois. **Use o nome da pasta** (`store`, `loja`) ou
+> o tipo (`a CLI`, `a GUI`).
+
+A divisão entre `store` e `loja` é de **público**, não de função: a CLI serve
+script e CI, a GUI serve pessoa. As duas leem o **mesmo formato** de catálogo;
+quem escreve é o backend, nunca um cliente.
 
 ```text
 PC do usuário                                  aparelho
@@ -311,7 +322,7 @@ Antes de procurar defeito no app, verifique se o label ainda existe.
 
 O workflow só roda quando um caminho listado muda. `app/pc/painel/**` ficou de fora
 na primeira versão e a correção do 3.9 **não rodou** — o workflow que existe para
-provar os apps de PC não era acionado por um deles. Um app fora do filtro é um
+provar os programas de PC não era acionado por um deles. Um app fora do filtro é um
 app sem CI, e o sintoma é silêncio, não falha.
 
 ## O que está provado, e o que não está

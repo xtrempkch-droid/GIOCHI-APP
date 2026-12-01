@@ -2,7 +2,7 @@
 
 ## Por que `http.server` e não Flask/FastAPI
 
-A mesma razão pela qual os apps de PC não têm dependência externa: a ferramenta
+A mesma razão pela qual os programas de PC não têm dependência externa: a ferramenta
 tem de rodar numa máquina limpa, e `pip install` atrás de proxy é o primeiro
 suporte que ninguém quer dar. Aqui são ~200 linhas de stdlib.
 

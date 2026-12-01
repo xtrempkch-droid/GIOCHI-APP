@@ -21,7 +21,7 @@ e não abriria. Filtrar aqui é a diferença entre "importei e funciona" e
 
 ## Sem dependência de terceiro
 
-`urllib.request` da stdlib, como o resto dos apps de PC. Um `requests` no
+`urllib.request` da stdlib, como o resto dos programas de PC. Um `requests` no
 `PYTHONPATH` do usuário viraria um pré-requisito de instalação que a loja não
 tem como garantir — e o `.pyz` não leva dependência externa.
 

@@ -15,7 +15,7 @@ import { readPngSize } from "./png.mjs";
  * Windows x86-64, macOS arm64 — e até aqui era obrigado a declarar `aarch64`,
  * que é falso. `any` vale para código sem binário nativo (Python puro).
  *
- * O pareamento é validado abaixo: app de PC não pode dizer `aarch64` e app de
+ * O pareamento é validado abaixo: programa de PC não pode dizer `aarch64` e app de
  * console não pode dizer `x86_64`. Só ampliar o enum deixaria o campo voltar a
  * não significar nada.
  */
@@ -228,7 +228,7 @@ function validateMetadata(metadata, appDir, errors, distribution = "image") {
     });
   } else if (metadata.arch !== undefined) {
     // O pareamento é a parte que impede o campo de virar decoração: foi assim
-    // que `store` e `forge` declararam `aarch64` durante meses sendo apps de PC.
+    // que `store` e `forge` declararam `aarch64` durante meses sendo programas de PC.
     if (distribution === "host" && ARCH_DO_APARELHO.includes(metadata.arch)) {
       errors.push({
         code: "arquitetura_de_console_em_app_de_pc",

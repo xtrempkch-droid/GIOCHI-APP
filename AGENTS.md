@@ -76,12 +76,43 @@ Três consequências que já produziram defeito quando ignoradas:
 
 | Se você pensou… | O correto |
 | --- | --- |
-| "a loja do PC vende jogos de PC" | a loja **Giochi no PC** vende jogos **do console** e os entrega em `/user/apps` |
+| "a loja do PC vende jogos de PC" | o programa **Giochi Loja no PC** vende jogos **do console** e os entrega em `/user/apps` |
 | "os apps de `app/pc/` vão para a imagem" | não vão: `distribution: host`, e o gerador de catálogo os exclui |
 | "preciso detectar hardware x86_64" | não: quem entrega o hardware como console é o sistema. Aqui só entram resolução e mapa de botões |
 
 O nome da pasta é `app/pc/` porque **onde roda** é o que a distingue; o que ela
 vende, serve e empacota continua sendo do console.
+
+### Vocabulário — decisão do dono, 01/12/2026
+
+Duas palavras, dois lugares. A confusão já custou rodadas.
+
+| Palavra | Onde roda | O que é |
+| --- | --- | --- |
+| **programa** | **PC** (Windows, Linux, macOS) | `forge`, `store`, `painel`, `loja` — em `app/pc/` |
+| **app** | **console** (X55, R35S, X35H…) | `launcher`, `launcher-star-dust`, `musica`, e os **jogos** — em `app/device/` |
+
+```text
+PC do usuário                             console (handheld)
+─────────────                             ──────────────────
+programas:  forge   empacota              apps:  launcher  (a interface)
+            store   copia para o cartão          musica    (tocador)
+            painel  interface web                jogos     (cobrinha, …)
+            loja    interface gráfica
+                    │
+                    └── .giochi assinado ──►  /user/apps/<slug>/
+```
+
+**Dentro do PC, `store` não é `loja`.** `store` é o programa de **linha de
+comando** (`giochi-store`, Python); `loja` é o de **interface gráfica**
+(`giochi-loja`, Rust + SDL2). Em português os dois dariam "loja", e a doc
+chamava `app/pc/store` de "loja CLI" e `app/pc/loja` de "loja gráfica" — então
+"a loja" não dizia qual dos dois. **Escreva o nome da pasta** (`store`, `loja`)
+**ou o tipo** (`a CLI`, `a GUI`), nunca só "a loja".
+
+No código, o que ainda diz `app` para programa de PC é nome de identificador
+(`arquitetura_de_console_em_app_de_pc`, `apps.json`) e **fica como está**:
+renomear código estável para arrumar prosa não paga o risco. A prosa é que muda.
 
 ## 1. Objetivo e fronteira
 
@@ -778,7 +809,7 @@ verdade reflete remoção, não só adição.
 
 Completo: [`docs/historico/apps-e-catalogo.md`](docs/historico/apps-e-catalogo.md).
 
-## 9. Os apps de PC
+## 9. Os programas de PC
 
 **forge e store — Python, biblioteca padrão apenas.** A loja tem de funcionar
 numa máquina limpa, o que torna o `.pyz` possível: **um** arquivo, idêntico nos

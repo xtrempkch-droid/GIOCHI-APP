@@ -10,7 +10,7 @@
 - [Formato do pacote](pacote.md) — o `.giochi`: ordem, assinatura Ed25519 e o empacotador que existe.
 - [Godot no aparelho](godot.md) — por que nenhum build oficial do motor tem KMSDRM, e o que isso faz com a classificação de um app `runtime: godot`.
 - [Apps no cartão SD](cartao-sd.md) — o X55 roda o sistema do próprio cartão; a p3 (`/user`) é a partição de dados, como o app a lê e o que muda em exFAT.
-- [Apps de PC](pc.md) — a loja e o forge nos três sistemas: um `.pyz` determinístico, matriz Windows/Linux/macOS e o que ainda não foi executado.
+- [Programas de PC](pc.md) — a loja e o forge nos três sistemas: um `.pyz` determinístico, matriz Windows/Linux/macOS e o que ainda não foi executado.
 - [Loja e multi-lojas](loja.md) — o que funciona, o que não existe e a decisão de stack: `app/pc/loja` nativa, sem SPA, e o plano PC → aparelho.
 - [Relatório de alinhamento da loja](../relatorio-alinhamento-loja.md.md) — por que a issue #9 (Frontend Web) foi arquivada e qual é o plano alinhado em três etapas.
 - [Licenciamento](licenciamento.md) — o que pode ir na imagem, o que vai pela loja e o que pode ser vendido.

@@ -1,4 +1,4 @@
-// O empacotador dos apps de PC, exercitado de ponta a ponta.
+// O empacotador dos programas de PC, exercitado de ponta a ponta.
 //
 // O que estes testes protegem, e por que cada um existe:
 //

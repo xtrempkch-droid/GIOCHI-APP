@@ -245,7 +245,7 @@ def itch_biblioteca(api_key: str, buscar_uploads: bool = True) -> dict[str, Any]
     """A biblioteca do itch.io do usuário, filtrada para o que o console roda.
 
     A API key é **do usuário** e não é guardada: ela viaja na requisição e
-    morre ali. Guardar credencial de terceiro num app de PC sem cofre seria
+    morre ali. Guardar credencial de terceiro num programa de PC sem cofre seria
     pior que pedir de novo — e o itch.io permite gerar quantas chaves quiser.
     """
     from giochi_store import itch as itch_mod
@@ -477,7 +477,7 @@ def _capa_do_import(nome: str, destino: Path, lado: int = 320) -> None:
     mantém a regra: a capa é função do identificador, não um arquivo que
     envelhece separado.
 
-    PNG escrito à mão (zlib + struct, stdlib): o app de PC não tem dependência de
+    PNG escrito à mão (zlib + struct, stdlib): o programa de PC não tem dependência de
     terceiro, e `Pillow` não está no `.pyz`.
     """
     import struct

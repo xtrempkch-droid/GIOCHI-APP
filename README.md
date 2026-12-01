@@ -96,7 +96,7 @@ node scripts/validate-app.mjs app/meu-app
   | `host` | `x86_64`, `arm64`, `any` |
 
   Um app de console que declare `x86_64` reprova (`arquitetura_de_pc_em_app_do_aparelho`),
-  e um app de PC que declare `aarch64` também (`arquitetura_de_console_em_app_de_pc`).
+  e um programa de PC que declare `aarch64` também (`arquitetura_de_console_em_app_de_pc`).
   Só ampliar o enum deixaria o campo voltar a não significar nada.
 - `entrypoint` começa em `bin/`, não é absoluto e não contém `..`.
 - `entrypoint` aponta para arquivo que **existe** (medido no arquivo, não no JSON).

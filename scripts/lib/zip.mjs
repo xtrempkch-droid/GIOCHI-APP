@@ -1,4 +1,4 @@
-// ZIP determinístico — é o formato do `.pyz` (zipapp) dos apps de PC.
+// ZIP determinístico — é o formato do `.pyz` (zipapp) dos programas de PC.
 //
 // ## Por que escrever o ZIP à mão, e não `python3 -m zipapp`
 //

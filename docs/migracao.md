@@ -1,6 +1,6 @@
 # Migração do antecessor `GIOCHI-KONSOL-OS`
 
-Os apps de PC deste repositório vêm do antecessor monolítico
+Os programas de PC deste repositório vêm do antecessor monolítico
 [GIOCHI-KONSOL-OS](https://github.com/xtrempkch-droid/GIOCHI-KONSOL-OS).
 
 O código-fonte **não foi copiado automaticamente** para cá: são pacotes Python com
@@ -63,4 +63,4 @@ e avisa o que pulou. Também imprime um resumo do que foi copiado e do que falto
 | verificação de pacote | **existe** — `scripts/verificar-pacote.mjs` + verificador no aparelho |
 | capa 320×320 | existe em `forge`, `loja`, `painel`, `store`, `launcher`, `star-dust`; falta em `launcher-teste` |
 | perfis de aparelho | **existem** no `forge` (`device.conf` do Giochi System + manuais medidos) |
-| apps de PC empacotados | **existe** — `.pyz` determinístico + `.sh`/`.cmd`, ver [pc.md](pc.md) |
+| programas de PC empacotados | **existe** — `.pyz` determinístico + `.sh`/`.cmd`, ver [pc.md](pc.md) |

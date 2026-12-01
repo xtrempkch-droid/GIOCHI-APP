@@ -109,7 +109,7 @@ test("aceita runtime native para app não-Godot", () => {
   });
 });
 
-// `x86_64` passou a ser um valor **válido** de `arch` (app de PC), então a
+// `x86_64` passou a ser um valor **válido** de `arch` (programa de PC), então a
 // recusa aqui não é mais "valor desconhecido" e sim o pareamento: app que vai
 // para o aparelho não declara arquitetura de PC.
 test("recusa arquitetura de PC num app do aparelho", () => {
@@ -131,7 +131,7 @@ test("recusa valor de arch inventado", () => {
 
 // O bug real: `store` e `forge` declararam `aarch64` durante meses sendo apps
 // que rodam no PC do usuário. O pareamento existe para o campo significar algo.
-test("recusa aarch64 num app de PC (distribution host)", () => {
+test("recusa aarch64 num programa de PC (distribution host)", () => {
   withTempDir((dir) => {
     const appDir = makeApp(dir, "a", { metadata: { arch: "aarch64" } });
     const result = validateApp(appDir, { distribution: "host" });
@@ -142,7 +142,7 @@ test("recusa aarch64 num app de PC (distribution host)", () => {
   });
 });
 
-test("aceita as três arquiteturas de PC num app de PC", () => {
+test("aceita as três arquiteturas de PC num programa de PC", () => {
   for (const arch of ["x86_64", "arm64", "any"]) {
     withTempDir((dir) => {
       const appDir = makeApp(dir, "a", { metadata: { arch } });

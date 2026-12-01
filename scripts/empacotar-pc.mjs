@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Empacota os apps de PC (`distribution: "host"`) num `.pyz` que roda sem
+// Empacota os programas de PC (`distribution: "host"`) num `.pyz` que roda sem
 // instalar nada e sem Python no PATH do usuário saber do projeto.
 //
 // Uso:
@@ -80,7 +80,7 @@ function lerArgs(argv) {
 
 function ajuda() {
   console.log(`
-empacotar-pc.mjs — monta os apps de PC como .pyz (um arquivo, três sistemas)
+empacotar-pc.mjs — monta os programas de PC como .pyz (um arquivo, três sistemas)
 
   --app <store|forge>   empacota só um (padrão: os dois)
   --saida <dir>         onde gravar (padrão: dist/pc)
@@ -215,7 +215,7 @@ function principal() {
 
   const nomes = args.app ? [args.app] : Object.keys(ALVOS);
   for (const nome of nomes) {
-    if (!ALVOS[nome]) throw new Error(`app de PC desconhecido: ${nome}`);
+    if (!ALVOS[nome]) throw new Error(`programa de PC desconhecido: ${nome}`);
   }
 
   const destino = path.isAbsolute(args.saida) ? args.saida : path.join(RAIZ, args.saida);

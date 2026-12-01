@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Roda os testes dos apps de PC (Python) — os do antecessor e os nossos.
+# Roda os testes dos programas de PC (Python) — os do antecessor e os nossos.
 #
 # Uso:
 #   bash scripts/testar-apps-pc.sh
