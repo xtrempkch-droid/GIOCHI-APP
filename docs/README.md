@@ -9,9 +9,10 @@
 - [Requisitos do app](forge.md) — o `forge.json` e como a compatibilidade é calculada.
 - [Formato do pacote](pacote.md) — o `.giochi`: ordem, assinatura Ed25519 e o empacotador que existe.
 - [Godot no aparelho](godot.md) — por que nenhum build oficial do motor tem KMSDRM, e o que isso faz com a classificação de um app `runtime: godot`.
-- [Apps no cartão SD](cartao-sd.md) — o X55 roda o sistema do próprio cartão, 116 GB sem partição, e o que funciona hoje.
+- [Apps no cartão SD](cartao-sd.md) — o X55 roda o sistema do próprio cartão; a p3 (`/user`) é a partição de dados, como o app a lê e o que muda em exFAT.
 - [Apps de PC](pc.md) — a loja e o forge nos três sistemas: um `.pyz` determinístico, matriz Windows/Linux/macOS e o que ainda não foi executado.
-- [Loja e multi-lojas](loja.md) — o que funciona, o que não existe e as decisões que faltam antes de escrever a loja.
+- [Loja e multi-lojas](loja.md) — o que funciona, o que não existe e a decisão de stack: `app/loja` nativa, sem SPA, e o plano PC → aparelho.
+- [Relatório de alinhamento da loja](../relatorio-alinhamento-loja.md.md) — por que a issue #9 (Frontend Web) foi arquivada e qual é o plano alinhado em três etapas.
 - [Licenciamento](licenciamento.md) — o que pode ir na imagem, o que vai pela loja e o que pode ser vendido.
 - [Idiomas do launcher](idiomas.md) — os dez idiomas do site, a tela de boas-vindas da primeira abertura, a troca em Config › Aparência e a cadeia de fontes por escrita; o que **não** está pronto (shaping árabe) e por quê.
 - [Compilar o launcher](compilar-launcher.md) — cargo + SDL2, o prefixo local sem root e como conferir o desenho sem tela.
@@ -27,7 +28,7 @@
 - [Diagnóstico do protótipo do launcher](diagnostico-prototipo.md) — defeitos do HTML original e o plano em Rust.
 - [Integração](integracao.md) — o que o launcher lê do sistema, splash, NPU e por que foi descartado.
 - [Controles](controles.md) — entrada por evdev, múltiplos controles e o programa de gerenciamento.
-- [Controle virtual "Giochi Gamepad"](controle-virtual.md) — a mudança de 18/11/2026 no Giochi System: 17 botões e 4 eixos num nó só, e o que falta implementar aqui (documentado, **não** implementado).
+- [Controle virtual "Giochi Gamepad"](controle-virtual.md) — a mudança de 18/11/2026 no Giochi System: 17 botões e 4 eixos num nó só; o launcher prefere o virtual e lê os eixos desde 01/12/2026.
 - [PortMaster: a loja e os ports](portmaster.md) — créditos (é obra da comunidade PortsMaster; aqui só o invólucro `giochi-ports`), a GUI com cartão próprio na aba Apps, `/user/ports` virando cartão, o layout que o detector exige e o que foi medido no R35S.
 - [Regras de engenharia](regras.md) — a adoção das doze regras do Giochi System: onde cada uma já está aplicada aqui, com o teste que a prende.
 - [Desempenho medido no aparelho](desempenho.md) — RSS e chamadas de desenho por quadro no R35S, e o que a camada de efeitos custa de ritmo.

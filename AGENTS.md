@@ -320,6 +320,11 @@ número errado (§13).
 - **Licença dos apps próprios: `Proprietary`.** O comprador não pode
   redistribuir; é o que dá base para cobrar pelo binário.
 - **A loja roda no PC do usuário**, não no aparelho.
+- **A interface da loja no PC é nativa (Rust + SDL2), não uma SPA web** —
+  decisão registrada no
+  [`relatorio-alinhamento-loja.md.md`](relatorio-alinhamento-loja.md.md) e na
+  issue #9, arquivada em 01/12/2026. A CLI (`app/store`) e o forge servem script
+  e CI; os dois lados falam `.giochi` assinado, nunca `.zip`/`.tar.gz` avulso.
 - **Migração por script, não por cópia manual** — projetos com assets binários
   copiados por API produzem árvore incompleta e sem histórico.
 

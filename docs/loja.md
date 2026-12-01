@@ -1,12 +1,21 @@
 # Loja e multi-lojas — o que existe, o que não existe
 
-Estado em 06/11/2026. Este documento existe para não repetir o erro de chamar de
-pronto o que não foi executado.
+Estado em **01/12/2026**. Este documento existe para não repetir o erro de
+chamar de pronto o que não foi executado.
 
 > **Resumo:** o caminho `pasta de app → .giochi assinado → aparelho → jogo
 > rodando` **funciona e foi medido no X55**. O que **não** existe é o download:
 > login em loja, OAuth, butler/butlerd. Nada disso foi escrito, e não faz sentido
 > escrever sem uma credencial e uma rede para testar.
+
+> **Decisão sobre a issue #9 (Frontend Web):** a loja **não** vira uma SPA no
+> navegador com backend REST local. A stack única continua `app/loja` (Rust +
+> SDL2) no PC, com `app/store` e `app/forge` como CLIs. O registro completo da
+> comparação e do plano alinhado está em
+> [`relatorio-alinhamento-loja.md.md`](../relatorio-alinhamento-loja.md.md):
+> entrega no formato `.giochi`, detecção de cartão/MTP e validação de licença
+> valem; conectores externos e split de pagamento ficam fora até o ciclo básico
+> estar fluido. Ver [§0.1](#01-a-issue-9-e-o-relatório-de-alinhamento).
 
 ---
 
@@ -26,14 +35,36 @@ loja ──▶ baixa ──▶ prepara ──▶ .giochi ──▶ /user/apps/<s
 
 | Peça | Onde roda | Estado |
 | --- | --- | --- |
-| `app/store/` — a loja | **PC** (`distribution: host`) | **não escrita** |
-| `app/forge/` — empacotador | **PC** (`distribution: host`) | a lógica existe em `scripts/lib/publicar.mjs`; o app não |
+| `app/loja/` — a interface | **PC** (`distribution: host`) | **escrita**: Rust + SDL2, quatro telas, 116 testes |
+| `app/store/` — a CLI | **PC** (`distribution: host`) | **escrita**: catálogo, espaço, sideload e cópia; 19 testes Python |
+| `app/forge/` — empacotador | **PC** (`distribution: host`) | **escrito**: 58 testes Python |
 | pacote `.giochi` assinado | PC → aparelho | **funciona** (`empacotar.mjs`) |
-| instalação no aparelho | PC → aparelho | **funciona** (`aparelho.sh instalar-pacote`) |
+| instalação no aparelho | PC → aparelho | **funciona** (`aparelho.sh instalar-pacote` e `giochi-store instalar`) |
 | execução | aparelho | **funciona** (launcher + catálogo) |
 
 O aparelho **não baixa nada** e **não compila nada**: ele extrai e executa. É o
 que mantém o rootfs pequeno e o sistema substituível.
+
+### 0.1 A issue #9 e o relatório de alinhamento
+
+A [issue #9](https://github.com/xtrempkch-droid/GIOCHI-APP/issues/9) propunha
+uma SPA no navegador consumindo um backend HTTP local (`/api/store`,
+`/api/device/sideload`, `/api/integrations/itch/sync`, split de pagamento). Isso
+duplicaria a loja nativa, quebraria o formato `.giochi` assinado e prometeria
+integrações que o próprio desenho já tinha descartado.
+
+O relatório de alinhamento foi **adotado como registro da decisão**: a issue #9
+foi arquivada como *not planned*, e o plano que vale é o de três etapas:
+
+1. **consolidar PC → aparelho**: `.giochi` assinado, detecção de cartão/MTP
+   (`app/store/destino.py`) e importação local convertida para `.giochi` antes de
+   enviar — um formato só no aparelho;
+2. **licença no aparelho**: verificação offline pelo launcher, com o carimbo do
+   catálogo assinado como piso; a chave no PC deixa de ser só `--ativar`;
+3. **adiar** conectores externos e monetização até o ciclo básico estar fluido.
+
+O que **não** muda: a loja no PC continua nativa, o aparelho continua reprodutor
+de pacotes, e o sideload continua declarado como sideload.
 
 ## 1. O que funciona hoje
 
@@ -64,7 +95,7 @@ escrito à mão.
 | Gerador de catálogo | **existe**: `scripts/gerar-catalogo-loja.mjs` |
 | Backend de pagamento | **não existe** | exige conta no provedor, CNPJ e servidor; ver §4.2 |
 | Interface gráfica da loja | **escrita** — `app/loja`, Rust + SDL2, 4 telas | decisão de stack em §4 |
-| Transferência por USB automática | **parcial** | `aparelho.sh instalar-pacote` faz o envio; o "detectar pendrive" não existe |
+| Transferência para o console | **funciona na CLI**: `app/store/destino.py` acha cartão/MTP por assinatura de conteúdo e `instalar` copia; a **loja gráfica** ainda não tem o botão de um clique |
 | Compra/checkout | **modelo pronto, backend não** | `pagamento.rs` tem a máquina de estados; falta o servidor |
 
 `app/store/` (CLI) e `app/forge/` rodam no PC com `distribution: host`. A
@@ -553,12 +584,14 @@ baixada, e esta função passa a ser o *fallback* de item sem arte.
 
 ---
 
-## 5. Estado, medido em 06/11/2026
+## 5. Estado, medido em 06/11/2026 e recontado em 01/12/2026
 
 | Peça | Estado |
 | --- | --- |
-| Núcleo (catálogo, chave, licença, pedido, pacote, baixador, grade, http, provedor) | **97 testes**, sem SDL |
+| Núcleo (catálogo, chave, licença, pedido, pacote, baixador, grade, http, provedor) | **100 testes**, sem SDL |
 | Interface (SDL2, quatro telas, capa procedural) | **16 testes** + prova de quadro |
+| `app/store` (CLI do PC) | **19 testes** Python: catálogo, espaço, sideload, cópia |
+| `app/forge` (empacotador) | **58 testes** Python |
 | Cliente da License API | **escrito**: HTTP real contra socket local, com os JSON da documentação |
 | `--ativar` | **executado**: chave válida → exit 0; inválida → exit 3; curta → exit 3 |
 | Gerador de catálogo assinado | **9 testes** JS, e o Rust **verifica** o que ele produz |
