@@ -320,6 +320,35 @@ pub fn reduce(state: State, cmd: Cmd) -> State {
                 Overlay::BtList,
             )
         }
+        // ── o que está instalado mudou ───────────────────────
+        //
+        // Duas coisas têm de acontecer juntas: trocar as listas e **reancorar**
+        // tudo o que é índice nelas. `carousel`, `selected_game` e o `focus`
+        // guardam posição, e posição não sobrevive à lista encolher.
+        Cmd::Catalogo { jogos, apps } => {
+            let mut novo = State { games: jogos, apps, ..state };
+
+            // O destaque do carrossel e o "carrossel" do foco são o mesmo
+            // número em abas diferentes; sem o `min` ele aponta para fora.
+            novo.carousel = novo.carousel.min(novo.games.len().saturating_sub(1));
+
+            // O jogo aberto na tela de detalhe foi removido? A tela fica no
+            // último item em vez de fechar: fechar sozinha uma tela que o
+            // usuário abriu é mais desorientador que mostrar outro jogo.
+            novo.selected_game = match novo.selected_game {
+                Some(i) if i < novo.games.len() => Some(i),
+                Some(_) if !novo.games.is_empty() => Some(novo.games.len() - 1),
+                _ => None,
+            };
+
+            // `focus_on` consulta `zone_len`, que já lê as listas novas: é a
+            // única reancoragem de foco do projeto, e uma segunda cópia aqui
+            // envelheceria diferente dela.
+            let zona = novo.expected_zone();
+            let indice = novo.focus.index;
+            focus_on(novo, zona, indice)
+        }
+
         Cmd::SetBattery(level) => State {
             battery: level,
             ..state
@@ -1506,6 +1535,107 @@ mod tests {
         assert_eq!(s.screen, Screen::Shutdown);
         assert!(s.overlays.is_empty(), "não pode sobrar overlay");
         assert!(!s.toast.visible, "não pode sobrar toast contraditório");
+    }
+
+    // ── o catálogo mudou com o launcher aberto ──────────────
+    //
+    // Medido em 01/12/2026: instalar um jogo pelo painel do PC, com o launcher
+    // rodando, não fazia cartão nenhum aparecer. Detectar de novo é metade da
+    // correção; a outra é **não deixar índice apontando para fora da lista**.
+
+    fn jogos_de(n: usize) -> Vec<Game> {
+        (0..n)
+            .map(|i| Game::new(i as u32, &format!("Novo {i}"), "Cat", 0.0, "nunca", false))
+            .collect()
+    }
+
+    #[test]
+    fn catalogo_novo_troca_as_listas() {
+        let s = demo();
+        assert_eq!(s.games.len(), 8);
+
+        let s = reduce(s, Cmd::Catalogo { jogos: jogos_de(9), apps: demo_apps(2) });
+
+        assert_eq!(s.games.len(), 9, "o jogo instalado não entrou");
+        assert_eq!(s.apps.len(), 2);
+        assert_eq!(s.games[8].title, "Novo 8");
+    }
+
+    #[test]
+    fn carrossel_nao_aponta_para_fora_quando_a_lista_encolhe() {
+        // No Home, `carousel` e `focus.index` são o mesmo número — mexer só no
+        // primeiro seria um estado que o app nunca produz.
+        let mut s = demo();
+        s.carousel = 6;
+        s.focus = Focus::at(Zone::HomeCarousel, 6);
+
+        let s = reduce(s, Cmd::Catalogo { jogos: jogos_de(3), apps: Vec::new() });
+
+        assert_eq!(s.carousel, 2, "carrossel ficou além do último jogo");
+        assert!(s.carousel < s.games.len());
+    }
+
+    #[test]
+    fn carrossel_fora_de_foco_tambem_e_limitado() {
+        // Com foco em outro lugar, `focus_on` não toca em `carousel`: sem o
+        // limite explícito, ele continuaria apontando para o jogo 6.
+        let mut s = demo();
+        s.carousel = 6;
+        s = push(s, Overlay::QuickSettings);
+
+        let s = reduce(s, Cmd::Catalogo { jogos: jogos_de(2), apps: Vec::new() });
+
+        assert_eq!(s.carousel, 1, "carrossel sobrou além do último jogo");
+    }
+
+    #[test]
+    fn foco_do_carrossel_reancora_no_ultimo() {
+        let mut s = demo();
+        s.focus = Focus::at(Zone::HomeCarousel, 7);
+
+        let s = reduce(s, Cmd::Catalogo { jogos: jogos_de(2), apps: Vec::new() });
+
+        assert_eq!(s.focus.zone, Zone::HomeCarousel);
+        assert_eq!(s.focus.index, 1, "foco apontando para fora da lista");
+        assert_eq!(s.carousel, 1);
+    }
+
+    #[test]
+    fn jogo_aberto_que_sumiu_vira_o_ultimo() {
+        // Fechar a tela sozinha desorienta mais que mostrar outro jogo; e
+        // `selected_game` apontando para fora é pior que os dois.
+        let mut s = demo();
+        s.tab = Tab::Library;
+        s.focus = Focus::at(Zone::LibraryGrid, 5);
+        s = reduce(s, Cmd::Confirm);
+        assert_eq!(s.selected_game, Some(5));
+
+        let s = reduce(s, Cmd::Catalogo { jogos: jogos_de(3), apps: Vec::new() });
+
+        assert_eq!(s.selected_game, Some(2), "seleção ficou apontando para fora");
+    }
+
+    #[test]
+    fn catalogo_vazio_limpa_a_selecao() {
+        let mut s = demo();
+        s.selected_game = Some(4);
+        // Foco alto de propósito: com o foco em 0, um reducer que não reancora
+        // passa no teste sem fazer nada.
+        s.focus = Focus::at(Zone::HomeCarousel, 4);
+        s.carousel = 4;
+
+        let s = reduce(s, Cmd::Catalogo { jogos: Vec::new(), apps: Vec::new() });
+
+        assert_eq!(s.selected_game, None, "seleção sobrou sem item");
+        assert_eq!(s.carousel, 0);
+        assert_eq!(s.focus.index, 0, "foco sobrou sem item");
+    }
+
+    #[test]
+    fn revisao_do_catalogo_nao_acorda_a_tela() {
+        // A revisão roda sozinha de 2 em 2 s: se ela contar como entrada de
+        // usuário, o aparelho dormindo acorda sem ninguém tocar nele.
+        assert!(!Cmd::Catalogo { jogos: Vec::new(), apps: Vec::new() }.is_user_input());
     }
 
     #[test]

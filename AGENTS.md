@@ -24,8 +24,8 @@
 | apps em `app/apps.json` | **8**: `launcher`, `launcher-teste`, `launcher-star-dust` (imagem, tema) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
 | `validate-app.mjs --all` | **8 válidos** (1 em scaffold: `launcher-teste`) |
 | `tests/run-all.mjs` | **253/253** JS |
-| `compilar-launcher.sh --testes` | **351** Rust (185 ui-sdl + 166 core) |
-| Star Dust / launcher-teste | **189** / **95** Rust |
+| `compilar-launcher.sh --testes` | **362** Rust (189 ui-sdl + 173 core) |
+| Star Dust / launcher-teste | **193** / **95** Rust |
 | `compilar-musica.sh --testes` | **166** Rust (120 núcleo sem SDL + 46 binário) |
 | `compilar-loja.sh --testes` | **147** Rust (100 núcleo + 47 interface) |
 | `testar-apps-pc.sh` | **158** Python (58 forge + 28 store + **72 painel**) |
@@ -338,7 +338,7 @@ node tests/run-all.mjs                      # 253 testes JS (lista vem de readdi
 bash scripts/testar-apps-pc.sh              # 158 testes Python (forge + store + painel)
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
-bash scripts/compilar-launcher.sh --testes  # 351 testes
+bash scripts/compilar-launcher.sh --testes  # 362 testes
 bash scripts/compilar-loja.sh --testes      # 147 testes
 bash scripts/compilar-musica.sh --testes    # 166 testes (120 núcleo + 46 binário)
 bash scripts/compilar-musica.sh --clippy    # -D warnings nos dois crates
@@ -417,8 +417,8 @@ no Buildroot e o KMSDRM dispensa compositor.
 
 | Peça | Onde |
 | --- | --- |
-| estado, foco, reducer, grade, detecção | `crates/core` (159 testes, sem SDL) |
-| janela, desenho, rotação, evdev, catálogo, ports | `crates/ui-sdl` (171 testes) |
+| estado, foco, reducer, grade, detecção | `crates/core` (173 testes, sem SDL) |
+| janela, desenho, rotação, evdev, catálogo, ports | `crates/ui-sdl` (189 testes) |
 
 | Seção | Assunto | Detalhe completo |
 | --- | --- | --- |
@@ -628,6 +628,44 @@ instalação do `musica` copiou só o binário e ele apareceu como jogo.
 **Vigiar: foco e desenho descrevem a mesma lista.** `settings_rows()` (núcleo) e
 `views::linhas_da_categoria` (desenho) já divergiram e dessincronizaram o
 carrossel; há teste reprovando.
+
+### A detecção é **contínua**, não só na abertura — 01/12/2026
+
+Até aqui a varredura acontecia **uma vez**, ao subir o processo. Medido: instalar
+um jogo pelo painel do PC com o launcher aberto não fazia cartão nenhum
+aparecer — "não detecta o jogo instalado", com o dado certo no disco. Detectar
+uma vez por processo transforma "não aparece" e "não existe" na mesma coisa.
+
+Hoje o launcher revisa a cada **2 s** (mesmo intervalo da releitura do
+`/dev/input`, e pelo mesmo motivo) e a revisão custa uma `stat` por raiz:
+
+| peça | onde | o que faz |
+| --- | --- | --- |
+| `catalogo::impressao` | `ui-sdl` | **assinatura barata**: `mtime` + contagem de entradas por raiz, e `/user/ports` junto |
+| `App::revisar_catalogo` | `ui-sdl` | comparou e mudou? roda `portmaster::sincronizar` (o port instalado vira cartão) e `Catalogo::detectar_podado` |
+| `Cmd::Catalogo` | `core` | troca as listas **e reancora** `carousel`, `selected_game` e o foco |
+
+**Três decisões que vieram de erro:**
+
+1. **A varredura inteira não pode rodar a cada quadro.** Abrir `index.json` e um
+   `metadata.json` por app, num cartão SD, a 60 Hz, travaria a interface por um
+   dado que muda quando alguém instala algo. A assinatura é o que separa "conferir
+   se mudou" (uma `stat`) de "reler tudo".
+2. **Trocar as listas sem reancorar troca um defeito por outro.** `carousel` e
+   `selected_game` são **índices** nelas; uma lista que encolhe deixa o destaque
+   apontando para fora. Por isso a troca é um comando do núcleo, com testes de
+   lista que encolhe, lista que esvazia e jogo aberto que sumiu — não um `state.games = …` na UI.
+3. **As raízes são parâmetro de `impressao_de`, não `GIOCHI_RAIZES`.** Dois testes
+   em paralelo se atropelaram mexendo numa variável de ambiente — a mesma família
+   da armadilha do `SIGTERM` (§13): estado global não se testa em paralelo.
+
+O log nomeia o que mudou (`config: entrou o app «x»`), porque "3 app(s)" responde
+"detectou?" e não "detectou o meu?".
+
+**O que a assinatura não pega, e por que não importa:** trocar um arquivo
+* dentro* de um app não muda o `mtime` da raiz. Isso não muda cartão nenhum —
+título, capa e entrypoint vêm do `metadata.json`; reinstalar pelo
+`instalar-pacote` remove e recria a pasta, e aí muda.
 
 ### 6.10 Idioma e tema
 
@@ -990,6 +1028,9 @@ armadilha aqui; o caso completo em
 | cwd não é o diretório do repositório | `Path("dist/pacotes")` resolve contra onde o processo subiu: aberto de `~/Downloads`, "pasta não encontrada" com a pasta ao lado do código. Relativo é do repositório; a mensagem de erro diz onde se procurou |
 | static novo que ninguém serve | o painel tem lista **explícita** de estáticos; um `.js` novo esquecido ali dá 404 e a página quebra no primeiro clique. O teste de estáticos tem de citar todo arquivo que o HTML carrega |
 | assinatura que confere contra outra chave | pacote assinado com a chave do **PC** num console que confere com `/etc/giochi/loja-publica.pem`: a lista diz `origem: loja` (o `.sig` existe) e o aparelho recusa. Recusar é certo; fingir que é corrupção não é — o texto nomeia a causa e o consentimento explícito decide |
+| detectar uma vez por processo | a varredura só rodava na abertura: instalar pelo painel com o launcher aberto não mostrava cartão, e "não aparece" voltou a ser igual a "não existe". Revisão a cada 2 s com assinatura barata (`mtime` + contagem por raiz) |
+| estado global em teste paralelo | os testes de `impressao` mexiam em `GIOCHI_RAIZES` e se atropelaram (um removia a variável que o outro lia). Raízes viram **parâmetro**; variável de ambiente é global ao processo, como o `SIGTERM` |
+| trocar a lista sem reancorar | `carousel` e `selected_game` são índices; lista que encolhe deixa o destaque apontando para fora. `Cmd::Catalogo` troca **e** reancora, com teste de lista que encolhe e de lista que esvazia |
 | o padrão embutido não é o aparelho | `default_map()` tem **13** nomes e só roda quando `/etc/giochi/buttons.map` não existe; concluir "o mapa não tem `thumbl`" por ele é medir o fallback — o mapa do R35S tem 19. Conferir com `grep`, no aparelho |
 
 ## 14. O que está provado e o que é afirmação
@@ -1017,6 +1058,7 @@ armadilha aqui; o caso completo em
 | custo do quadro da Home | **medido**: **976 chamadas de backend por quadro** no R35S (1160 no PC) |
 | camada de efeitos no aparelho | **medido**: **23,8 fps** no R35S com efeitos ligados — não sustenta os 30 da cadência |
 | consumo do `launcher-parado` | **implementado**, e o alcance é estreito: o supervisor apaga o rastro na arrancada seguinte, então só aparece quando o launcher é iniciado com o supervisor desistido |
+| app instalado aparece **sem reiniciar** | **medido** no X55 em 01/12/2026: launcher rodando (pid 1538), app criado em `/user/apps` → `catálogo: entrou o app «…»` e a contagem foi de 2 para 3 apps **com o mesmo pid**; jogo criado em `/user/games` → `6 jogo(s)`; removidos → `saiu o app/jogo` e volta a 5/2 |
 | painel acha e envia pelo cabo | **medido** em 01/12/2026: `/api/consoles` devolve o X55 (powkiddy-x55, aarch64, 696 MiB livres, launcher rodando) em 0,5 s; `dist/pacotes/x.giochi` relativo e `/api/enviar` instalam e republicam o catálogo |
 | jogo ARM64 do itch.io vira cartão no console | **medido** em 01/12/2026 no X55 com imagem limpa: `Terra - A Terraria Demake` (coleção do usuário, `scanned_platforms` = `linux-arm64`) → `.giochi` sem `.sig` → `instalar-pacote --aceitar-sideload` → catálogo → `--lancar` → o jogo abriu `/dev/dri/card0` e `renderD128`, carregou `libEGL`/`libGLESv2`, rodou 18 s sem erro, 5 threads |
 | ports do PortMaster no launcher | **medido** no R35S em 26/11/2026: cartão criado, detectado e **lançado**, com o FORM rodando dentro do `bwrap` — inclusive o **ciclo inteiro**: launcher sai por `SIGTERM`, o port abre com `opengles2`, e o supervisor devolve a interface quando ele termina (§6.11) |

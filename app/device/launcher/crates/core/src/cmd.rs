@@ -18,7 +18,11 @@ pub enum Dir {
 /// Deixou de ser `Copy` quando passou a carregar listas (`RedesWifi`,
 /// `DispositivosBt`): uma varredura devolve `Vec`, e copiar isso a cada
 /// despacho seria desperdício. `Clone` basta — o reducer consome o comando.
-#[derive(Clone, Debug, PartialEq, Eq)]
+///
+/// `Eq` saiu quando `Catalogo` entrou: `Game` carrega `hours: f32`, e `f32` não
+/// é `Eq`. Nada no projeto exigia `Cmd: Eq` (não há `HashSet<Cmd>` nem ordenação
+/// por comando) — `PartialEq` é o que os testes usam.
+#[derive(Clone, Debug, PartialEq)]
 pub enum Cmd {
     /// Direcional (d-pad ou analógico).
     Nav(Dir),
@@ -102,6 +106,22 @@ pub enum Cmd {
     SetTemperature(Option<u16>),
     /// Informar se há controle conectado.
     SetPad(bool),
+
+    /// O que está instalado **mudou**: troca as duas listas.
+    ///
+    /// ## Por que é um comando do núcleo
+    ///
+    /// A detecção (varrer `/opt|/user/{games,apps}`) é efeito de disco e mora no
+    /// `ui-sdl`. O que ela produz, porém, é **estado**, e trocar `games`/`apps`
+    /// atrás das costas do reducer deixaria duas verdades sobre seleção e foco:
+    /// `selected_game` e `carousel` são índices nessas listas, e um índice que
+    /// apontava para o item 3 não aponta para nada quando sobram dois.
+    ///
+    /// O caso real, medido em 01/12/2026: o usuário instalou um jogo pelo painel
+    /// com o launcher já rodando, e o cartão só apareceu no boot seguinte —
+    /// "não detecta o jogo instalado". Detectar sem reancorar teria trocado
+    /// aquele defeito por outro pior: um destaque apontando para fora da lista.
+    Catalogo { jogos: Vec<state::Game>, apps: Vec<state::App> },
 
     // ── comandos de ponteiro/toque ─────────────────────────────
     //
@@ -269,6 +289,9 @@ impl Cmd {
             | Cmd::ResultadoBt(_)
             | Cmd::SetBattery(_)
             | Cmd::SetTemperature(_)
+            // A detecção roda sozinha de 2 em 2 s; acender a tela por causa
+            // dela faria o aparelho dormindo acordar sem ninguém tocar nele.
+            | Cmd::Catalogo { .. }
             | Cmd::SetPad(_)
             | Cmd::BootDone
             | Cmd::HideToast

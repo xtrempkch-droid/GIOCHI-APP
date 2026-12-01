@@ -25,6 +25,15 @@ use crate::views::{self, Hit, Layout};
 /// Quadros de boot antes de entrar na interface (~1 s a 60 Hz).
 const BOOT_FRAMES: u32 = 60;
 
+/// De quanto em quanto tempo conferir se o que está instalado mudou.
+///
+/// Dois segundos é o mesmo intervalo da releitura do `/dev/input`, e pelo mesmo
+/// motivo: é rápido o bastante para o usuário não concluir "não detecta" e
+/// barato o bastante para não custar quadro. A conferência em si é uma `stat`
+/// por raiz (ver [`crate::catalogo::impressao`]); a varredura completa só roda
+/// quando a assinatura muda.
+const CATALOGO_POLL_S: f32 = 2.0;
+
 pub struct App {
     pub state: State,
     mapper: Mapper,
@@ -88,6 +97,13 @@ pub struct App {
     tentativa_desligar: TentativaUnica,
     /// Varredura e conexão de Wi-Fi/Bluetooth. Ver `crate::semfio`.
     sem_fio: crate::semfio::SemFio,
+    /// Assinatura do que estava instalado na última revisão.
+    ///
+    /// `None` = ainda não revisou. É o que impede a primeira revisão de
+    /// re-detectar à toa logo depois de o `main` já ter detectado.
+    catalogo_visto: Option<crate::catalogo::Impressao>,
+    /// Tempo restante até a próxima conferência do catálogo.
+    catalogo_poll: f32,
 }
 
 /// Duração do aviso, igual ao protótipo.
@@ -284,6 +300,11 @@ impl App {
             aviso_sistema: None,
             tentativa_desligar: TentativaUnica::nova(),
             sem_fio,
+            // A impressão é tirada **agora**: o `main` acabou de detectar, e
+            // revisar no primeiro quadro só gastaria uma varredura para
+            // chegar ao mesmo resultado.
+            catalogo_visto: Some(crate::catalogo::impressao()),
+            catalogo_poll: CATALOGO_POLL_S,
         }
     }
 
@@ -759,6 +780,8 @@ impl App {
         self.tick_toast(delta_seconds);
         self.tick_rotation(delta_seconds);
         self.tick_energia(delta_seconds);
+        // O catálogo é revisado no `main`, que é quem guarda a cópia usada no
+        // lançamento — ver `App::revisar_catalogo`.
 
         self.fps_frames += 1;
         self.fps_elapsed += delta_seconds;
@@ -783,6 +806,114 @@ impl App {
             self.last_minute = minute;
             self.dirty = true;
         }
+    }
+
+    /// Confere se o que está instalado mudou — **sem reiniciar**.
+    ///
+    /// ## O defeito que isto conserta
+    ///
+    /// Medido em 01/12/2026: o usuário instalou um jogo pelo painel do PC com o
+    /// launcher já rodando, e o cartão não apareceu. A detecção acontecia **uma
+    /// vez**, na abertura do processo — "não aparece" e "não existe" ficavam
+    /// indistinguíveis de novo, agora com o agravante de que o dado estava
+    /// certo no disco.
+    ///
+    /// ## Como custa pouco
+    ///
+    /// A cada [`CATALOGO_POLL_S`] segundos tira-se a [`catalogo::impressao`]
+    /// (uma `stat` e uma contagem de entradas por raiz) e compara-se com a
+    /// anterior. A varredura completa — abrir `index.json` e ler um
+    /// `metadata.json` por app — só roda quando a assinatura muda, que é quando
+    /// alguém instalou ou removeu algo.
+    ///
+    /// Devolve o catálogo novo para quem guarda a cópia usada no lançamento
+    /// (`main`), porque `state.games` e `alvos` têm de andar juntos: o índice
+    /// pedido no `Pedido` é posição nas duas listas.
+    pub fn revisar_catalogo(&mut self, delta_seconds: f32) -> Option<crate::catalogo::Catalogo> {
+        self.catalogo_poll -= delta_seconds;
+        if self.catalogo_poll > 0.0 {
+            return None;
+        }
+        self.catalogo_poll = CATALOGO_POLL_S;
+
+        let agora = crate::catalogo::impressao();
+        if self.catalogo_visto.as_ref() == Some(&agora) {
+            return None;
+        }
+
+        // Ports **antes** de detectar: um port instalado pela GUI do PortMaster
+        // fica em `/user/ports` e só vira cartão em `/user/apps` por este
+        // sincronizador. Rodar só na abertura deixava o port invisível até o
+        // próximo boot.
+        let relatorio = crate::portmaster::sincronizar(
+            &crate::portmaster::raiz_ports(),
+            &crate::portmaster::raiz_apps(),
+        );
+        if let Some(linha) = relatorio.resumo() {
+            eprintln!("ports: {linha}");
+        }
+
+        let c = match crate::catalogo::Catalogo::detectar_podado() {
+            Ok(c) => c,
+            Err(e) => {
+                // Disco ilegível por um instante (cartão em I/O) não pode
+                // esvaziar a tela: fica o catálogo que já estava lá.
+                eprintln!("catálogo: revisão falhou ({e}); mantendo o anterior");
+                self.catalogo_visto = Some(crate::catalogo::impressao());
+                return None;
+            }
+        };
+
+        // Depois do `sincronizar`: ele **escreve** em `/user/apps`, e gravar a
+        // impressão anterior faria a próxima revisão disparar de novo à toa.
+        self.catalogo_visto = Some(crate::catalogo::impressao());
+
+        // ## O log diz **o que** apareceu e o que saiu
+        //
+        // Só a contagem ("3 app(s)") responde "detectou?" mas não "detectou o
+        // meu?". Nomear o que mudou é o que transforma o log em resposta para
+        // a pergunta que o usuário faz de verdade — e foi uma delas que gerou
+        // esta revisão periódica.
+        let jogos_antes: Vec<String> = self.state.games.iter().map(|g| g.title.clone()).collect();
+        let apps_antes: Vec<String> = self.state.apps.iter().map(|a| a.id.clone()).collect();
+        for g in &c.games {
+            if !jogos_antes.contains(&g.title) {
+                eprintln!("catálogo: entrou o jogo «{}»", g.title);
+            }
+        }
+        for g in &jogos_antes {
+            if !c.games.iter().any(|n| &n.title == g) {
+                eprintln!("catálogo: saiu o jogo «{g}»");
+            }
+        }
+        for a in &c.apps {
+            if !apps_antes.contains(&a.id) {
+                eprintln!("catálogo: entrou o app «{}»", a.id);
+            }
+        }
+        for a in &apps_antes {
+            if !c.apps.iter().any(|n| &n.id == a) {
+                eprintln!("catálogo: saiu o app «{a}»");
+            }
+        }
+
+        self.dispatch(Cmd::Catalogo { jogos: c.games.clone(), apps: c.apps.clone() });
+        Some(c)
+    }
+
+    /// Troca as listas sem passar pela assinatura do disco.
+    ///
+    /// Usado na volta de um app: o `main` já detectou, e aqui só se aplica. A
+    /// assinatura é **atualizada junto** — sem isso a revisão seguinte veria
+    /// uma diferença que já não existe e varreria o disco outra vez.
+    pub fn repor_catalogo(
+        &mut self,
+        jogos: Vec<giochi_launcher_core::Game>,
+        apps: Vec<giochi_launcher_core::App>,
+    ) {
+        self.dispatch(Cmd::Catalogo { jogos, apps });
+        self.catalogo_visto = Some(crate::catalogo::impressao());
+        self.catalogo_poll = CATALOGO_POLL_S;
     }
 
     /// Aplica o que a thread de Wi-Fi/Bluetooth devolveu.

@@ -472,29 +472,12 @@ fn main() -> Result<(), String> {
 
     let demo_explicito = args.iter().any(|a| a == "--demo");
 
-    let (mut state, catalogo) = {
-        match catalogo::Catalogo::detectar() {
+    let (mut state, mut catalogo) = {
+        match catalogo::Catalogo::detectar_podado() {
             Ok(c) => {
-                // Cartão removível pode não estar montado neste boot. Podar em
-                // tempo de execução é o que impede um cartão ausente de virar
-                // cartão que aparece e não abre.
-                //
-                // Tema primeiro: um `launcher-*` que porventura esteja na árvore
-                // abriria um SEGUNDO launcher e perderia o DRM. Podar antes do
-                // binário evita que ele apareça no log como "cartão removido",
-                // que mandaria procurar o problema no lugar errado.
-                let c = c.podar_temas(|slug, _| {
-                    eprintln!("catálogo: {slug} fora — é tema do launcher, não um app");
-                });
-                let c = c.podar_sem_binario(|slug, caminho| {
-                    eprintln!("catálogo: {slug} fora — {caminho} não existe (cartão removido?)");
-                });
-                eprintln!(
-                    "catálogo: {} jogo(s) e {} app(s) detectado(s) em {}",
-                    c.games.len(),
-                    c.apps.len(),
-                    catalogo::raizes().join(", ")
-                );
+                // A poda (tema e entrypoint ausente) mora em `detectar_podado`,
+                // porque os três momentos que detectam — abertura, volta de um
+                // app e revisão periódica — precisam da mesma.
                 if c.sem_nada() && demo_explicito {
                     eprintln!("--demo: usando catálogo de demonstração");
                     (State::new(demo_games(), demo_apps()), None)
@@ -925,6 +908,17 @@ fn main() -> Result<(), String> {
                 map.clone(),
             );
             app = app::App::new(painter, estado, evdev, idioma_forcado);
+
+            // O catálogo pode ter mudado enquanto o app rodava — o usuário
+            // instala pelo painel do PC com o jogo aberto no console. Voltar
+            // para uma lista velha é o mesmo defeito de "não detecta", só que
+            // com uma janela de tempo maior.
+            if let Ok(c) = catalogo::Catalogo::detectar_podado() {
+                let (games, apps) = (c.games.clone(), c.apps.clone());
+                app.repor_catalogo(games, apps);
+                catalogo = Some(c);
+            }
+
             if let Some(msg) = recado {
                 app.avisar(&msg);
             }
@@ -936,6 +930,15 @@ fn main() -> Result<(), String> {
         last = now;
 
         app.tick(delta.min(0.1));
+
+        // O que está instalado pode ter mudado com o launcher aberto: instalar
+        // pelo painel do PC não reinicia o aparelho. A revisão é barata (uma
+        // `stat` por raiz a cada 2 s) e só varre o disco quando a assinatura
+        // muda — ver `App::revisar_catalogo`.
+        if let Some(novo) = app.revisar_catalogo(delta.min(0.1)) {
+            catalogo = Some(novo);
+        }
+
         app.render();
 
         // Diagnóstico de rede: o veredito é o aviso na tela, então espera ele

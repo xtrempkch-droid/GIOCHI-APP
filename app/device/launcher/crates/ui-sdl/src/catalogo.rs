@@ -120,6 +120,32 @@ impl Catalogo {
         Ok(Self::dos_detectados(detectados))
     }
 
+    /// Detecta, **poda** e registra no log — o caminho que o launcher usa.
+    ///
+    /// ## Por que isto é uma função e não três blocos iguais
+    ///
+    /// A detecção acontece em três momentos (abertura, volta de um app, e a
+    /// revisão periódica), e as três precisam da **mesma** poda: tema abriria um
+    /// segundo launcher no DRM, e entrypoint ausente é cartão que abre e não
+    /// roda. Três cópias deste bloco envelheceriam diferente — é a mesma razão
+    /// de `reter` ser o único lugar que remove entrada.
+    pub fn detectar_podado() -> Result<Self, String> {
+        let c = Self::detectar()?;
+        let c = c.podar_temas(|slug, _| {
+            eprintln!("catálogo: {slug} fora — é tema do launcher, não um app");
+        });
+        let c = c.podar_sem_binario(|slug, caminho| {
+            eprintln!("catálogo: {slug} fora — {caminho} não existe (cartão removido?)");
+        });
+        eprintln!(
+            "catálogo: {} jogo(s) e {} app(s) detectado(s) em {}",
+            c.games.len(),
+            c.apps.len(),
+            raizes().join(", ")
+        );
+        Ok(c)
+    }
+
     /// **A detecção**: o que está instalado, agora.
     ///
     /// ## O que mudou, e por quê
@@ -426,6 +452,88 @@ pub fn raizes() -> Vec<String> {
             .collect(),
         _ => Tipo::todas_as_raizes().iter().map(|p| (*p).to_string()).collect(),
     }
+}
+
+/// A assinatura **barata** do que está instalado: quatro `stat` e a contagem
+/// de entradas por raiz.
+///
+/// ## Por que não re-detectar a cada quadro
+///
+/// `detectar` abre `index.json` e lê um `metadata.json` por app — num cartão SD,
+/// isso é dezenas de arquivos pequenos, e fazer isso 60 vezes por segundo
+/// travaria a interface por um dado que muda quando alguém instala algo, não a
+/// cada quadro.
+///
+/// A assinatura é o que deixa a revisão ser periódica **e** barata: o mtime do
+/// diretório muda quando um subdiretório é criado, removido ou renomeado — que
+/// é exatamente o que instalar/desinstalar faz — e a contagem pega o caso de o
+/// sistema de arquivos ter granularidade grossa de mtime.
+///
+/// ## O que ela **não** pega, e por que não importa
+///
+/// Alterar um arquivo **dentro** de um app (`bin/app` substituído) não muda o
+/// mtime da raiz. Também não muda o que o cartão mostra: título, capa e
+/// entrypoint vêm do `metadata.json`, e trocar um binário sem tocar no metadata
+/// é atualização de conteúdo, não de catálogo. Quem reinstala pelo
+/// `instalar-pacote` remove e recria a pasta do app, e aí o mtime da raiz muda.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Impressao(Vec<AssinaturaDeRaiz>);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct AssinaturaDeRaiz {
+    caminho: String,
+    /// Nanossegundos desde a época. `None` = a raiz não existe (cartão fora).
+    mtime_ns: Option<u128>,
+    entradas: usize,
+}
+
+/// Tira a impressão das raízes **de conteúdo**, mais `/user/ports`.
+///
+/// `/user/ports` entra porque um port instalado pela GUI do PortMaster vira
+/// cartão em `/user/apps` — sem olhar a origem, o cartão só nasceria no boot
+/// seguinte.
+pub fn impressao() -> Impressao {
+    impressao_de(&raizes_para_assinatura())
+}
+
+/// As raízes de conteúdo **mais** `/user/ports`.
+fn raizes_para_assinatura() -> Vec<String> {
+    let mut lista = raizes();
+    let ports = crate::portmaster::raiz_ports().to_string_lossy().into_owned();
+    if !lista.contains(&ports) {
+        lista.push(ports);
+    }
+    lista
+}
+
+/// A mesma assinatura, para raízes dadas.
+///
+/// ## Por que as raízes são **parâmetro**
+///
+/// A primeira versão testava isto mexendo em `GIOCHI_RAIZES`, que é variável de
+/// ambiente — ou seja, **global ao processo**. Dois testes em paralelo se
+/// atropelaram: um removia a variável enquanto o outro ainda a lia, e os dois
+/// falharam por um motivo que não era o código. É a mesma família da armadilha
+/// do `SIGTERM` (§13): estado global não se testa em paralelo.
+pub fn impressao_de(raizes: &[String]) -> Impressao {
+    let raizes = raizes.to_vec();
+    Impressao(
+        raizes
+            .into_iter()
+            .map(|caminho| {
+                let meta = std::fs::metadata(&caminho).ok();
+                let mtime_ns = meta
+                    .as_ref()
+                    .and_then(|m| m.modified().ok())
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_nanos());
+                let entradas = std::fs::read_dir(&caminho)
+                    .map(|it| it.flatten().count())
+                    .unwrap_or(0);
+                AssinaturaDeRaiz { caminho, mtime_ns, entradas }
+            })
+            .collect(),
+    )
 }
 
 /// Varre as raízes e devolve o que encontrou de fato no disco.
@@ -1040,6 +1148,70 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("temp");
         dir
+    }
+
+    // ── a assinatura barata do disco ────────────────────────
+    //
+    // É ela que permite revisar de 2 em 2 s sem varrer o cartão inteiro. O que
+    // se prova aqui é o que ela **precisa** pegar (instalar e remover) e o que
+    // ela deliberadamente não pega.
+
+    #[test]
+    fn impressao_muda_quando_um_app_e_instalado() {
+        let raiz = temp("sinal-instala");
+        let r = [raiz.to_string_lossy().into_owned()];
+
+        let antes = impressao_de(&r);
+        plantar(&raiz, "musica", Some("app"), true);
+        let depois = impressao_de(&r);
+
+        assert_ne!(antes, depois, "instalar um app não mudou a assinatura");
+        let _ = fs::remove_dir_all(&raiz);
+    }
+
+    #[test]
+    fn impressao_volta_ao_estado_anterior_quando_o_app_sai() {
+        // Desinstalar tem de ser detectado também: um cartão que fica na tela
+        // depois de a pasta sumir é cartão que abre e não roda.
+        let raiz = temp("sinal-remove");
+        let r = [raiz.to_string_lossy().into_owned()];
+
+        let inicial = impressao_de(&r);
+        plantar(&raiz, "musica", Some("app"), true);
+        let com_app = impressao_de(&r);
+        fs::remove_dir_all(raiz.join("musica")).expect("remover");
+        let depois = impressao_de(&r);
+
+        assert_ne!(inicial, com_app, "instalar não mudou a assinatura");
+        assert_ne!(com_app, depois, "remover não mudou a assinatura");
+        let _ = fs::remove_dir_all(&raiz);
+    }
+
+    #[test]
+    fn impressao_e_estavel_quando_nada_muda() {
+        // Duas leituras seguidas iguais: sem isso a revisão varreria o disco a
+        // cada 2 s para sempre.
+        let raiz = temp("sinal-estavel");
+        plantar(&raiz, "musica", Some("app"), true);
+        let r = [raiz.to_string_lossy().into_owned()];
+
+        let a = impressao_de(&r);
+        let b = impressao_de(&r);
+
+        assert_eq!(a, b);
+        let _ = fs::remove_dir_all(&raiz);
+    }
+
+    #[test]
+    fn raiz_ausente_tambem_tem_assinatura() {
+        // Cartão removível fora do aparelho não pode dar `panic` nem fingir
+        // "sem mudança" para sempre: `None`/0 é um valor, e é ele que muda
+        // quando o cartão volta.
+        let r = ["/nao/existe/giochi-teste".to_string()];
+        let a = impressao_de(&r);
+
+        assert_eq!(a.0.len(), 1);
+        assert!(a.0.iter().all(|x| x.mtime_ns.is_none() && x.entradas == 0));
     }
 
     #[test]

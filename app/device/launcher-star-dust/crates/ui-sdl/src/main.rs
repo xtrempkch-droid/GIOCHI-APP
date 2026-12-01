@@ -516,7 +516,7 @@ fn main() -> Result<(), String> {
 
     let demo_explicito = args.iter().any(|a| a == "--demo");
 
-    let (mut state, catalogo) = {
+    let (mut state, mut catalogo) = {
         match catalogo::Catalogo::detectar() {
             Ok(c) => {
                 // Tema primeiro: um `launcher-*` abriria um SEGUNDO launcher e
@@ -934,6 +934,17 @@ fn main() -> Result<(), String> {
                 map.clone(),
             );
             app = app::App::com_efeitos(painter, estado, evdev, efeitos, idioma_forcado);
+
+            // O catálogo pode ter mudado enquanto o app rodava — o usuário
+            // instala pelo painel do PC com o jogo aberto no console. Voltar
+            // para uma lista velha é o mesmo defeito de "não detecta", só que
+            // com uma janela de tempo maior.
+            if let Ok(c) = catalogo::Catalogo::detectar_podado() {
+                let (games, apps) = (c.games.clone(), c.apps.clone());
+                app.repor_catalogo(games, apps);
+                catalogo = Some(c);
+            }
+
             if let Some(msg) = recado {
                 app.avisar(&msg);
             }
@@ -945,6 +956,15 @@ fn main() -> Result<(), String> {
         last = now;
 
         app.tick(delta.min(0.1));
+
+        // O que está instalado pode ter mudado com o launcher aberto: instalar
+        // pelo painel do PC não reinicia o aparelho. A revisão é barata (uma
+        // `stat` por raiz a cada 2 s) e só varre o disco quando a assinatura
+        // muda — ver `App::revisar_catalogo`.
+        if let Some(novo) = app.revisar_catalogo(delta.min(0.1)) {
+            catalogo = Some(novo);
+        }
+
         app.render();
 
         // Diagnóstico de rede: o veredito é o aviso na tela, então espera ele
