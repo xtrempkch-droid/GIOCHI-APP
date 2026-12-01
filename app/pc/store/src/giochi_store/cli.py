@@ -411,11 +411,32 @@ def cmd_obter(args) -> int:
 
 
 def cmd_listar(args) -> int:
-    pacotes = varrer(Path(args.src).expanduser())
+    """Lista o que ha' na pasta — `.giochi` **e** o que o `sideload.json` declara.
+
+    ## Por que o manifesto entra nesta lista
+
+    `dist/pacotes` com so' o `sideload.json` respondia `nenhum .giochi em …`, e
+    isso e' literalmente verdade e praticamente enganoso: o PortMaster estava
+    *declarado ali* e a ferramenta que lista a pasta nao o mostrava. Medido em
+    01/12/2026 — foi essa resposta que fez o §5.6 do guia do `GIOCHI-OS` parecer
+    funcionar enquanto a instalacao real nunca acontecia.
+
+    `.giochi` e' arquivo; item de terceiro e' **URL**. Listar os dois juntos,
+    com a marca `TERCEIRO (sem .sig)` e o comando que baixa, e' o que separa
+    "nao existe" de "existe, e' de terceiro, e nao foi baixado". A marca diz o
+    que se sabe (nao tem assinatura); o que nao se sabe e' se o download ja' foi
+    feito — isso depende do **destino**, nao da pasta de origem.
+    """
+    origem = Path(args.src).expanduser()
+    pacotes = varrer(origem)
+    terceiros = sideload_mod.ler(sideload_mod.caminho_padrao(origem))
     if args.json:
-        print(json.dumps(catalogo(pacotes), indent=2, ensure_ascii=False))
+        doc = catalogo(pacotes)
+        if terceiros:
+            doc["sideload"] = terceiros
+        print(json.dumps(doc, indent=2, ensure_ascii=False))
         return 0
-    if not pacotes:
+    if not pacotes and not terceiros:
         print(f"nenhum .giochi em '{args.src}'", file=sys.stderr)
         return 0
     for p in pacotes:
@@ -428,6 +449,14 @@ def cmd_listar(args) -> int:
                   f"{'loja' if p.assinado else 'SIDELOAD (sem .sig)'}")
         else:
             print(f"  {p.caminho.name:28s} RECUSADO: {p.motivo}")
+    for t in terceiros:
+        print(f"  {t['titulo']:28s} {'':8s} {'':10s} "
+              f"{t['tamanho_bytes'] // 1024:6d} KB  "
+              f"TERCEIRO (sem .sig) -> {t['destino']}")
+    if terceiros:
+        print("\n  baixe com: giochi-store terceiros --src "
+              f"{args.src}" + ("" if len(terceiros) == 1
+                                else " --id " + terceiros[0]["id"]))
     return 0
 
 

@@ -190,7 +190,9 @@ depende de alguém lembrar:
 # o que veio assinado, e o que foi copiado à mão
 giochi-store listar --src dist/pacotes
 #   App Nativo de Teste   1.0.0  native   10 KB  loja
-#   PortMaster            1.0.0  native   25 MB  SIDELOAD (sem .sig)
+#   PortMaster                                        24065 KB  TERCEIRO (sem .sig) -> ports
+#   (a segunda linha vem do `sideload.json`: a pasta tinha só o manifesto e a
+#    resposta era `nenhum .giochi`, o que é verdade e engana — o item existia)
 
 # sideload não entra sem confirmação explícita
 giochi-store instalar --src dist/pacotes

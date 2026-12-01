@@ -294,6 +294,60 @@ class TestBaixarSideload(unittest.TestCase):
             self.assertIn("nem", str(ctx.exception))
 
 
+class TestListarComTerceiro(unittest.TestCase):
+    """A pasta com so' o manifesto respondia `nenhum .giochi` — e o item existia.
+
+    Medido em 01/12/2026: foi essa resposta que fez o §5.6 do guia do
+    `GIOCHI-OS` parecer funcionar enquanto a instalacao nunca acontecia.
+    """
+
+    def _pasta(self, tmp: Path) -> Path:
+        d = tmp / "pacotes"
+        d.mkdir()
+        (d / "sideload.json").write_text(json.dumps({
+            "schema_version": "1.0",
+            "itens": [{
+                "id": "portmaster", "titulo": "PortMaster",
+                "developer": "PortsMaster (comunidade)",
+                "url": "https://example.invalid/PortMaster.zip",
+                "sha256": "d" * 64, "tamanho_bytes": 24642993,
+                "destino": "ports", "licenca": "GPL-2.0",
+                "aviso": "terceiro, sem assinatura",
+            }],
+        }), encoding="utf-8")
+        return d
+
+    def test_mostra_o_item_declarado_e_ensina_o_comando(self):
+        import contextlib
+        import io
+
+        with tempfile.TemporaryDirectory() as tmp:
+            d = self._pasta(Path(tmp))
+            saida = io.StringIO()
+            with contextlib.redirect_stdout(saida):
+                cli.main(["listar", "--src", str(d)])
+        texto = saida.getvalue()
+        self.assertIn("PortMaster", texto)
+        self.assertIn("TERCEIRO", texto)
+        # O comando que baixa, com a pasta que ele acabou de listar: sem isso a
+        # marca e' um aviso sem saida.
+        self.assertIn("terceiros", texto)
+
+    def test_json_traz_a_chave_sideload(self):
+        import contextlib
+        import io
+
+        with tempfile.TemporaryDirectory() as tmp:
+            d = self._pasta(Path(tmp))
+            saida = io.StringIO()
+            with contextlib.redirect_stdout(saida):
+                cli.main(["listar", "--src", str(d), "--json"])
+        doc = json.loads(saida.getvalue())
+        self.assertEqual(doc["total"], 0)
+        self.assertEqual([t["id"] for t in doc["sideload"]], ["portmaster"])
+        self.assertFalse(doc["sideload"][0]["assinado"])
+
+
 class TestEspaco(unittest.TestCase):
     def test_le_a_particao_do_caminho(self):
         with tempfile.TemporaryDirectory() as tmp:
