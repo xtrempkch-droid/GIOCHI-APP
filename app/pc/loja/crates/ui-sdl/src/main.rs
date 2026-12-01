@@ -118,6 +118,26 @@ fn catalogo_de_demonstracao() -> Catalogo {
                  "Grade de 24 colunas com passos discretos. O clássico da cobrinha."),
             item("volley", "Volley", 1988, 1490,
                  "Vôlei em Rust e SDL2, feito neste repositório para exercitar o ciclo lançar/voltar."),
+            // Mais itens de demonstração de propósito: com 4 itens a grade de
+            // 1180 px cabe numa linha só, e a verificação do CI ("↓ desce uma
+            // **linha**") passaria sem exercitar nada. Doze itens dão três
+            // linhas e uma grade com cara de loja no `--dump-frame`.
+            item("spacewar", "Spacewar!", 1962, 0,
+                 "Dois jogadores, gravidade central e torpedos. O primeiro jogo de tela de vídeo."),
+            item("neon-drift", "Neon Drift", 2024, 2990,
+                 "Corrida noturna com rastro de luz. Nativo em Rust, roda a 60 quadros no PC."),
+            item("pong", "Pong", 1972, 0,
+                 "Duas raquetes, uma bola e o placar. O mínimo que ainda é um jogo."),
+            item("tetris", "Tetris", 1984, 1990,
+                 "Sete peças, campo de dez colunas e velocidade crescente."),
+            item("asteroids", "Asteroids", 1979, 1490,
+                 "Campo aberto, rochas que se dividem e inércia de verdade."),
+            item("xadrez", "Xadrez", 1997, 2490,
+                 "Motor simples com abertura de livro e três níveis de dificuldade."),
+            item("paciencia", "Paciência", 1990, 990,
+                 "Klondike clássico, com arrastar de carta e desfazer ilimitado."),
+            item("lunar-lander", "Lunar Lander", 1979, 0,
+                 "Pouso com gravidade, combustível e terreno gerado por semente."),
         ],
     }
 }
