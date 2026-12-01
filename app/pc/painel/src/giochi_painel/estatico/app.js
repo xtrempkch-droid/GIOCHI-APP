@@ -355,8 +355,14 @@ async function procurarConsoles() {
         : `<span class="dica">${escapar(cabo.detalhe || "estado do cabo desconhecido")}</span>`;
 
     const vazio = !r.consoles.length && !r.cartoes.length;
+    // `aviso` é a descoberta que **não pôde** acontecer (sem `ssh` no PATH).
+    // Some com ele e a tela diria "nada encontrado" quando nem procurou.
+    const aviso = r.aviso
+      ? `<p class="aviso-min" style="margin-bottom:8px">${escapar(r.aviso)}</p>`
+      : "";
     $("destinos").innerHTML = `
       <p class="dica" style="margin-bottom:10px">${estadoCabo}</p>
+      ${aviso}
       ${vazio ? `<p class="vazio">nenhum console respondeu.
         Endereços tentados: <code>${escapar((r.tentados || []).join(", ") || "—")}</code>.
         Confira o cabo e, se o console estiver em outra rede, digite o IP em

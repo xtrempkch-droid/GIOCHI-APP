@@ -1021,11 +1021,19 @@ def consoles(host: str | None = None) -> dict[str, Any]:
     """
     achados: list[dict[str, Any]] = []
     tentados: list[str] = []
+    aviso = ""
     for candidato in _candidatos_de_host(host):
         tentados.append(candidato)
         if any(c["host"] == candidato for c in achados):
             continue
-        console = _procurar_console(candidato)
+        try:
+            console = _procurar_console(candidato)
+        except ErroDeAcao as exc:
+            # Sem `ssh` no PATH (Windows sem o Recurso Opcional, imagem mínima),
+            # a descoberta por cabo não existe — mas o cartão e o MTP continuam
+            # válidos. Derrubar o pedido inteiro esconderia os dois.
+            aviso = str(exc)
+            break
         if console is not None:
             achados.append(console)
 
@@ -1056,6 +1064,7 @@ def consoles(host: str | None = None) -> dict[str, Any]:
         "cartoes": cartoes,
         "cabo": _estado_do_cabo(),
         "tentados": tentados,
+        "aviso": aviso,
     }
 
 

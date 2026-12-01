@@ -332,6 +332,22 @@ class TestSondaDoConsole(unittest.TestCase):
         self.assertIsNone(d["livre_bytes"])
         self.assertIsNone(d["total_bytes"])
 
+    def test_sem_ssh_nao_derruba_a_descoberta_do_cartao(self):
+        """Sem `ssh` (Windows sem o Recurso Opcional), cartão e MTP continuam valendo.
+
+        Derrubar o pedido inteiro esconderia os dois caminhos que **funcionam**
+        por causa de um que não existe naquela máquina.
+        """
+        with mock.patch.dict(os.environ, {"GIOCHI_DEVICE": ""}):
+            with mock.patch.object(
+                acoes, "_procurar_console",
+                side_effect=acoes.ErroDeAcao("não achei o `ssh` no PATH"),
+            ):
+                r = acoes.consoles()
+        self.assertEqual(r["consoles"], [])
+        self.assertIn("ssh", r["aviso"])
+        self.assertIn("cartoes", r, "o cartão tem de continuar sendo procurado")
+
     def test_candidatos_respeitam_a_ordem_e_o_ambiente(self):
         with mock.patch.dict(
             os.environ, {"GIOCHI_DEVICE": "10.0.0.9", "GIOCHI_CANDIDATOS": "10.0.0.9 10.0.0.8"}
