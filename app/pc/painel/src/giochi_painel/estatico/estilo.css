@@ -152,3 +152,18 @@ button.mini:disabled { opacity: 0.5; cursor: default; }
   word-break: break-word;
   color: var(--texto2);
 }
+
+/* Ações da tabela: dois botões pequenos lado a lado. */
+td.acoes { white-space: nowrap; }
+td.acoes button + button { margin-left: 6px; }
+
+/* Membros do pacote, na ordem do contrato.
+   `ol` e não `ul` porque a ordem **é** o contrato (metadata.json primeiro). */
+ol.membros {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 11.5px;
+  color: var(--texto2);
+  line-height: 1.6;
+}

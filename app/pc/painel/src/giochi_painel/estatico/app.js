@@ -146,9 +146,12 @@ async function listarPacotes() {
             <td class="${p.origem === "loja" ? "ok-min" : "aviso-min"}">${escapar(rotuloOrigem(p))}</td>
             <td class="${p.ok ? "ok-min" : "erro-min"}">${p.ok ? "ok" : escapar(p.motivo || "recusado")}</td>
             <td class="mono">${escapar(p.sha256.slice(0, 12))}…</td>
-            <td>${p.ok
-              ? `<button class="mini" data-enviar="${escapar(p.arquivo)}">Enviar</button>`
-              : `<span class="dica">—</span>`}</td>
+            <td class="acoes">
+              <button class="mini" data-ficha="${escapar(p.arquivo)}">Ficha</button>
+              ${p.ok
+                ? `<button class="mini" data-enviar="${escapar(p.arquivo)}">Enviar</button>`
+                : ""}
+            </td>
           </tr>`)
         .join("");
       $("lista").innerHTML = `
@@ -162,6 +165,9 @@ async function listarPacotes() {
       $("lista").querySelectorAll("[data-enviar]").forEach((botao) => {
         botao.addEventListener("click", () => enviar(r.pasta, botao.dataset.enviar, botao));
       });
+      $("lista").querySelectorAll("[data-ficha]").forEach((botao) => {
+        botao.addEventListener("click", () => mostrarFicha(r.pasta, botao.dataset.ficha, botao));
+      });
     }
     status(`${r.pacotes.length} pacote(s)`);
   } catch (e) {
@@ -169,6 +175,51 @@ async function listarPacotes() {
     status("erro", "erro-min");
   } finally {
     $("btn-pacotes").disabled = false;
+  }
+}
+
+// ── ficha ─────────────────────────────────────────────────
+//
+// O que a ficha mostra e a lista não: os **membros do tar na ordem do
+// contrato** e o manifesto inteiro. É a resposta para "o que exatamente vou
+// instalar" sem abrir o pacote à mão — e a ordem é contrato (`docs/pacote.md`).
+async function mostrarFicha(pasta, arquivo, botao) {
+  const caminho = `${pasta.replace(/\/+$/, "")}/${arquivo}`;
+  botao.disabled = true;
+  status("lendo a ficha…");
+  try {
+    const f = await api(`/api/ficha?pacote=${encodeURIComponent(caminho)}`);
+    const linhas = f.membros
+      .map((m, i) => `<li><span class="dica">${String(i + 1).padStart(2, "0")}</span> ${escapar(m)}</li>`)
+      .join("");
+    $("envio").innerHTML = `
+      <div class="veredito ${f.ok ? "ok" : "erro"}">
+        <strong>${escapar(f.titulo)}</strong> ${escapar(f.metadata.version || "")}
+        <div class="dica" style="margin:6px 0 0">
+          ${escapar(f.origem)}${f.assinado ? " · assinado" : " · sem .sig"} ·
+          ${escapar(f.metadata.arch || "?")} · ${escapar(f.metadata.runtime || "?")} ·
+          ${escapar(f.metadata.license || "sem licença")}
+        </div>
+        ${f.ok ? "" : `<div class="dica erro-min" style="margin-top:6px">${escapar(f.motivo)}</div>`}
+        <div class="mono" style="margin-top:8px;word-break:break-all;font-family:ui-monospace,monospace;font-size:11.5px;color:var(--texto2)">
+          sha256 ${escapar(f.sha256)}
+        </div>
+        <details style="margin-top:10px">
+          <summary>${f.membros.length} membro(s), na ordem do contrato</summary>
+          <ol class="membros">${linhas}</ol>
+        </details>
+        <details style="margin-top:6px">
+          <summary>metadata.json</summary>
+          <pre class="saida-comando">${escapar(JSON.stringify(f.metadata, null, 2))}</pre>
+        </details>
+      </div>`;
+    status("ficha carregada");
+  } catch (e) {
+    $("envio").innerHTML = `<div class="veredito erro"><strong>erro</strong>
+      <div class="dica" style="margin:6px 0 0">${escapar(e.message)}</div></div>`;
+    status("erro", "erro-min");
+  } finally {
+    botao.disabled = false;
   }
 }
 

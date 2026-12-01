@@ -181,9 +181,61 @@ __all__ = [
     "destinos",
     "empacotar",
     "enviar",
+    "ficha",
     "pacotes",
     "raiz_do_repo",
 ]
+
+
+def ficha(caminho: str) -> dict[str, Any]:
+    """A ficha de um `.giochi`: o que ele declara, e o que foi medido nele.
+
+    ## Por que a ficha lê o pacote de novo
+
+    A lista (`pacotes`) já traz os campos do cartão — título, versão, origem.
+    A ficha mostra o **manifesto**: todos os campos do `metadata.json`, os
+    membros do tar na ordem do contrato e o SHA-256 inteiro. É o que responde
+    "o que exatamente vou instalar" sem abrir o pacote à mão.
+
+    O `metadata.json` é lido com `tarfile` em modo streaming para não extrair
+    nada: um `.giochi` de 20 MB não cabe na memória por causa de uma ficha.
+    """
+    import tarfile
+
+    arquivo = _pacote_giochi(caminho)
+
+    from giochi_store.catalogo import validar
+
+    pacote = validar(arquivo)
+    membros: list[str] = []
+    manifesto: dict[str, Any] = {}
+    try:
+        with tarfile.open(arquivo, "r:*") as tar:
+            for info in tar:
+                # Só o nome: a ficha não carrega conteúdo, e `getmembers`
+                # materializaria o índice inteiro em memória.
+                membros.append(info.name)
+                if info.name == "metadata.json" and info.isfile():
+                    extraido = tar.extractfile(info)
+                    if extraido is not None:
+                        manifesto = json.loads(extraido.read().decode("utf-8"))
+    except (tarfile.TarError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ErroDeAcao(f"{arquivo.name}: ilegível como pacote ({exc})") from exc
+
+    return {
+        "arquivo": arquivo.name,
+        "caminho": str(arquivo),
+        "id": pacote.id,
+        "titulo": pacote.titulo,
+        "bytes": pacote.tamanho,
+        "sha256": pacote.sha256,
+        "ok": pacote.ok,
+        "motivo": pacote.motivo,
+        "origem": pacote.origem,
+        "assinado": pacote.assinado,
+        "membros": membros,
+        "metadata": manifesto,
+    }
 
 
 def raiz_do_repo() -> Path | None:

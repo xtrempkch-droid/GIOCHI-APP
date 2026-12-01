@@ -129,6 +129,9 @@ class Handler(BaseHTTPRequestHandler):
             elif url.path == "/api/pacotes":
                 origem = (query.get("origem") or [""])[0]
                 self._json(200, acoes.pacotes(origem))
+            elif url.path == "/api/ficha":
+                pacote = (query.get("pacote") or [""])[0]
+                self._json(200, acoes.ficha(pacote))
             else:
                 self._json(404, {"erro": f"rota desconhecida: {url.path}"})
         except acoes.ErroDeAcao as exc:

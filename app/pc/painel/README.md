@@ -21,6 +21,7 @@ app/pc/painel/bin/giochi-painel --porta 9000 --sem-navegador
 | classificar um app num aparelho | `giochi_forge.classify` |
 | empacotar + assinar `.giochi` | `giochi_forge.package` |
 | listar pacotes de uma pasta | `giochi_store.catalogo` |
+| ficha: manifesto e membros do `.giochi` | `giochi_store.catalogo.validar` + `tarfile` |
 | achar o console conectado | `giochi_store.destino` |
 | **enviar** um `.giochi` ao console | `aparelho.sh instalar-pacote` (SSH) ou `giochi_store.cli.instalar` (cartão) |
 
@@ -103,7 +104,7 @@ dele — é o que `extras` declara em `scripts/empacotar-pc.mjs`.
 bash scripts/testar-apps-pc.sh --painel
 ```
 
-43 testes. Eles cobrem, entre outras coisas, duas regressões de 06/11/2026 que
+45 testes. Eles cobrem, entre outras coisas, duas regressões de 06/11/2026 que
 só apareceram quando o painel chamou o forge de verdade:
 
 - `sign_package` exige `version` (keyword-only). Sem ela o pacote saía **sem

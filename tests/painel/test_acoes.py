@@ -210,6 +210,46 @@ class TestDestinos(unittest.TestCase):
             self.assertLessEqual(d["livre_bytes"], d["total_bytes"])
 
 
+class TestFicha(unittest.TestCase):
+    """A ficha lê o pacote de novo — e não inventa campo.
+
+    A lista mostra o cartão; a ficha mostra o **manifesto** e os membros na
+    ordem do contrato. Se ela lesse de outra fonte, existiria uma segunda
+    verdade sobre o que o pacote contém.
+    """
+
+    def test_ficha_de_pacote_real_traz_manifesto_e_membros(self):
+        import shutil
+        with tempfile.TemporaryDirectory() as tmp:
+            destino = Path(tmp) / "teste.giochi"
+            # O pacote do `musica` é gerado pelo `empacotar.mjs` no CI; aqui basta
+            # um tar mínimo com `metadata.json` na frente (a ordem é contrato).
+            import io
+            import tarfile
+            dados = json.dumps({"title": "T", "version": "1.0.0", "entrypoint": "bin/x"}).encode()
+            with tarfile.open(destino, "w") as tar:
+                info = tarfile.TarInfo("metadata.json")
+                info.size = len(dados)
+                tar.addfile(info, io.BytesIO(dados))
+                membro = tarfile.TarInfo("bin/x")
+                membro.size = 3
+                tar.addfile(membro, io.BytesIO(b"#!/\n"))
+
+            f = acoes.ficha(str(destino))
+            self.assertEqual(f["membros"][0], "metadata.json", "o manifesto vem primeiro")
+            self.assertEqual(f["metadata"]["version"], "1.0.0")
+            self.assertEqual(f["origem"], "sideload", "sem .sig não é pacote da loja")
+            self.assertEqual(len(f["sha256"]), 64)
+
+    def test_ficha_de_arquivo_corrompido_e_erro_de_entrada(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ruim = Path(tmp) / "ruim.giochi"
+            ruim.write_bytes(b"isto nao e um tar")
+            with self.assertRaises(acoes.ErroDeAcao) as ctx:
+                acoes.ficha(str(ruim))
+            self.assertIn("ilegível", str(ctx.exception))
+
+
 class TestEnviar(unittest.TestCase):
     """O botão "Enviar" — e a diferença entre copiar e instalar.
 
