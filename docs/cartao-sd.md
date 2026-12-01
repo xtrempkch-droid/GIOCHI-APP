@@ -172,12 +172,12 @@ dados" e "slot 2" são a mesma coisa ou duas.
 
 | # | Item | Estado em 27/11/2026 |
 | --- | --- | --- |
-| 1 | **Partição de dados** nos 116,5 GB | **resolvido no Giochi System** ([issue #8](https://github.com/xtrempkch-droid/GIOCHI-APP/issues/8)): a p3 (`GIOCHI_USER`) é montada em `/user` pelo `S20userdata`, achada por **rótulo** — `commit` do System `43e52a5` e ajuste `3fa5b07`. Ver a ressalva da imagem abaixo |
+| 1 | **Partição de dados** nos 116,5 GB | **resolvido no Giochi System** ([issue #8](https://github.com/xtrempkch-droid/GIOCHI-APP/issues/8)): a p3 é montada em `/user` pelo `S20userdata` — `commit` do System `43e52a5`. A p3 é achada pelo **layout** (terceira partição do cartão que bootou), **não** por rótulo: `/dev/disk/by-label` não existe nesta imagem. Um segundo cartão de dados é reconhecido pela pasta **`giochi-user/`** na raiz do volume. Ver a ressalva da imagem abaixo |
 | 1b | **Layout nos aparelhos com 2 slots + eMMC** | **respondido**: nenhum dos três aparelhos tem eMMC (`no-mmc` no `sdmmc1` da X55/X35H; o R35S não tem nó). Apps moram em `/user`, que é a p3 |
 | 1c | **Convenção de montagem** | **resolvido**: `/user` fixo; o app **para de montar** — quem monta é o sistema. O que o app ainda monta é a `GIOCHI_BOOT` do cartão **dele**, e só quando ninguém montou (`descobrir-cartoes.sh` checa `/proc/mounts` antes) |
 | 1d | **eMMC: apps onde?** | resolvido junto com 1b: `/user`, e quando existir eMMC o caminho não muda — muda o device por baixo, que o app não precisa saber |
-| 2 | **Montar `GIOCHI_BOOT`** no boot | **não feito no sistema**. Continua valendo: se o app lê o `giochi-boot.log`, ele monta a p1 por conta própria |
-| 3 | **Automount** de mídia removível | **não feito**. Cartão sem o rótulo não aparece montado |
+| 2 | **Montar `GIOCHI_BOOT`** no boot | **feito no sistema** (27/11/2026): o `S09bootpart` monta `/boot` todo boot, validando pelo conteúdo (`extlinux/extlinux.conf` ou `boot.scr`), não pelo rótulo — o `mount` do busybox não resolve `LABEL=`. O app pode parar de montar a p1; a ressalva da imagem abaixo continua valendo para imagens anteriores |
+| 3 | **Automount** de mídia removível | **não é possível nesta imagem**: sem `CONFIG_UEVENT_HELPER`, o kernel não chama o `mdev` na inserção. Cartão sem montagem do sistema não aparece |
 
 ### A ressalva da imagem, medida
 
@@ -211,6 +211,26 @@ pastas:    /user/games AUSENTE; /user/apps AUSENTE; /user/musica AUSENTE; /user/
 | ler o espaço por `/user` | `aparelho.sh diagnostico` ganhou `dados:` e `user/dados:`, e o **store do PC** passou a ler: `giochi-store espaco` imprime livre/usado do destino, e `instalar` recusa antes de copiar quando não cabe (o número vem do caminho — `/user/games` —, nunca de `/`, que é outro device). O painel mostra o livre em cada destino |
 | não ler `/run/giochi/user-antes-da-montagem` | **não é lido** (`grep` no repo inteiro: zero ocorrências) |
 | init script depois do S20 | o app **não instala** init script; se um dia precisar, é `S21` para cima |
+
+### Adendos de 27/11/2026 — a p3 nasce em exFAT
+
+O padrão passou a ser **exFAT**, para o Windows ler o cartão. Isso muda o que o
+app pode assumir sobre `/user`:
+
+| Fato | Consequência para o app |
+| --- | --- |
+| exFAT/FAT não guardam dono nem permissão; o mount entra com `fmask=0000,dmask=0000` | tudo em `/user` é **0777**; `chmod +x` não é requisito para executar, e `chmod 0644` **não restringe** |
+| `chown` falha ou é no-op | não tratar falha como erro, e não usar permissão como segurança em `/user` |
+| symlink e hardlink não são suportados | usar caminho real |
+| `giochi-user/` é a identidade do volume (segundo cartão de dados) | **não apagar**; se precisar esconder, filtrar na listagem |
+| o mount degrada em degraus (sem charset → sem acento; sem permissão → nada executável) | o aviso `S20userdata: ATENÇÃO: sem charset…` é de imagem/sistema, não bug do app |
+| a p3 cresce no primeiro boot; exFAT **com dados** não cresce (não há resize) | o espaço lido depois do mount já é o final; não cachear 704 MiB de imagem antiga |
+
+O app não depende de permissão: `extrair-pacote.sh` e `instalar-do-cartao.sh`
+chamam `chmod +x … 2>/dev/null` (falha ignorada de propósito), e o store copia
+com `copyfile` — conferir hash no destino, não atributos. O único `chown` que
+sobra no repositório é **texto de ajuda** do store, e ele agora diz que em
+exFAT/vfat o `chown` não resolve.
 
 O item 1 é o que tem consequência jurídica. Sem ele, app GPL vendido pela loja
 volta a ser inseparável da imagem assinada, e o argumento da GPL-3.0 §6 que

@@ -34,10 +34,11 @@ class SemEscrita(Exception):
 def _verificar_escrita(games: Path) -> None:
     """Testa a escrita de verdade ANTES de copiar 40 MB.
 
-    A partição `/user` do cartão é ext4 e o udisks monta como ROOT; a do MTP é
-    do gvfs e pode vir somente-leitura. Nos dois casos a primeira tentativa
-    estourava `PermissionError` com traceback — que não diz o que fazer.
-    Escrever um arquivo vazio responde a mesma pergunta em um syscall.
+    A partição `/user` do cartão pode ser exFAT (o padrão), vfat ou ext4; o
+    udisks monta como ROOT, e a do MTP é do gvfs e pode vir somente-leitura. Nos
+    dois casos a primeira tentativa estourava `PermissionError` com traceback —
+    que não diz o que fazer. Escrever um arquivo vazio responde a mesma pergunta
+    em um syscall.
     """
     try:
         games.mkdir(parents=True, exist_ok=True)
@@ -50,9 +51,10 @@ def _verificar_escrita(games: Path) -> None:
     except OSError as exc:
         raise SemEscrita(
             f"'{games}' nao aceita escrita ({exc.strerror})."
-            "\n  cartao montado pelo udisks e' do root:"
+            "\n  cartao ext4 montado pelo udisks e' do root:"
             f"\n      sudo chown -R $USER '{games.parent}'"
-            "\n  ou use o MTP (o gvfs monta com o seu usuario)") from exc
+            "\n  em exFAT/vfat o chown NAO resolve (nao guardam dono): monte com"
+            "\n  uid=<voce> ou use o MTP (o gvfs monta com o seu usuario)") from exc
     finally:
         try:
             teste.unlink(missing_ok=True)

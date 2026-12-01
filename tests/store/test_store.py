@@ -224,6 +224,20 @@ class TestEspaco(unittest.TestCase):
         self.assertEqual(destino.bytes_legivel(40 * 1024 * 1024), "40.0 MiB")
 
 
+class TestSemEscrita(unittest.TestCase):
+    def test_aviso_nao_manda_chown_em_exfat(self):
+        # exFAT nao guarda dono: mandar `sudo chown` seria um no-op que o
+        # usuario tentaria e veria falhar de novo, sem entender.
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(
+                Path, "write_bytes", side_effect=PermissionError(13, "negado")
+            ):
+                with self.assertRaises(cli.SemEscrita) as ctx:
+                    cli._verificar_escrita(Path(tmp))
+            self.assertIn("exFAT", str(ctx.exception))
+            self.assertIn("chown NAO resolve", str(ctx.exception))
+
+
 class TestInstalar(unittest.TestCase):
     def _saida(self, funcao, *args, **kwargs):
         buffer = io.StringIO()
