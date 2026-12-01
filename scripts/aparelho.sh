@@ -27,6 +27,8 @@
 #   bash scripts/aparelho.sh catalogo   (gera e envia o índice de apps)
 #   bash scripts/aparelho.sh instalar-pacote app.giochi
 #                                       (verifica, extrai e republica o índice)
+#   bash scripts/aparelho.sh instalar-pacote --aceitar-sideload jogo.giochi
+#                                       (pacote SEM assinatura, ex.: itch.io)
 #   bash scripts/aparelho.sh instalar-do-cartao
 #                                       (instala os .giochi da partição do cartão)
 #   bash scripts/aparelho.sh verificar-teste [tela...]
@@ -1157,9 +1159,22 @@ cmd_catalogo() {
 # `index.json` era escrito à mão (1 jogo na tela, 3 no disco).
 cmd_instalar_pacote() {
   exigir_aparelho
-  local arquivo="$1"
+  # `--aceitar-sideload`: instala pacote **sem assinatura** — jogo importado do
+  # itch.io sai assim de propósito (assinar com a nossa chave diria que a Giochi
+  # o publicou). Sem a opção, o pacote reprova com "manifesto ausente", e é o
+  # certo: quem não assinou não tem procedência verificada.
+  local aceitar=""
+  local arquivo=""
+  local _a
+  for _a in "$@"; do
+    case "$_a" in
+      --aceitar-sideload) aceitar="--aceitar-sideload" ;;
+      -*) falha "opção desconhecida: $_a" ;;
+      *) arquivo="$_a" ;;
+    esac
+  done
   if [ -z "$arquivo" ]; then
-    falha "informe o pacote: aparelho.sh instalar-pacote <arquivo.giochi>"
+    falha "informe o pacote: aparelho.sh instalar-pacote [--aceitar-sideload] <arquivo.giochi>"
     return 1
   fi
   if [ ! -f "$arquivo" ]; then
@@ -1196,7 +1211,10 @@ cmd_instalar_pacote() {
     aviso "verificando com a chave do PC — o aparelho NÃO vai conferir a assinatura"
   fi
 
-  if ! node "$RAIZ/scripts/verificar-pacote.mjs" "$arquivo" "${chave_para_verificar[@]}" | sed 's/^/  /'; then
+  if [ -n "$aceitar" ]; then
+    aviso "--aceitar-sideload: pacote de terceiro, procedência NÃO verificada"
+  fi
+  if ! node "$RAIZ/scripts/verificar-pacote.mjs" "$arquivo" $aceitar "${chave_para_verificar[@]}" | sed 's/^/  /'; then
     falha "pacote recusado — não foi enviado"
     return 1
   fi
@@ -1265,17 +1283,23 @@ cmd_instalar_pacote() {
   local saida
   saida=$(no_aparelho "sh /tmp/extrair-pacote.sh /tmp/pacote.giochi '$destino'; rm -f /tmp/extrair-pacote.sh" 2>&1)
 
-  case "$saida" in
+  # O veredito é uma **linha** com prefixo, e o resto da saída é diagnóstico.
+  # A versão anterior casava `$saida` inteira contra `OK*`, então qualquer
+  # aviso antes do veredito (o `cp` reclamando de dono, por exemplo) fazia uma
+  # instalação bem-sucedida ser anunciada como FALHA — e o app ficava lá.
+  local veredito
+  veredito=$(printf '%s\n' "$saida" | grep -E '^(OK|ERRO) ' | tail -1)
+  case "$veredito" in
     OK*)
-      ok "extraído: ${saida#OK }"
+      ok "extraído: ${veredito#OK }"
       ;;
     ERRO*)
-      falha "${saida#ERRO }"
+      falha "${veredito#ERRO }"
       no_aparelho "rm -f /tmp/pacote.giochi" >/dev/null 2>&1
       return 1
       ;;
     *)
-      falha "instalação falhou: $saida"
+      falha "instalação falhou (sem veredito): $saida"
       return 1
       ;;
   esac
@@ -2137,7 +2161,7 @@ case "${1:-ajuda}" in
   catalogo)    cmd_catalogo ;;
   instalar-pacote|pacote)
     shift
-    cmd_instalar_pacote "${1:-}" ;;
+    cmd_instalar_pacote "$@" ;;
   instalar-do-cartao|cartao) cmd_instalar_do_cartao ;;
   verificar-teste|teste)
     shift
@@ -2150,7 +2174,7 @@ case "${1:-ajuda}" in
     ;;
   *)
     falha "subcomando desconhecido: $1"
-    printf 'use: procurar | diagnostico | bluetooth | parear <MAC> | instalar | subir | parar | verificar | log | boot-log | catalogo | instalar-pacote\n'
+    printf 'use: procurar | diagnostico | bluetooth | parear <MAC> | instalar | subir | parar | verificar | log | boot-log | catalogo | instalar-pacote [--aceitar-sideload]\n'
     exit 1
     ;;
 esac

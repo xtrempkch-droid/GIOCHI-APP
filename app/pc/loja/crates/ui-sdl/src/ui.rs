@@ -877,7 +877,10 @@ impl Estado {
         p.linha(px + 16, py + 30, px + pc::PAINEL_FONTES - 16, py + 30, LINE);
         let fontes: [(&str, &str, crate::desenho::Color); 4] = [
             ("Giochi Official", "catálogo assinado", OK),
-            ("itch.io (ARM64)", "não conectado", DIM),
+            // "ARM64" sozinho prometia o que a API v1 não entrega: ela não informa
+            // arquitetura. Quem informa é a API nova, por coleção
+            // (`scanned_platforms`), e quem a lê é o painel — daí o rótulo.
+            ("itch.io (coleções)", "use o painel", DIM),
             ("Comunidade / ports", "não conectado", DIM),
             ("Steam (x86_64)", "sem binário ARM64", WARN),
         ];

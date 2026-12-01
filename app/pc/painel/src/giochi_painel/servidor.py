@@ -165,6 +165,13 @@ class Handler(BaseHTTPRequestHandler):
                     api_key=str(dados.get("api_key", "")),
                     buscar_uploads=bool(dados.get("buscar_uploads", True)),
                 ))
+            elif url.path == "/api/itch/colecoes":
+                # A descoberta de jogo ARM64 passa por coleção: a API só
+                # enumera coleções, não compras (medido em 01/12/2026).
+                self._json(200, acoes.itch_colecoes(
+                    api_key=str(dados.get("api_key", "")),
+                    so_arm64=bool(dados.get("so_arm64", True)),
+                ))
             elif url.path == "/api/itch/importar":
                 self._json(200, acoes.itch_importar(
                     upload_id=int(dados.get("upload_id") or 0),

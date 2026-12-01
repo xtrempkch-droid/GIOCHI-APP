@@ -981,6 +981,11 @@ armadilha aqui; o caso completo em
 | `exit 0` no fim de um passo `pwsh` | não é redundância: o runner **anexa** `exit $LASTEXITCODE` e o passo fica vermelho por um sucesso que ele mesmo provocou |
 | filtro de `paths` faz parte do teste | `app/pc/painel/**` fora do filtro = app sem CI, e o sintoma é silêncio |
 | formulário de issue não é garantia | conferir antes do clique devolve o passado: nasceram três issues duplicadas de PortMaster (#3–#5). O caminho é a URL do `issues/new` |
+| bit de execução que não existe | o zip do itch.io entrega **tudo** em 0644, binários inclusive; a heurística "primeiro arquivo executável" não achava nada e a importação morria com o jogo na frente. Reconhecer pelo `\x7fELF`, e devolver o `+x` antes de empacotar |
+| o que o pacote não leva é descartado calado | `build_package` inclui metadata, capa, thumb e **só** `bin/**`; o primeiro import de verdade saiu com 10 KB e instalaria sem o jogo. A árvore de terceiro vai para `bin/jogo/`, e o `entrypoint` é um invólucro |
+| dois nomes para a mesma API | a v1 não informa arquitetura; a **v2** informa (`scanned_platforms`). Concluir pela v1 que "não existe em lugar nenhum" quase virou projeto |
+| endpoint que parece "a minha biblioteca" | `/my-games` devolve o que a conta **publica**; para quem só joga, `{}` — e não é chave sem escopo. A API não enumera compras: o que ela enumera é coleção |
+| `cp -a` no cartão | tenta preservar **dono** e o cartão recusa (`can't preserve ownership`); o `cp` copia mesmo assim, mas o ruído fez uma instalação boa ser anunciada como FALHA. `cp -R` + veredito em **linha** com prefixo |
 | o padrão embutido não é o aparelho | `default_map()` tem **13** nomes e só roda quando `/etc/giochi/buttons.map` não existe; concluir "o mapa não tem `thumbl`" por ele é medir o fallback — o mapa do R35S tem 19. Conferir com `grep`, no aparelho |
 
 ## 14. O que está provado e o que é afirmação
@@ -1008,6 +1013,7 @@ armadilha aqui; o caso completo em
 | custo do quadro da Home | **medido**: **976 chamadas de backend por quadro** no R35S (1160 no PC) |
 | camada de efeitos no aparelho | **medido**: **23,8 fps** no R35S com efeitos ligados — não sustenta os 30 da cadência |
 | consumo do `launcher-parado` | **implementado**, e o alcance é estreito: o supervisor apaga o rastro na arrancada seguinte, então só aparece quando o launcher é iniciado com o supervisor desistido |
+| jogo ARM64 do itch.io vira cartão no console | **medido** em 01/12/2026 no X55 com imagem limpa: `Terra - A Terraria Demake` (coleção do usuário, `scanned_platforms` = `linux-arm64`) → `.giochi` sem `.sig` → `instalar-pacote --aceitar-sideload` → catálogo → `--lancar` → o jogo abriu `/dev/dri/card0` e `renderD128`, carregou `libEGL`/`libGLESv2`, rodou 18 s sem erro, 5 threads |
 | ports do PortMaster no launcher | **medido** no R35S em 26/11/2026: cartão criado, detectado e **lançado**, com o FORM rodando dentro do `bwrap` — inclusive o **ciclo inteiro**: launcher sai por `SIGTERM`, o port abre com `opengles2`, e o supervisor devolve a interface quando ele termina (§6.11) |
 | o `Giochi Gamepad` é a fonte, e as fontes não se somam | **medido** no R35S em 27/11/2026: dos 4 nós de entrada o launcher em execução tem **2** abertos (`event1` volume, `event3` o virtual) e nenhum gamepad físico; o bitmask do virtual confere **17/17** códigos e 4 eixos (§6.3, `docs/controle-virtual.md`) |
 | desempenho do launcher | **medido** no R35S: **976** chamadas de backend por quadro e **10 MiB** de RSS (`--desempenho 15`); PC 1160 / 24 MiB. Star Dust com efeitos faz **23,8 fps** ([`docs/desempenho.md`](docs/desempenho.md)) |

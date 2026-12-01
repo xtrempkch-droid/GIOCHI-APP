@@ -39,7 +39,7 @@ function chavePublicaPadrao() {
 }
 
 function argumentos(argv) {
-  const opcoes = { pacote: null, chavePublica: null, json: false };
+  const opcoes = { pacote: null, chavePublica: null, json: false, aceitarSideload: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const proximo = () => {
@@ -49,6 +49,7 @@ function argumentos(argv) {
     };
     if (a === "--chave-publica") opcoes.chavePublica = resolve(proximo());
     else if (a === "--json") opcoes.json = true;
+    else if (a === "--aceitar-sideload") opcoes.aceitarSideload = true;
     else if (a === "-h" || a === "--ajuda") {
       console.log(
         [
@@ -57,8 +58,10 @@ function argumentos(argv) {
           "  <pacote.giochi>          pacote a verificar",
           "  --chave-publica <pem>    chave pública Ed25519",
           "  --json                   saída para script",
+          "  --aceitar-sideload       aceita pacote SEM assinatura (só estrutura)",
           "",
           "Sem --chave-publica, usa ~/.giochi/chave-privada-publica.pem.",
+          "Sem --aceitar-sideload, pacote sem .sig/.manifest.json reprova.",
           "Sai com 1 quando algo não confere.",
         ].join("\n"),
       );
@@ -94,9 +97,24 @@ function principal() {
   // `irrestrito` = sem manifesto ou sem chave. Nesse caso a verificação é só
   // estrutural, e o relatório **precisa dizer isso**: chamar de "ok" um pacote
   // não assinado seria a mentira mais fácil de todas.
+  // `sideload` = o usuário pediu para instalar um pacote que **não veio da
+  // Giochi**. Jogo importado do itch.io sai sem `.sig` por decisão: assinar com
+  // a nossa chave diria "esta é a Giochi falando", que é falso. Sem esta opção o
+  // pacote reprova; com ela, a verificação continua estrutural e o relatório diz
+  // em letras que a procedência **não** foi verificada.
   let assinatura = null;
+  const avisos = [];
   if (!manifesto) {
-    erros.push(`manifesto ausente: ${caminhoManifesto}`);
+    if (opcoes.aceitarSideload) {
+      avisos.push(
+        "SEM ASSINATURA: o pacote não tem .manifest.json — a estrutura foi " +
+          "conferida, a procedência NÃO (aceito por --aceitar-sideload)",
+      );
+    } else {
+      erros.push(
+        `manifesto ausente: ${caminhoManifesto} (pacote de terceiro? use --aceitar-sideload)`,
+      );
+    }
   } else if (!chave) {
     erros.push(
       "chave pública ausente: não há como verificar a assinatura " +
@@ -128,6 +146,8 @@ function principal() {
         {
           pacote: opcoes.pacote,
           ok: erros.length === 0,
+          assinado: Boolean(manifesto && assinatura && assinatura.erros.length === 0),
+          avisos,
           erros,
           membros: estrutura.membros,
           entrypoint: estrutura.entrypoint,
@@ -150,6 +170,7 @@ function principal() {
   }
   console.log(`  sha256: ${assinatura?.sha256 ?? "—"}`);
   console.log(`  chave pública: ${caminhoChave ?? "AUSENTE"}`);
+  for (const a of avisos) console.log(`  AVISO: ${a}`);
 
   if (erros.length === 0) {
     console.log("  resultado: ok");

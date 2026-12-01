@@ -90,7 +90,13 @@ mkdir -p "$DESTINO" || {
   falhar "não consegui criar $DESTINO"
 }
 
-cp -a "$TEMP"/. "$DESTINO"/ || {
+# `cp -a` tenta preservar **dono**, e o cartão não permite (uid do PC ≠ uid do
+# aparelho): medido em 01/12/2026, cada arquivo saía com
+# `cp: can't preserve ownership of ...: Operation not permitted`. O `cp` copiava
+# mesmo assim, mas a saída deixava de ser uma linha de veredito e quem chamava
+# lia a instalação inteira como FALHA. `-R` copia conteúdo e modo, que é o que
+# interessa; dono no aparelho é sempre root.
+cp -R "$TEMP"/. "$DESTINO"/ 2>&1 || {
   rm -rf "$TEMP" "$DESTINO"
   falhar "falhou ao copiar para $DESTINO"
 }

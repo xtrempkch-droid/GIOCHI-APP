@@ -421,7 +421,10 @@ class TestItchImportar(unittest.TestCase):
                 srv.server_close()
 
             self.assertEqual(r["slug"], "meu-jogo-deluxe")
-            self.assertEqual(r["entrypoint"], "bin/jogo")
+            # O entrypoint é um **invólucro** em `bin/`, não o binário movido:
+            # mover quebra jogo que resolve os dados ao lado do executável
+            # (medido com o Terra do itch.io, 01/12/2026).
+            self.assertEqual(r["entrypoint"], "bin/meu-jogo-deluxe")
             self.assertFalse(r["assinado"], "conteúdo de terceiro não leva o .sig da Giochi")
             self.assertEqual(r["procedencia"], "itch.io")
             self.assertTrue(Path(r["arquivo"]).is_file())
@@ -431,6 +434,10 @@ class TestItchImportar(unittest.TestCase):
             self.assertEqual(ficha["metadata"]["kind"], "app")
             self.assertEqual(ficha["metadata"]["arch"], "aarch64")
             self.assertEqual(ficha["membros"][0], "metadata.json")
+            # `bin/` é o único lugar cujo conteúdo o `.giochi` leva: a árvore do
+            # jogo tem de estar ali, senão o pacote sai com 10 KB e sem o jogo.
+            self.assertIn("bin/jogo/jogo", ficha["membros"])
+            self.assertIn("bin/jogo/README.txt", ficha["membros"])
             self.assertEqual(ficha["origem"], "sideload", "sem .sig: não é pacote da loja")
 
     def _servir(self, dados: bytes):
@@ -465,6 +472,137 @@ class TestItchImportar(unittest.TestCase):
             info.external_attr = 0o755 << 16
             z.writestr(info, cabecalho)
         return alvo.read_bytes()
+
+    @staticmethod
+    def _elf(maquina: bytes) -> bytes:
+        return b"\x7fELF\x02\x01\x01\x00" + b"\x00" * 10 + maquina + b"\x00" * 30
+
+    def _zip_de_arquivos(self, nome: str, arquivos: dict[str, tuple[bytes, int]]) -> bytes:
+        """Zip com `{caminho: (conteúdo, modo)}`, sem depender do umask."""
+        import zipfile
+
+        caminho = RAIZ / "tests" / "_tmp_zip_nao_usar.zip"
+        del caminho
+        with tempfile.TemporaryDirectory() as tmp:
+            alvo = Path(tmp) / "upload.zip"
+            with zipfile.ZipFile(alvo, "w") as z:
+                for arcabouco, (conteudo, modo) in arquivos.items():
+                    info = zipfile.ZipInfo(arcabouco)
+                    info.external_attr = modo << 16
+                    z.writestr(info, conteudo)
+            return alvo.read_bytes()
+
+    def _importar(self, raiz: Path, dados: bytes, titulo: str):
+        srv, url = self._servir(dados)
+        try:
+            with mock.patch("giochi_store.itch.baixar", return_value=url):
+                return acoes.itch_importar(10, "chave", str(raiz / "saida"), titulo=titulo)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_zip_do_itch_sem_bit_de_execucao_ainda_importa(self):
+        """O zip do itch.io entrega **tudo** em 0644, binário inclusive.
+
+        Medido em 01/12/2026, no primeiro download de verdade: a heurística de
+        "primeiro arquivo executável" não achava nada e a importação morria com
+        o jogo na frente. Hoje o binário é reconhecido pelo cabeçalho ELF, e o
+        `+x` é devolvido antes de empacotar — o `.giochi` leva o modo do disco,
+        então sem isso o console responderia "Permission denied".
+        """
+        import tarfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            dados = self._zip_de_arquivos(
+                "sem-exec.zip",
+                {
+                    "Jogo/jogo.elf": (self._elf(b"\xb7\x00"), 0o644),
+                    "Jogo/dados.pod": (b"conteudo", 0o644),
+                },
+            )
+            r = self._importar(raiz, dados, "Sem Exec")
+            self.assertEqual(r["arquitetura"], "aarch64")
+            with tarfile.open(r["arquivo"]) as tar:
+                self.assertEqual(tar.getmember("bin/jogo/jogo.elf").mode & 0o777, 0o755,
+                                 "o +x não voltou antes de empacotar")
+                self.assertEqual(tar.getmember("bin/jogo/dados.pod").mode & 0o777, 0o644,
+                                 "deu +x num arquivo de dados")
+
+    def test_entre_varios_binarios_escolhe_o_aarch64(self):
+        """O Terra traz arm32, arm32-dyn e arm64 na mesma pasta (medido).
+
+        Escolher o primeiro em ordem alfabética pegaria um arm32 e recusaria um
+        jogo que **tem** build do console.
+        """
+        import tarfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            dados = self._zip_de_arquivos(
+                "tres.zip",
+                {
+                    "Terra/terra": (self._elf(b"\x28\x00"), 0o644),
+                    "Terra/terra_dyn": (self._elf(b"\x28\x00"), 0o644),
+                    "Terra/terra_64": (self._elf(b"\xb7\x00"), 0o644),
+                },
+            )
+            r = self._importar(raiz, dados, "Tres Binarios")
+            self.assertEqual(r["arquitetura"], "aarch64")
+            with tarfile.open(r["arquivo"]) as tar:
+                invólucro = tar.extractfile(r["entrypoint"]).read().decode()
+            self.assertIn("./terra_64", invólucro,
+                          "o invólucro não aponta para o binário aarch64")
+
+    def _tar_gz(self, arquivos: dict[str, tuple[bytes, int]], extra: list[tuple[str, bytes]] = ()) -> bytes:
+        """Um `.tar.gz` em memória, com modo por arquivo."""
+        import io
+        import tarfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            alvo = Path(tmp) / "upload.tar.gz"
+            with tarfile.open(alvo, "w:gz") as tar:
+                for nome, (conteudo, modo) in arquivos.items():
+                    info = tarfile.TarInfo(nome)
+                    info.size = len(conteudo)
+                    info.mode = modo
+                    tar.addfile(info, io.BytesIO(conteudo))
+                for nome, conteudo in extra:
+                    info = tarfile.TarInfo(nome)
+                    info.size = len(conteudo)
+                    tar.addfile(info, io.BytesIO(conteudo))
+            return alvo.read_bytes()
+
+    def test_importa_tar_gz_como_o_do_supertuxkart(self):
+        """Muito jogo ARM64 do itch.io sai em `.tar.gz`, não em zip.
+
+        Medido em 01/12/2026: o SuperTuxKart publica `linux-arm64.tar.gz`. Antes
+        disto o importador recusava com "não é um .zip" — ou seja, o formato que
+        os jogos de Linux usam era justamente o que não entrava.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            dados = self._tar_gz(
+                {
+                    "STK/jogo.elf": (self._elf(b"\xb7\x00"), 0o755),
+                    "STK/dados.zip": (b"assets", 0o644),
+                }
+            )
+            r = self._importar(raiz, dados, "Tar Jogo")
+            self.assertEqual(r["arquitetura"], "aarch64")
+            self.assertTrue(Path(r["arquivo"]).is_file())
+
+    def test_tar_que_escapa_do_destino_nao_e_extraido(self):
+        """Conteúdo de terceiro: caminho com `..` não pode escrever fora."""
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            dados = self._tar_gz(
+                {"Jogo/jogo.elf": (self._elf(b"\xb7\x00"), 0o755)},
+                extra=[("../../escapou.txt", b"x")],
+            )
+            self._importar(raiz, dados, "Tar Escapou")
+            self.assertFalse((raiz.parent / "escapou.txt").exists(),
+                             "o tar escreveu fora da pasta temporária")
 
     def test_binario_x86_64_e_recusado_antes_de_virar_cartao(self):
         """O defeito: o pacote dizia `aarch64` embrulhando um ELF x86-64.
@@ -593,7 +731,7 @@ class TestItchImportar(unittest.TestCase):
             finally:
                 srv.shutdown()
                 srv.server_close()
-            self.assertIn("não é um .zip", str(ctx.exception))
+            self.assertIn("não é .zip nem .tar", str(ctx.exception))
 
     def test_slug_tira_acento_e_pontuacao(self):
         self.assertEqual(acoes._slug("Meu Jogo: Deluxe!"), "meu-jogo-deluxe")

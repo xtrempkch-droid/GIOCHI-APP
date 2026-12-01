@@ -211,16 +211,44 @@ Duas coisas que não são óbvias:
 - **a chave vai no caminho**, não em `Authorization` — medido: com o caminho
   certo o `Bearer` é dispensável e a resposta é a mesma. Como ela viaja na URL,
   `_redigir()` tira a chave de qualquer mensagem de erro, e a suíte confere.
-- **a API não informa arquitetura.** As chaves de um upload real são
+- **a API v1 não informa arquitetura.** As chaves de um upload real são
   `p_linux`, `p_windows`, `p_osx`, `p_android`, `channel_name`, `filename`,
   `size`, `storage`, `build`… e **nenhum campo de arquitetura**. O filtro
   anterior ("traits contém arm64") não podia funcionar: nenhum upload casava, e
   todo jogo virava "sem build ARM64", inclusive os que têm.
 
-O critério passou a ser o que é fato — **build para Linux** — e a arquitetura é
-anotada por upload como **pista** tirada do nome, com a tela dizendo isso. Quem
-quiser só o declarado usa `so_arm64=True` e recebe a lista curta sabendo que é
-curta.
+> **Correção de 01/12/2026, e ela importa.** A frase acima vale para a **v1**.
+> A **v2** (`api.itch.io`, `Authorization: Bearer`) informa arquitetura, sim —
+> por jogo, no campo `scanned_platforms`:
+>
+> ```text
+> GET https://api.itch.io/profile/collections              -> as coleções
+> GET https://api.itch.io/collections/<id>/collection-games -> os jogos
+>
+> "scanned_platforms": ["linux-amd64", "linux-arm", "linux-arm64",
+>                       "linux-arm64-handheld", "osx-arm64", ...]
+> ```
+>
+> São **duas APIs com o mesmo nome e contratos diferentes**, e olhar só a v1 fez
+> a conclusão "a arquitetura não vem em lugar nenhum" — que custou uma rodada e
+> quase virou projeto.
+
+### `/my-games` não é "a minha biblioteca" — é "o que eu publico"
+
+Medido com uma chave real de conta de jogador: `/api/1/<chave>/my-games`
+devolve `{"games":{}}` **com 4 jogos nas coleções da mesma conta**. Não é falta
+de escopo nem chave errada: **a API do itch.io não enumera compras**. Quem só
+joga nunca tem nada ali.
+
+O que a API enumera é **coleção**. Então a descoberta de jogo ARM64 passa por
+uma coleção do usuário, e é isso que `acoes.itch_colecoes` lê — coleções →
+`collection-games` → `scanned_platforms` → uploads da v1 → `baixar` →
+`.giochi`.
+
+O critério dos uploads passou a ser o que é fato — **build para Linux** — e a
+arquitetura é anotada por upload como **pista** tirada do nome, com a tela
+dizendo isso. O veredito é o ELF lido no download. Quem quiser só o declarado
+usa `so_arm64=True` e recebe a lista curta sabendo que é curta.
 
 ### A arquitetura se lê do arquivo, não se presume
 
@@ -235,9 +263,29 @@ o nome do jogo e a arquitetura encontrada. Entrypoint que é *script* não tem o
 que medir: vai como `aarch64` por destino, e a resposta leva um `aviso` dizendo
 que não foi verificado.
 
+### O que o `.giochi` leva é `bin/` — e nada mais
+
+`build_package` inclui `metadata.json`, `capa.png`, `thumb.png` e **tudo em
+`bin/`**. O resto da árvore é descartado **sem aviso**: o primeiro import de
+verdade saiu com 10 KB — invólucro e capa, sem o jogo — e teria instalado e
+morrido no console com o log limpo.
+
+Por isso o importador monta o pacote com a árvore do jogo em `bin/jogo/` e o
+`entrypoint` em `bin/<slug>`, um invólucro de quatro linhas que faz `cd` para a
+pasta do jogo e executa o binário. **A árvore não é movida**: mover o executável
+para `bin/` quebra jogo que resolve os dados ao lado do próprio `argv[0]` — o
+Terra traz `data.pod` ao lado de três binários.
+
+Um efeito colateral que o invólucro obriga a tratar: o zip do itch.io entrega
+**tudo em 0644**, binários inclusive, e o `.giochi` copia o modo do disco. Sem
+devolver o `+x` a todo arquivo que seja ELF, o console responde "Permission
+denied". O `+x` é dado pelo cabeçalho, não pela extensão.
+
 **O que ainda falta**: o selo do pacote importado. Hoje ele sai sem `.sig`
 (sideload); a alternativa é assinar com a chave do PC do usuário e marcar a
-origem `importado`, que é decisão de produto e não está tomada.
+origem `importado`, que é decisão de produto e não está tomada. Instalar um
+desses no aparelho exige `aparelho.sh instalar-pacote --aceitar-sideload`, e a
+verificação diz em letras que conferiu a **estrutura**, não a procedência.
 
 ## 1. O que funciona hoje
 
@@ -263,7 +311,7 @@ escrito à mão.
 
 | Peça | Estado | Por que não foi feita |
 | --- | --- | --- |
-| itch.io como **fonte** (biblioteca do usuário) | **escrita** em 01/12/2026: `giochi_store.itch` lê `/my-games` e `/games/:id/uploads`, filtra `linux` + `arm64` e devolve a URL assinada do upload. O painel expõe em `POST /api/itch/biblioteca` |
+| itch.io como **fonte** | **funciona** (01/12/2026, medido no X55): `giochi_store.itch` lê **coleções** pela v2 (`scanned_platforms` é fato), lista uploads pela v1, e `acoes.itch_importar` baixa, confere o ELF, empacota sem `.sig` e o `aparelho.sh instalar-pacote --aceitar-sideload` instala. Painel: `POST /api/itch/colecoes` e `POST /api/itch/importar`. `/my-games` fica para quem **publica** — não lista compras |
 | butler / butlerd | **decidido não usar** | pacotes de 81 KB; ver §4 decisão 2 |
 | Gerador de catálogo | **existe**: `scripts/gerar-catalogo-loja.mjs` |
 | Backend de pagamento | **não existe** | exige conta no provedor, CNPJ e servidor; ver §4.2 |
@@ -283,7 +331,7 @@ Valem como restrição de projeto, não como pendência de código:
 
 | Limitação | Consequência |
 | --- | --- |
-| itch.io não expõe compra por API de terceiros | o botão "Comprar" abre o navegador; a posse se confirma pelo butlerd já logado |
+| itch.io não **enumera compras** por API | o botão "Comprar" abre o navegador; a descoberta usa **coleção** (o que a API expõe), e o download depende de a conta ter direito ao arquivo |
 | itch.io só entrega builds, nunca fonte | empacotar é copiar binário, não compilar |
 | `jpackage` não faz cross-build | jogo Java ou vem pronto para aarch64, ou o JRE fica no sistema |
 | Steam não tem download oficial por terceiros | no máximo "importar biblioteca", sem baixar |

@@ -350,6 +350,76 @@ async function lerItch() {
   }
 }
 
+// ── coleções do itch.io ───────────────────────────────────
+//
+// A descoberta passa por **coleção**, não por "biblioteca": a API do itch.io não
+// enumera compras, e `/my-games` só devolve o que a conta publica. Numa coleção
+// vem `scanned_platforms`, que é o itch.io dizendo o que escaneou nos binários —
+// `linux-arm64` ali é fato, não pista de nome de arquivo.
+async function lerColecoes() {
+  const chave = $("itch-chave").value;
+  if (!chave.trim()) return status("informe a API key do itch.io", "erro-min");
+
+  const botao = $("btn-itch-colecoes");
+  botao.disabled = true;
+  status("lendo as coleções do itch.io…");
+  try {
+    const r = await api("/api/itch/colecoes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ api_key: chave, so_arm64: true }),
+    });
+
+    if (!r.colecoes.length) {
+      $("itch-lista").innerHTML = `<div class="veredito erro">
+        <strong>nenhuma coleção</strong>
+        <div class="dica" style="margin:6px 0 0">A conta não tem coleção pública.
+        Crie uma em itch.io e adicione os jogos que quer no console — é a única
+        lista que a API expõe (compra não é listável).</div></div>`;
+      return status("sem coleções", "erro-min");
+    }
+
+    const blocos = r.colecoes.map((c) => {
+      const jogos = c.jogos.map((j) => {
+        const botoes = j.uploads.length
+          ? j.uploads.map((u) => `<button class="mini" data-itch="${u.id}"
+                  data-titulo="${escapar(j.titulo)}"
+                  title="arquitetura pelo nome: ${escapar(u.arquitetura || "desconhecida")}; o veredito é o ELF lido no download">importar ${escapar(u.arquivo)}</button>`).join(" ")
+          : `<span class="dica">sem upload Linux listado — baixe pela página do jogo</span>`;
+        return `<li><strong>${escapar(j.titulo)}</strong>
+          <span class="dica">— ${escapar(j.plataformas.join(", "))}</span>
+          <div style="margin-top:4px">${botoes}</div></li>`;
+      }).join("");
+      const resto = [
+        ...c.sem_arm64.map((j) => `<li class="dica">${escapar(j.titulo)} — sem build ARM64</li>`),
+        ...c.nao_varridos.map((j) => `<li class="dica">${escapar(j.titulo)} — o itch.io não escaneou (não é "sem ARM64")</li>`),
+      ].join("");
+      return `<div class="veredito ok">
+        <strong>${escapar(c.titulo)}</strong>
+        <span class="dica">— ${c.jogos.length} com ARM64 de ${c.total}</span>
+        ${jogos ? `<ul class="problemas">${jogos}</ul>` : '<div class="dica">nenhum jogo com build ARM64 de Linux</div>'}
+        ${resto ? `<details style="margin-top:6px"><summary class="dica">o resto da coleção</summary><ul class="problemas">${resto}</ul></details>` : ""}
+      </div>`;
+    }).join("");
+
+    $("itch-lista").innerHTML = `<div class="veredito ok">
+      <strong>${r.total_arm64}</strong> jogo(s) com build ARM64 em ${r.colecoes.length} coleção(ões)
+      <div class="dica">o rótulo do botão vem do nome do arquivo; quem decide é o
+      ELF lido no download — binário que não for aarch64 é recusado antes de
+      virar cartão</div></div>${blocos}`;
+    $("itch-lista").querySelectorAll("[data-itch]").forEach((b) => {
+      b.addEventListener("click", () => importar(b));
+    });
+    status(`${r.total_arm64} jogo(s) ARM64`);
+  } catch (e) {
+    $("itch-lista").innerHTML = `<div class="veredito erro"><strong>erro</strong>
+      <div class="dica" style="margin:6px 0 0">${escapar(e.message)}</div></div>`;
+    status("erro", "erro-min");
+  } finally {
+    botao.disabled = false;
+  }
+}
+
 // ── importar do itch.io ───────────────────────────────────
 //
 // O pacote sai **sem `.sig`**: conteúdo de terceiro não levou a chave da
@@ -406,6 +476,7 @@ $("btn-empacotar").addEventListener("click", empacotar);
 $("btn-pacotes").addEventListener("click", listarPacotes);
 $("btn-destinos").addEventListener("click", procurarDestinos);
 $("btn-itch").addEventListener("click", lerItch);
+$("btn-itch-colecoes").addEventListener("click", lerColecoes);
 // Enter no campo do projeto classifica: é o uso mais frequente.
 $("projeto").addEventListener("keydown", (e) => {
   if (e.key === "Enter") classificar();

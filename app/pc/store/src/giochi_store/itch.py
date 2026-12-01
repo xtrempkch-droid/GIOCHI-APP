@@ -414,16 +414,182 @@ def normalizar(url: str) -> str:
     return urllib.parse.urlunsplit((partes.scheme, partes.netloc, partes.path, "", ""))
 
 
+# --- A API **nova**, e a única que sabe arquitetura -------------------------
+#
+# Medido em 01/12/2026, com uma chave real de conta de jogador:
+#
+#   GET https://api.itch.io/profile/collections          -> 200, as coleções
+#   GET https://api.itch.io/collections/<id>/collection-games -> 200, os jogos
+#
+# e cada jogo traz `scanned_platforms`, uma lista como
+#
+#   ["linux-amd64", "linux-arm", "linux-arm64", "linux-arm64-handheld", ...]
+#
+# **Isso é fato, não pista** — é o itch.io dizendo que escaneou o binário e
+# reconheceu a arquitetura. A conclusão anterior ("a API não informa
+# arquitetura"), escrita contra a API **v1**, continua verdadeira lá: v1 só tem
+# `p_linux`/`p_windows`/`p_osx`. São duas APIs com o mesmo nome e contratos
+# diferentes, e confundi-las custou uma rodada.
+#
+# ## Por que coleções, e não a biblioteca
+#
+# `/my-games` devolve os jogos que a conta **publica** — para uma conta de
+# jogador, sempre vazio. Medido: `{"games":{}}` com 4 jogos nas coleções da
+# mesma conta. A API do itch.io **não enumera compras**; o que ela enumera é
+# coleção. Então a descoberta de jogo ARM64 passa por uma coleção do usuário, e
+# é isso que estas funções leem.
+BASE_V2 = "https://api.itch.io"
+
+# Plataformas que rodam no console: Linux **e** ARM de 64 bits. `osx-arm64` é
+# arm64 e não serve — o console não é Mac.
+PLATAFORMAS_ARM64 = ("linux-arm64", "linux-arm64-handheld")
+
+
+@dataclass
+class Colecao:
+    """Uma coleção do itch.io — a lista onde o usuário junta o que quer jogar."""
+
+    id: int
+    titulo: str
+    total: int
+    publica: bool
+
+
+@dataclass
+class JogoScaneado:
+    """Um jogo de coleção, com o que o itch.io **mediu** nos binários."""
+
+    id: int
+    titulo: str
+    url: str
+    capa: str = ""
+    plataformas: list[str] = field(default_factory=list)
+
+    @property
+    def arm64(self) -> bool:
+        return any(p in PLATAFORMAS_ARM64 for p in self.plataformas)
+
+    @property
+    def linux(self) -> bool:
+        return any(p.startswith("linux-") for p in self.plataformas)
+
+
+def _http_json_v2(
+    caminho: str, api_key: str, *, base: str = BASE_V2, timeout: float = 20.0
+) -> dict[str, Any]:
+    """GET na API nova, com `Bearer`.
+
+    Aqui a chave vai no **cabeçalho**, não no caminho — o oposto da v1. Mandar
+    `Bearer` para a v1 não atrapalha, mas mandar a chave no caminho para a v2
+    também não funciona: são dois contratos, e `_redigir()` protege os dois.
+    """
+    chave = (api_key or "").strip()
+    if not chave:
+        raise ErroItch("sem API key: gere em https://itch.io/user/settings/api-keys")
+
+    url = f"{base.rstrip('/')}/{caminho.lstrip('/')}"
+    pedido = urllib.request.Request(
+        url, headers={"Accept": "application/json", "Authorization": f"Bearer {chave}"}
+    )
+    try:
+        with urllib.request.urlopen(pedido, timeout=timeout) as resp:
+            corpo = resp.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            raise ErroItch(
+                f"o itch.io recusou a API key ({exc.code}) em {caminho}. A API nova "
+                "exige chave com escopo de leitura de perfil/coleções."
+            ) from exc
+        if exc.code == 429:
+            raise ErroItch(
+                "o itch.io limitou as requisições (429); espere um minuto e tente de novo"
+            ) from exc
+        raise ErroItch(
+            _redigir(f"o itch.io respondeu HTTP {exc.code} em {caminho}: {exc.reason}", api_key)
+        ) from exc
+    except urllib.error.URLError as exc:
+        raise ErroItch(_redigir(f"não consegui falar com o itch.io: {exc.reason}", api_key)) from exc
+    except TimeoutError as exc:
+        raise ErroItch(f"o itch.io não respondeu em {timeout:.0f}s") from exc
+
+    try:
+        return json.loads(corpo)
+    except json.JSONDecodeError as exc:
+        raise ErroItch(f"a resposta do itch.io não é JSON: {exc}") from exc
+
+
+def colecoes(api_key: str, *, base: str = BASE_V2) -> list[Colecao]:
+    """As coleções da conta, na ordem em que o itch.io devolve."""
+    doc = _http_json_v2("profile/collections", api_key, base=base)
+    lista = doc.get("collections")
+    if not isinstance(lista, list):
+        raise ErroItch("a resposta de /profile/collections não trouxe 'collections' como lista")
+    saida: list[Colecao] = []
+    for bruto in lista:
+        if not isinstance(bruto, dict):
+            continue
+        saida.append(
+            Colecao(
+                id=int(bruto.get("id") or 0),
+                titulo=str(bruto.get("title") or bruto.get("id") or ""),
+                total=int(bruto.get("games_count") or 0),
+                publica=not bool(bruto.get("private")),
+            )
+        )
+    return saida
+
+
+def jogos_da_colecao(api_key: str, colecao_id: int, *, base: str = BASE_V2) -> list[JogoScaneado]:
+    """Os jogos de uma coleção, com `scanned_platforms` — a arquitetura real.
+
+    `scanned_platforms` vazio significa "o itch.io não escaneou os binários
+    deste jogo", e **não** "não tem ARM64". A tela precisa dizer isso: tratar
+    ausência de varredura como ausência de build esconde jogo bom.
+    """
+    if not isinstance(colecao_id, int) or colecao_id <= 0:
+        raise ErroItch(f"coleção inválida: {colecao_id!r}")
+    doc = _http_json_v2(f"collections/{colecao_id}/collection-games", api_key, base=base)
+    lista = doc.get("collection_games")
+    if not isinstance(lista, list):
+        raise ErroItch(
+            "a resposta de /collection-games não trouxe 'collection_games' como lista"
+        )
+    saida: list[JogoScaneado] = []
+    for bruto in lista:
+        if not isinstance(bruto, dict):
+            continue
+        jogo = bruto.get("game")
+        if not isinstance(jogo, dict):
+            continue
+        plataformas = jogo.get("scanned_platforms")
+        saida.append(
+            JogoScaneado(
+                id=int(jogo.get("id") or bruto.get("game_id") or 0),
+                titulo=str(jogo.get("title") or ""),
+                url=str(jogo.get("url") or ""),
+                capa=str(jogo.get("cover_url") or ""),
+                plataformas=[str(p) for p in plataformas] if isinstance(plataformas, list) else [],
+            )
+        )
+    return saida
+
+
 __all__ = [
     "ARQUITETURAS_OK",
     "BASE_PADRAO",
+    "BASE_V2",
+    "Colecao",
     "ErroItch",
     "Jogo",
+    "JogoScaneado",
     "PLATAFORMA_OK",
+    "PLATAFORMAS_ARM64",
     "Upload",
     "baixar",
     "rota",
     "biblioteca",
+    "colecoes",
+    "jogos_da_colecao",
     "normalizar",
     "uploads",
 ]

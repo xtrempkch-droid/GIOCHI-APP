@@ -256,6 +256,91 @@ def itch_biblioteca(api_key: str, buscar_uploads: bool = True) -> dict[str, Any]
         raise ErroDeAcao(str(exc)) from exc
 
 
+def itch_colecoes(api_key: str, *, so_arm64: bool = True) -> dict[str, Any]:
+    """As coleções do itch.io, com os jogos que o itch.io **mediu** como ARM64.
+
+    ## Por que coleções, e não a "biblioteca"
+
+    `/my-games` devolve os jogos que a conta **publica** — para uma conta de
+    jogador, sempre vazio (medido em 01/12/2026: `{"games":{}}` com 4 jogos nas
+    coleções da mesma conta). A API do itch.io **não enumera compras**; o que ela
+    enumera é coleção. Então "minha biblioteca" não existe como conceito
+    consultável, e a tela que só oferecia isso ficava eternamente em zero.
+
+    A API nova (`api.itch.io`, `Bearer`) devolve `scanned_platforms` por jogo —
+    `linux-arm64`, `linux-arm64-handheld` — que é **fato**, não pista: é o
+    itch.io dizendo que escaneou o binário. Isso só existe lá; a v1 não tem
+    campo de arquitetura nenhum, e foi por olhar só a v1 que se concluiu, errado,
+    que a arquitetura não vinha em lugar nenhum.
+
+    ## `scanned_platforms` vazio não é "sem ARM64"
+
+    É "o itch.io não escaneou este jogo". Jogos publicados há pouco aparecem
+    assim. Por isso eles saem numa lista própria — chamá-los de incompatíveis
+    esconderia jogo bom, e é o tipo de silêncio que já custou rodada.
+
+    Os uploads vêm da v1 (`/game/<id>/uploads`), que é a única que os expõe.
+    """
+    from giochi_store import itch as itch_mod
+
+    colecoes = itch_mod.colecoes(api_key)
+    saida: list[dict[str, Any]] = []
+    for colecao in colecoes:
+        jogos = itch_mod.jogos_da_colecao(api_key, colecao.id)
+        compativeis: list[dict[str, Any]] = []
+        outros: list[dict[str, str]] = []
+        nao_varridos: list[dict[str, str]] = []
+        for jogo in jogos:
+            if not jogo.plataformas:
+                nao_varridos.append({"id": str(jogo.id), "titulo": jogo.titulo})
+                continue
+            if not jogo.arm64:
+                outros.append({"id": str(jogo.id), "titulo": jogo.titulo})
+                continue
+            if so_arm64 is False and not jogo.linux:
+                continue
+            try:
+                todos = itch_mod.uploads(jogo.id, api_key)
+            except itch_mod.ErroItch:
+                # Um jogo com upload indisponível não derruba a lista inteira:
+                # a tela ainda serve para os outros.
+                todos = []
+            compativeis.append(
+                {
+                    "id": str(jogo.id),
+                    "titulo": jogo.titulo,
+                    "url": jogo.url,
+                    "capa": jogo.capa,
+                    "plataformas": jogo.plataformas,
+                    "uploads": [
+                        {
+                            "id": u.id,
+                            "arquivo": u.nome,
+                            "bytes": u.tamanho,
+                            # Pista pelo nome; o veredito é o ELF, lido no
+                            # download. A tela diz qual dos dois é qual.
+                            "arquitetura": u.arquitetura,
+                        }
+                        for u in todos
+                        if u.linux
+                    ],
+                }
+            )
+        saida.append(
+            {
+                "id": str(colecao.id),
+                "titulo": colecao.titulo,
+                "total": colecao.total,
+                "publica": colecao.publica,
+                "jogos": compativeis,
+                "sem_arm64": outros,
+                "nao_varridos": nao_varridos,
+            }
+        )
+    total_arm64 = sum(len(c["jogos"]) for c in saida)
+    return {"colecoes": saida, "total_arm64": total_arm64}
+
+
 def itch_importar(
     upload_id: int,
     api_key: str,
@@ -329,59 +414,78 @@ def itch_importar(
         except Exception as exc:  # noqa: BLE001 — rede é imprevisível
             raise ErroDeAcao(f"não consegui baixar do itch.io: {exc}") from exc
 
-        if not zipfile.is_zipfile(bruto):
-            raise ErroDeAcao(
-                "o upload do itch.io não é um .zip — este importador só converte zip"
-            )
-
         extraido = temp / "app"
         extraido.mkdir()
-        with zipfile.ZipFile(bruto) as z:
-            z.extractall(extraido)
-            # `extractall` **não** aplica o bit de execução do zip: o arquivo
-            # sai 0644 e a heurística não acha o binário. É o mesmo defeito que
-            # o zip do PortMaster tem (modo 600 sob umask 077) e que obriga
-            # normalizar o modo ao instalar. Aqui o modo vem do próprio zip —
-            # `external_attr >> 16` é o `st_mode` que o empacotador gravou.
-            for info in z.infolist():
-                modo = (info.external_attr >> 16) & 0o777
-                if not modo or info.is_dir():
-                    continue
-                alvo = extraido / info.filename
-                if alvo.is_file():
-                    alvo.chmod(modo)
+        if zipfile.is_zipfile(bruto):
+            with zipfile.ZipFile(bruto) as z:
+                z.extractall(extraido)
+                # `extractall` **não** aplica o bit de execução do zip: o arquivo
+                # sai 0644 e a heurística não acha o binário. É o mesmo defeito
+                # que o zip do PortMaster tem (modo 600 sob umask 077) e que
+                # obriga normalizar o modo ao instalar. Aqui o modo vem do
+                # próprio zip — `external_attr >> 16` é o `st_mode` gravado.
+                for info in z.infolist():
+                    modo = (info.external_attr >> 16) & 0o777
+                    if not modo or info.is_dir():
+                        continue
+                    alvo = extraido / info.filename
+                    if alvo.is_file():
+                        alvo.chmod(modo)
+        elif tarfile.is_tarfile(bruto):
+            # Muito jogo ARM64 do itch.io sai em `.tar.gz`, não em zip — o
+            # SuperTuxKart, medido em 01/12/2026, é `linux-arm64.tar.gz`. Recusar
+            # tar deixaria de fora justamente o formato que os jogos de Linux
+            # usam.
+            _extrair_tar_seguro(bruto, extraido)
+        else:
+            raise ErroDeAcao(
+                "o upload do itch.io não é .zip nem .tar.* — este importador "
+                "converte esses dois formatos; outro precisa de conversão à mão"
+            )
 
-        raiz_app = _raiz_do_app(extraido)
-        executavel = _achar_executavel(raiz_app)
+        # O zip do itch.io entrega **tudo** em 0644 (medido em 01/12/2026), e o
+        # `.giochi` carrega o modo do disco. Sem devolver o `+x` aos binários, o
+        # invólucro executa um arquivo não-executável e o console diz
+        # "Permission denied" — exatamente o que o Terra fez na primeira
+        # instalação de verdade.
+        _tornar_executaveis_os_elfs(extraido)
+
+        raiz_jogo = _raiz_do_app(extraido)
+        executavel = _achar_executavel(raiz_jogo)
+        slug = _slug(titulo or raiz_jogo.name)
         if executavel is None:
             raise ErroDeAcao(
                 "não achei o executável do jogo. A raiz extraída tem: "
-                + ", ".join(sorted(p.name for p in raiz_app.iterdir())[:12])
+                + ", ".join(sorted(p.name for p in raiz_jogo.iterdir())[:12])
                 + " — converta à mão e use o sideload"
             )
 
-        # O `.giochi` exige `entrypoint` começando em `bin/` — a mesma regra
-        # que o detector do aparelho aplica. Mover em vez de apontar para fora.
-        bin_dir = raiz_app / "bin"
-        bin_dir.mkdir(exist_ok=True)
-        alvo_bin = bin_dir / executavel.name
-        if executavel != alvo_bin:
-            shutil.move(str(executavel), alvo_bin)
-        alvo_bin.chmod(0o755)
-        entrypoint = f"bin/{alvo_bin.name}"
-
-        # A arquitetura vem do **arquivo**. `None` = não é ELF (script, por
-        # exemplo): aí não há o que afirmar, e o campo fica em `any`.
-        arq = _arquitetura_do_elf(alvo_bin)
+        # A arquitetura vem do **arquivo**, não do nome e não do upload. `None`
+        # = não é ELF (script): aí não há o que afirmar.
+        arq = _arquitetura_do_elf(executavel)
         if arq is not None and arq != "aarch64":
             raise ErroDeAcao(
                 f"o executável de «{titulo or slug}» é {arq}, e o console é aarch64: "
                 "este cartão abriria e morreria. Se o jogo tem outro build, importe o "
-                "upload certo (a arquitetura não vem declarada da API — confira a "
-                "página do jogo no itch.io)"
+                "upload certo — a API nova do itch.io informa `scanned_platforms` "
+                "(procure `linux-arm64`) em /collections/<id>/collection-games"
             )
 
-        slug = _slug(titulo or raiz_app.name)
+        # ## O `.giochi` só leva `bin/` — o resto é descartado em silêncio
+        #
+        # Medido em 01/12/2026, no primeiro import de verdade: `build_package`
+        # inclui `metadata.json`, `capa.png`, `thumb.png` e `bin/**`, e **não
+        # reclama** do que fica fora. O pacote do Terra saiu com 10 KB — o
+        # invólucro e a capa, sem o jogo — e teria instalado e morrido no
+        # console sem uma linha de erro em lugar nenhum.
+        #
+        # Por isso a árvore inteira do jogo vai para `bin/jogo/`: `bin/` é,
+        # literalmente, o que viaja para o aparelho.
+        raiz = temp / "pacote"
+        (raiz / "bin").mkdir(parents=True)
+        rel_jogo = executavel.relative_to(raiz_jogo).as_posix()
+        shutil.move(str(raiz_jogo), str(raiz / "bin" / "jogo"))
+        entrypoint = _entrypoint_wrapper(raiz, rel_jogo, slug)
         metadata = {
             "title": titulo or slug,
             "slug": slug,
@@ -401,15 +505,15 @@ def itch_importar(
         # A capa é exigida pelo `build_package` (320x320) e o upload não traz a
         # nossa: gerar do nome mantém a regra do `musica` — capa é função do
         # identificador, não arte que envelhece separada.
-        _capa_do_import(metadata["title"], raiz_app / "capa.png")
+        _capa_do_import(metadata["title"], raiz / "capa.png")
 
-        (raiz_app / "metadata.json").write_text(
+        (raiz / "metadata.json").write_text(
             json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
 
         pacote = destino / f"{slug}.giochi"
         try:
-            resultado = build_package(raiz_app, pacote)
+            resultado = build_package(raiz, pacote)
         except PackageError as exc:
             raise ErroDeAcao(str(exc)) from exc
 
@@ -447,14 +551,14 @@ ELF_MQUINAS = {
 }
 
 
-def _arquitetura_do_elf(caminho: Path) -> str | None:
-    """A arquitetura de um ELF, lida dos bytes; `None` se não for ELF.
+def _elf_maquina(caminho: Path) -> int | None:
+    """O `e_machine` de um ELF, ou `None` quando o arquivo não é ELF.
 
-    Não é `file` nem `readelf`: a loja de PC tem de funcionar numa máquina limpa,
-    e num Windows esses comandos não existem. O campo está no mesmo deslocamento
-    nas duas classes (ELF32/ELF64) porque o cabeçalho é prefixado igual, e a
-    ordem de bytes está em `e_ident[5]` — ler sempre little-endian acertaria hoje
-    e erraria num alvo big-endian sem avisar.
+    Não é `file` nem `readelf`: o programa de PC tem de funcionar numa máquina
+    limpa, e num Windows esses comandos não existem. O campo está no mesmo
+    deslocamento nas duas classes (ELF32/ELF64) porque o cabeçalho é prefixado
+    igual, e a ordem de bytes está em `e_ident[5]` — ler sempre little-endian
+    acertaria hoje e erraria num alvo big-endian sem avisar.
     """
     try:
         with caminho.open("rb") as fh:
@@ -463,9 +567,50 @@ def _arquitetura_do_elf(caminho: Path) -> str | None:
         return None
     if len(cabecalho) < 20 or cabecalho[:4] != b"\x7fELF":
         return None
-    ordem = cabecalho[5]
-    maquina = int.from_bytes(cabecalho[18:20], "little" if ordem == 1 else "big")
-    return ELF_MQUINAS.get(maquina)
+    return int.from_bytes(cabecalho[18:20], "little" if cabecalho[5] == 1 else "big")
+
+
+def _arquitetura_do_elf(caminho: Path) -> str | None:
+    """A arquitetura de um ELF, lida dos bytes; `None` se não for ELF.
+
+    Máquina que o mapa não conhece devolve `"desconhecida (0xNN)"` em vez de
+    `None`: `None` aqui significa "não é ELF", e usá-lo para "é ELF de outra
+    coisa" faria o arquivo cair no ramo de script e ser empacotado como se
+    fosse código do console.
+    """
+    maquina = _elf_maquina(caminho)
+    if maquina is None:
+        return None
+    return ELF_MQUINAS.get(maquina, f"desconhecida (e_machine 0x{maquina:x})")
+
+
+def _entrypoint_wrapper(raiz: Path, rel_jogo: str, slug: str) -> str:
+    """Cria `bin/<slug>`, que entra na pasta do jogo e executa o alvo.
+
+    ## Por que um invólucro, e não mover o binário
+
+    A primeira versão **movia** o executável para `bin/`, porque o `entrypoint`
+    do `.giochi` tem de começar ali. Isso quebra jogo que resolve os dados ao
+    lado do próprio binário: o `argv[0]` deixa de estar onde o autor o pôs.
+    Medido em 01/12/2026 com o Terra do itch.io — o binário arm64 mora ao lado
+    de `data.pod`, numa pasta que traz **três** binários (arm32, arm32-dyn e
+    arm64).
+
+    O invólucro atende aos dois lados: o `entrypoint` fica em `bin/`, como a
+    regra manda, e a árvore do jogo fica intacta em `bin/jogo/`. O `cd` repete
+    a garantia do launcher (`current_dir(app.dir)`), para quem rodar o
+    invólucro de fora também acertar.
+    """
+    wrapper = raiz / "bin" / slug
+    wrapper.write_text(
+        "#!/bin/sh\n"
+        "# Gerado pelo importador do itch.io — a árvore do jogo está em bin/jogo/.\n"
+        'cd "$(dirname "$0")/jogo" || exit 1\n'
+        f'exec "./{rel_jogo}" "$@"\n',
+        encoding="utf-8",
+    )
+    wrapper.chmod(0o755)
+    return f"bin/{slug}"
 
 
 def _capa_do_import(nome: str, destino: Path, lado: int = 320) -> None:
@@ -554,30 +699,133 @@ def _raiz_do_app(extraido: Path) -> Path:
     return extraido
 
 
-def _achar_executavel(raiz: Path) -> Path | None:
-    """O binário do jogo: bit de execução primeiro, `.sh` na raiz depois.
+#: Extensões que nunca são o ponto de entrada. Cortar por extensão antes de
+#: abrir o arquivo evita ler 20 bytes de cada textura de um jogo grande.
+_NAO_EXECUTAVEIS = frozenset(
+    {
+        ".so", ".dll", ".dylib", ".txt", ".md", ".json", ".xml", ".html",
+        ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".svg", ".ttf", ".otf",
+        ".zip", ".gz", ".xz", ".pak", ".pck", ".pod", ".dat", ".wad", ".love",
+        ".ogg", ".wav", ".mp3", ".flac", ".mod", ".xm", ".it",
+    }
+)
 
-    O zip do itch.io preserva o modo do arquivo; quando não preserva, um
-    `launch.sh`/`start.sh` na raiz é a convenção mais comum. Não procura por
-    nome de jogo: isso produziria um chute com cara de regra.
+
+def _achar_executavel(raiz: Path) -> Path | None:
+    """O binário do jogo — quem decide é o **conteúdo**, não o bit de execução.
+
+    ## O bit de execução não existe neste zip
+
+    Até 01/12/2026 a regra era "primeiro arquivo com bit de execução, senão um
+    `.sh` na raiz". Medido no primeiro download de verdade: o zip do itch.io
+    entrega **todo mundo em 0644**, binários inclusive. A regra não achava nada
+    e a importação morria em "não achei o executável" com o jogo na frente.
+
+    Hoje o candidato é reconhecido pela assinatura `\\x7fELF`, que o
+    empacotador do itch.io não mexe. Bit de execução e `.sh` continuam valendo
+    como alternativa, porque zip de outra origem pode não trazer ELF.
+
+    ## Vários binários: o aarch64 vence
+
+    O Terra traz `terra-1.4.4b` (arm32), `terra-1.4.4b_dyn` (arm32) e
+    `terra-1.4.4b_64` (aarch64) na mesma pasta. Pegar o primeiro em ordem
+    alfabética escolheria um arm32 e a importação recusaria um jogo que **tem**
+    build do console. A ordem é: ELF aarch64 primeiro; se não houver nenhum, os
+    ELF de outra arquitetura (para a recusa nomear o que existe); depois script
+    e bit de execução.
+
+    Não procura por nome de jogo: isso produziria um chute com cara de regra.
     """
+    elfos: list[Path] = []
     executaveis: list[Path] = []
     scripts: list[Path] = []
     for p in sorted(raiz.rglob("*")):
-        if not p.is_file() or p.name == "metadata.json":
+        if not p.is_file() or p.is_symlink() or p.name == "metadata.json":
             continue
-        if p.suffix.lower() in (".so", ".txt", ".json", ".png", ".jpg", ".dll"):
+        if p.suffix.lower() in _NAO_EXECUTAVEIS:
             continue
-        if p.stat().st_mode & 0o111:
+        if _elf_maquina(p) is not None:
+            elfos.append(p)
+        elif p.stat().st_mode & 0o111:
             executaveis.append(p)
-        elif p.suffix.lower() == ".sh" and p.parent == raiz:
+        elif p.suffix.lower() == ".sh":
             scripts.append(p)
 
-    if not executaveis:
+    if elfos:
+        arm64 = [p for p in elfos if _arquitetura_do_elf(p) == "aarch64"]
+        return _o_mais_provavel(arm64 or elfos, raiz)
+
+    # Sem ELF: um `launch.sh` na raiz primeiro, depois qualquer executável.
+    na_raiz = [p for p in scripts if p.parent == raiz]
+    return _o_mais_provavel(na_raiz or executaveis or scripts, raiz)
+
+
+def _extrair_tar_seguro(origem: Path, destino: Path) -> None:
+    """Extrai um tar recusando caminho que escapa do destino.
+
+    `tarfile.extractall(filter="data")` só existe a partir do 3.12; o programa
+    de PC roda no Python que o usuário tiver, e o do aparelho é 3.9. Então a
+    checagem é feita aqui, arquivo a arquivo — caminho absoluto e `..` ficam de
+    fora, e link simbólico cujo alvo sai da árvore também.
+
+    Não é paranoia: o conteúdo vem de upload de terceiro, e extrair fora do
+    destino escreveria em qualquer lugar do PC de quem importa.
+    """
+    import posixpath
+    import tarfile
+
+    with tarfile.open(origem) as tar:
+        for membro in tar.getmembers():
+            nome = membro.name
+            if nome.startswith("/") or ".." in Path(nome).parts:
+                continue
+            if membro.issym() or membro.islnk():
+                alvo = posixpath.normpath(
+                    posixpath.join(posixpath.dirname(nome), membro.linkname)
+                )
+                if membro.linkname.startswith("/") or alvo.startswith(".."):
+                    continue
+            if not (membro.isfile() or membro.isdir() or membro.issym() or membro.islnk()):
+                continue
+            try:
+                tar.extract(membro, destino)
+            except (OSError, tarfile.TarError):
+                continue
+
+
+def _tornar_executaveis_os_elfs(raiz: Path) -> int:
+    """Devolve o `+x` a todo arquivo que seja ELF; devolve quantos mudaram.
+
+    Zip do itch.io não carrega bit de execução: os três binários do Terra vieram
+    em 0644. O `.giochi` copia o modo do disco, então sem esta passada o pacote
+    viaja sem `+x` e o console recusa na hora de executar.
+
+    Não usa a lista de extensões de `_achar_executavel` para decidir: aqui a
+    pergunta é "quais arquivos são programas?", e a resposta é o cabeçalho.
+    """
+    mudados = 0
+    for p in raiz.rglob("*"):
+        if not p.is_file() or p.is_symlink():
+            continue
+        if p.stat().st_mode & 0o111:
+            continue
+        if _elf_maquina(p) is None:
+            continue
+        p.chmod(0o755)
+        mudados += 1
+    return mudados
+
+
+def _o_mais_provavel(candidatos: list[Path], raiz: Path) -> Path | None:
+    """Desempate determinístico: raiz antes de subpasta, nome mais curto, A-Z.
+
+    "Nome mais curto" é o que separa `jogo` de `jogo_tools`/`jogo_server` num
+    pacote que traz utilitários junto; não é regra de jogo, é desempate — e por
+    ser determinístico não muda entre duas importações do mesmo zip.
+    """
+    if not candidatos:
         return None
-    # Preferir a raiz: um `lib/helper` executável não é o ponto de entrada.
-    na_raiz = [p for p in executaveis if p.parent == raiz]
-    return (na_raiz or executaveis or scripts)[0]
+    return sorted(candidatos, key=lambda p: (p.parent != raiz, len(p.name), p.name))[0]
 
 
 def _slug(texto: str) -> str:
