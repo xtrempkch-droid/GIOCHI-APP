@@ -42,7 +42,7 @@ import { escreverZip, lerIndiceZip } from "./lib/zip.mjs";
 const RAIZ = path.resolve(import.meta.dirname, "..");
 
 /**
- * App de PC que o empacotador conhece: pasta, pacote e **módulo que tem `main`**.
+ * Programa de PC que o empacotador conhece: pasta, pacote e **módulo que tem `main`**.
  *
  * `entrada` não é detalhe: o `store` expõe `main` em `cli.py` e o `forge` no
  * `__main__.py`. Gerar os dois com o mesmo nome produzia um `.pyz` que abre e

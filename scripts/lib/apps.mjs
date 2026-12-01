@@ -399,7 +399,7 @@ function validateImages(appDir, errors, warnings, distribution = "image") {
       });
     }
   } else if (distribution !== "host") {
-    // App de PC (`distribution: "host"`) não aparece na loja do console: ele
+    // Programa de PC (`distribution: "host"`) não aparece na loja do console: ele
     // **é** a loja. Avisar sobre a capa dele é ruído que ensina a ignorar
     // avisos — o contrário do que este validador existe para fazer.
     warnings.push({
