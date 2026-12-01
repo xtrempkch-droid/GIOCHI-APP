@@ -94,6 +94,20 @@ jobs:
         working-directory: app/launcher
         run: cargo build --workspace --locked
 
+      # O `launcher-core` testa o `Mapper`/gamepad; o ui-sdl é onde ficam a
+      # leitura evdev e a normalização dos eixos (issue #11, critério 5). Sem
+      # esta etapa, o CI só olhava o núcleo — e um erro de link/cfg no ui-sdl
+      # apareceria no aparelho.
+      #
+      # `-L` é para o `rust-lld`, que ignora `LIBRARY_PATH` (AGENTS §4). O
+      # filtro `eixo` roda os testes de normalização sem depender de
+      # `/sys/class/input`, que não existe num runner.
+      - name: Testes de entrada do ui-sdl (eixos)
+        working-directory: app/launcher
+        env:
+          RUSTFLAGS: -L /usr/lib/x86_64-linux-gnu
+        run: cargo test -p giochi-launcher eixo --locked
+
       # `-D warnings` e não só "rodar clippy".
       #
       # Em 15/11/2026 havia 21 avisos acumulados entre as quatro crates —
@@ -157,6 +171,13 @@ jobs:
             --tamanho 640x480 > /tmp/com.log 2>&1
           grep -q -- "--demo: usando catálogo de demonstração" /tmp/com.log
           echo "--demo: catalogo de demonstracao, como pedido"
+
+      # O `--dump-frame` não precisa de tela; a pergunta é "cabe e aproveita o
+      # painel" em 640x480, 800x600 e 1280x720, não "desenhou algo". A lista de
+      # telas vem do próprio `--tela` (12 telas); uma tela nova que não entre
+      # nela deixa o teste cego — e é o que o script documenta.
+      - name: Telas em múltiplas resoluções
+        run: node scripts/verificar-telas.mjs --bin app/launcher/target/debug/giochi-launcher
 
       - name: Build com e sem texto
         working-directory: app/launcher/crates/ui-sdl
