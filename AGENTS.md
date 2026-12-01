@@ -23,7 +23,7 @@
 | --- | --- |
 | apps em `app/apps.json` | **8**: `launcher`, `launcher-teste`, `launcher-star-dust` (imagem, tema) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
 | `validate-app.mjs --all` | **8 válidos** (1 em scaffold: `launcher-teste`) |
-| `tests/run-all.mjs` | **237/237** JS |
+| `tests/run-all.mjs` | **241/241** JS |
 | `compilar-launcher.sh --testes` | **351** Rust (185 ui-sdl + 166 core) |
 | Star Dust / launcher-teste | **189** / **95** Rust |
 | `compilar-musica.sh --testes` | **166** Rust (120 núcleo sem SDL + 46 binário) |
@@ -176,7 +176,7 @@ schemas/                   # metadata.schema.json + forge.schema.json
 # `aparelho.sh diagnostico` diz na linha `user/dados:` qual dos dois mundos é.
 
 scripts/                   # validador, empacotadores, ferramentas do aparelho e de issue
-tests/                     # 237 testes JS + suites Python de forge, store e painel
+tests/                     # 241 testes JS + suites Python de forge, store e painel
 docs/                      # 29+ páginas (inclui idiomas.md, portmaster.md, historico/)
 .github/workflows/         # validate.yml, pc-apps.yml, loja.yml
 ```
@@ -303,7 +303,7 @@ Detalhe de cada campo e o motivo:
 ```bash
 node scripts/validate-app.mjs --all         # valida todos
 node scripts/validate-app.mjs app/pc/loja      # valida um
-node tests/run-all.mjs                      # 237 testes JS (lista vem de readdir)
+node tests/run-all.mjs                      # 241 testes JS (lista vem de readdir)
 bash scripts/testar-apps-pc.sh              # 140 testes Python (forge + store + painel)
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
@@ -744,9 +744,23 @@ a entrada do índice para o mesmo slug, com o `dir` real.
 | **tema** (`role: shell` **ou** prefixo `launcher`) fica fora | senão o launcher lista a si mesmo |
 | `entrypoint` precisa existir | idem scaffold, mas medido no arquivo |
 
+**Duas respostas, dois títulos.** O gerador devolve `avisos` com `gravidade`:
+`fora` é o que **não entrou** (`GRAVIDADE.FORA`), e `aviso` é o que **entrou com
+ressalva** — lugar errado, entrada substituída, cópia duplicada. Imprimir as
+duas sob "ficam de fora" fazia a ferramenta dizer que o app estava fora e
+publicá-lo no mesmo comando (medido no X55 em 01/12/2026: quatro jogos). O
+invariante tem teste: **nada que entrou no catálogo pode ser anunciado como
+fora** (`separarAvisos`).
+
+**Quando o mesmo `id` existe em duas raízes, `/user` vence `/opt/giochi`** — e a
+ordem é decidida em `mesclarInstalados`, não pela ordem em que o `for` do shell
+do aparelho entregou a lista. Com a precedência vindo do glob, inverter a ordem
+fazia a **imagem** vencer a instalação: o usuário atualizava o app e continuava
+rodando a versão velha, sem aviso.
+
 ```bash
 bash scripts/aparelho.sh catalogo        # gera, confere no aparelho e publica
-node scripts/gerar-catalogo.mjs --lista  # quem entra e quem fica de fora
+node scripts/gerar-catalogo.mjs --lista  # quem entra, o que entrou com aviso, e o que fica fora
 ```
 
 **O `dir` do aparelho não é derivável do repo e depende do `kind`**:
@@ -919,6 +933,8 @@ armadilha aqui; o caso completo em
 | API que não informa o campo que a regra usa | a API v1 do itch.io não devolve arquitetura; o filtro "traits contém arm64" nunca casaria e todo jogo virava "sem build ARM64". O critério virou o que existe (`p_linux`), e a arquitetura é anotada como **pista** do nome |
 | campo de metadado preenchido por suposição | o importador escrevia `arch: aarch64` fixo; o primeiro import real embrulhou um ELF **x86-64** num pacote que se dizia aarch64. A arquitetura agora é **lida do ELF** |
 | medir o sistema de arquivos de uma **cópia** | `--cartao` numa cópia do `/user` devolve `instalados` certos e o **espaço do PC** — o `df` responde o sistema que contém o caminho. A tela agora mostra o ponto de montagem, e ele vai no JSON |
+| lista que mistura "excluído" com "entrou com ressalva" | o gerador do catálogo imprimia as duas sob "ficam de fora": dizia `fora: cobrinha` e publicava um `index.json` com cobrinha dentro. Duas categorias na mesma lista é a ferramenta medindo a intenção |
+| precedência que vem da ordem do `for` do shell | com o app na imagem e reinstalado pela loja, inverter a ordem da colheita fazia a **imagem** vencer o `/user` — atualização que não pega, sem aviso |
 | a referência vinha de binário velho | `--testes` compila harness, o clippy só faz type-check: 92,4 % sem regressão nenhuma. Hoje o script reconstrói quando um `.rs` é mais novo — e `verificar-telas` escolhe o binário **por `mtime`**, não por release-antes-de-debug (01/12/2026: o release velho reprovou a tela `teste-controle`) |
 | `u16` de sentinela × `Option` | `None != Some(0)` é **sempre verdadeiro**: a linha de energia saía a cada 5 s num aparelho sem sensor |
 | flag de diagnóstico sobrescrita | `--idioma pt` era gravado e o `App::new` lia o arquivo por cima. A correção não foi reordenar: virou **parâmetro** (`idioma_forcado`) |

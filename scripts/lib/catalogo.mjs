@@ -75,10 +75,61 @@ export function dentroDe(dir, raiz) {
   return dir === base || dir.startsWith(`${base}/`);
 }
 
+/**
+ * Gravidade de cada mensagem — e por que isso é um campo, não um detalhe.
+ *
+ * Até 01/12/2026 existia só `avisos`, e as duas coisas caíam na mesma lista: o
+ * que **não entra** no catálogo e o que **entra com ressalva**. A saída
+ * imprimia as duas como "ficam de fora", então `aparelho.sh catalogo` dizia
+ * `fora: cobrinha — está na raiz do outro tipo` e no mesmo fôlego publicava um
+ * `index.json` que **continha** cobrinha.
+ *
+ * Medido no X55 (main-2459559): quatro jogos apareceram como "fora" e estavam
+ * dentro. Quem lê `--lista` para descobrir "por que meu app não aparece"
+ * recebia a resposta errada — e a certa era que ele aparecia, no lugar errado.
+ *
+ * É a família "ferramenta que mede a intenção" do `AGENTS.md` §13: a lista
+ * media o que o programador quis dizer (ressalva) e era rotulada com o efeito
+ * que ela não tinha (exclusão).
+ */
+export const GRAVIDADE = {
+  /** Não entra no catálogo. O motivo diz por quê. */
+  FORA: "fora",
+  /** **Entrou** no catálogo, e o leitor precisa saber disto. */
+  AVISO: "aviso",
+};
+
+/** Separa o que **não entrou** do que entrou com ressalva.
+ *
+ *  Os dois são informação, e são informações diferentes: uma responde "por que
+ *  meu app não está no aparelho", a outra "o meu app está no lugar errado".
+ *  Quem imprime as duas sob o mesmo título mente em uma delas.
+ *
+ *  Gravidade ausente conta como `fora`: um `push` esquecido não pode fazer um
+ *  app excluído passar por "está lá, com ressalva".
+ */
+export function separarAvisos(avisos) {
+  return {
+    fora: avisos.filter((a) => a.gravidade !== GRAVIDADE.AVISO),
+    comAviso: avisos.filter((a) => a.gravidade === GRAVIDADE.AVISO),
+  };
+}
+
 // O que entra no catálogo, e o que fica de fora (com motivo).
 export const MOTIVOS = {
   /** Um pacote da loja está instalado e substitui a entrada do `apps.json`. */
   INSTALADO_SUBSTITUI: "instalado no aparelho; a entrada do apps.json foi substituída",
+  /** O mesmo id existe em **duas** raízes do aparelho.
+   *
+   *  Acontece de verdade: o `musica` está na imagem (`/opt/giochi/apps/musica`)
+   *  e foi reinstalado pela loja (`/user/apps/musica`). A colheita vê as duas e,
+   *  sem esta mensagem, imprimia "a entrada do apps.json foi substituída" duas
+   *  vezes — a segunda era falsa, e a duplicata lia como dois problemas.
+   *
+   *  A mensagem diz qual vale. Qual vale é a última da varredura, e a ordem das
+   *  raízes em `colher_instalados` põe a de `/user` depois da de `/opt`: o que
+   *  foi instalado vence a imagem. */
+  COPIA_DUPLICADA: "há duas cópias no aparelho; vale esta, a outra é ignorada",
   SCAFFOLD: "status scaffold: a fonte não foi migrada ou o binário não foi exportado",
   HOST: "distribution host: roda no PC, não vai para o aparelho",
   SHELL: "role shell: é a própria interface, não algo para iniciar de dentro dela",
@@ -265,8 +316,35 @@ export function mesclarInstalados(
 ) {
   const avisos = [];
   const porId = new Map(catalogo.apps.map((a) => [a.id, a]));
+  // Quem veio do `apps.json`. Só para estes a mensagem "a entrada do apps.json
+  // foi substituída" é verdadeira; para os que vieram de outra raiz do aparelho
+  // ela mentiria, e era o que produzia a linha repetida do `musica`. */
+  const doRepo = new Set(porId.keys());
 
-  for (const inst of instalados) {
+  // ## A precedência é explícita, não a ordem que o `for` do shell deu
+  //
+  // `/user` é a partição gravável e é onde a loja instala; `/opt/giochi` é a
+  // imagem. Quando as duas têm o mesmo `id`, **a de `/user` vence** — ela é a
+  // que o usuário atualizou.
+  //
+  // Antes isto era acidente: valia a última da lista, e a lista vinha do
+  // `for d in /opt/.../*/ /user/.../*/` de `colher_instalados`. Medido em
+  // 01/12/2026 simulando a colheita com as duas cópias do `musica`: inverti a
+  // ordem e **a imagem passou a vencer a instalação** — o usuário atualizaria o
+  // app e continuaria rodando a versão velha, sem uma linha de aviso.
+  //
+  // Ordenar aqui, e não no shell, é o que torna a regra verificável: quem for
+  // chamado com a lista em qualquer ordem recebe o mesmo resultado.
+  const emRaizDeUsuario = (dir) =>
+    Boolean(dir) && RAIZES_IMAGEM.every((raiz) => !dentroDe(dir, raiz));
+  const ordenados = [
+    // Primeiro o que **não** está em raiz de imagem (ou seja, `/user/...`),
+    // depois o resto, para que o `/user` seja processado por último e vença.
+    ...instalados.filter((i) => !emRaizDeUsuario(i.dir)),
+    ...instalados.filter((i) => emRaizDeUsuario(i.dir)),
+  ];
+
+  for (const inst of ordenados) {
     const { id, metadata } = inst;
     if (!id || !metadata) continue;
 
@@ -317,6 +395,9 @@ export function mesclarInstalados(
       avisos.push({
         id,
         motivo: `${MOTIVOS.LUGAR_ERRADO}: ${inst.dir} — o lugar de um ${kind === "app" ? "app" : "jogo"} é ${raizDoTipo}`,
+        // **Entra** no catálogo: a declaração manda, e sumir com o pacote
+        // seria o "app que existe e não aparece". Só o lugar está errado.
+        gravidade: GRAVIDADE.AVISO,
       });
     }
 
@@ -347,7 +428,14 @@ export function mesclarInstalados(
     };
 
     if (anterior) {
-      avisos.push({ id, motivo: MOTIVOS.INSTALADO_SUBSTITUI });
+      // Duas causas de substituição, e a mensagem tem de distinguir: a entrada
+      // de antes veio do `apps.json` (a loja venceu o manifesto) ou veio de
+      // outra raiz do aparelho (duas cópias, uma sombreia a outra).
+      const veioDoRepo = doRepo.delete(id);
+      const aviso = veioDoRepo
+        ? MOTIVOS.INSTALADO_SUBSTITUI
+        : `${MOTIVOS.COPIA_DUPLICADA}: ${anterior.dir ?? "?"} fica sombreada por ${inst.dir}`;
+      avisos.push({ id, motivo: aviso, gravidade: GRAVIDADE.AVISO });
     }
     porId.set(id, entrada);
   }

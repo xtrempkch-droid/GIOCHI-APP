@@ -12,12 +12,14 @@ import { test } from "node:test";
 
 import {
   DIR_BASE_PADRAO,
+  GRAVIDADE,
   gerarCatalogo,
   RAIZES,
   RAIZES_IMAGEM,
   lerMetadata,
   mesclarInstalados,
   MOTIVOS,
+  separarAvisos,
   serializar,
 } from "../scripts/lib/catalogo.mjs";
 
@@ -150,6 +152,126 @@ test("instalado na raiz errada entra, com aviso de lugar", () => {
     avisos.some((a) => a.id === "musica" && /raiz do outro tipo/.test(a.motivo)),
     `sem aviso de lugar: ${JSON.stringify(avisos)}`,
   );
+});
+
+// O defeito medido no X55 (build main-2459559): a saída dizia
+// `fora: cobrinha — está na raiz do outro tipo` e o `index.json` publicado
+// **continha** cobrinha. Quatro jogos apareceram como excluídos e estavam
+// dentro. Quem lia `--lista` para saber "por que meu app não aparece" recebia a
+// resposta errada.
+//
+// O invariante que o teste trava: **nada que entrou no catálogo pode ser
+// anunciado como "fora"**. Se alguém acrescentar um motivo novo e esquecer a
+// gravidade, cai no ramo `fora` por padrão e este teste reprova com nome e
+// sobrenome.
+test("nada que entrou no catálogo é anunciado como fora", () => {
+  const base = { schemaVersion: 1, apps: [{ id: "alfa", kind: "game", dir: "/opt/giochi/games/alfa", entrypoint: "bin/a", title: "Alfa" }] };
+  const { catalogo, avisos } = mesclarInstalados(base, [
+    // Declara app e mora em raiz de jogo: **entra**, com aviso.
+    {
+      id: "musica",
+      dir: "/user/games/musica",
+      metadata: { ...META_INSTALADO, slug: "musica", kind: "app", entrypoint: "bin/giochi-musica" },
+    },
+    // Substitui a entrada do `apps.json`: **entra**, com aviso.
+    {
+      id: "alfa",
+      dir: "/user/games/alfa",
+      metadata: { ...META_INSTALADO, slug: "alfa", kind: "game", entrypoint: "bin/a" },
+    },
+    // É a interface: **não entra**, sem aviso de lugar.
+    {
+      id: "launcher",
+      dir: "/user/apps/launcher",
+      metadata: { ...META_INSTALADO, slug: "launcher", kind: "app", entrypoint: "bin/giochi-launcher" },
+    },
+  ]);
+
+  const { fora, comAviso } = separarAvisos(avisos);
+  const idsNoCatalogo = new Set(catalogo.apps.map((a) => a.id));
+
+  // O invariante, dos dois lados.
+  for (const { id, motivo } of fora) {
+    assert.ok(
+      !idsNoCatalogo.has(id),
+      `"${id}" está no catálogo e foi anunciado como fora (${motivo})`,
+    );
+  }
+  assert.ok(
+    comAviso.some((a) => a.id === "musica"),
+    `o lugar errado tem de aparecer como aviso: ${JSON.stringify(comAviso)}`,
+  );
+  assert.ok(
+    comAviso.some((a) => a.id === "alfa"),
+    `a substituição tem de aparecer como aviso: ${JSON.stringify(comAviso)}`,
+  );
+  assert.ok(
+    fora.some((a) => a.id === "launcher"),
+    `o tema tem de continuar em "fora": ${JSON.stringify(fora)}`,
+  );
+  // E a soma não muda: nenhuma mensagem pode desaparecer na separação.
+  assert.equal(fora.length + comAviso.length, avisos.length);
+});
+
+test("gravidade ausente conta como fora", () => {
+  // Um `push` esquecido não pode fazer um app excluído passar por "com
+  // ressalva" — o erro conservador é dizer que não entrou.
+  const { fora, comAviso } = separarAvisos([{ id: "x", motivo: "m" }]);
+  assert.deepEqual(fora.map((a) => a.id), ["x"]);
+  assert.deepEqual(comAviso, []);
+  assert.equal(GRAVIDADE.FORA, "fora");
+});
+
+// A cópia de `/user` é a que o usuário atualizou; a de `/opt/giochi` é a
+// imagem. Quem vence é a de `/user` — e isso **não** pode depender da ordem em
+// que o `for` do shell do aparelho entregou a lista.
+//
+// Medido em 01/12/2026: com as duas cópias do `musica`, inverter a ordem fazia
+// a cópia da imagem vencer a instalação. O usuário atualizaria o app e
+// continuaria rodando a versão velha, sem aviso.
+test("a cópia de /user vence a da imagem em qualquer ordem", () => {
+  const imagem = {
+    id: "musica",
+    dir: "/opt/giochi/apps/musica",
+    metadata: { ...META_INSTALADO, slug: "musica", kind: "app", version: "0.1.0", entrypoint: "bin/giochi-musica" },
+  };
+  const instalada = {
+    id: "musica",
+    dir: "/user/apps/musica",
+    metadata: { ...META_INSTALADO, slug: "musica", kind: "app", version: "0.2.0", entrypoint: "bin/giochi-musica" },
+  };
+  const base = { schemaVersion: 1, apps: [] };
+
+  for (const lista of [[imagem, instalada], [instalada, imagem]]) {
+    const { catalogo } = mesclarInstalados(base, lista);
+    assert.equal(catalogo.apps.length, 1, "duas cópias, um cartão");
+    assert.equal(catalogo.apps[0].dir, "/user/apps/musica", `ordem ${lista.map((l) => l.dir)}`);
+    assert.equal(catalogo.apps[0].version, "0.2.0", "a versão instalada venceu a da imagem");
+  }
+});
+
+test("a segunda cópia diz qual foi sombreada, e não repete a mensagem do apps.json", () => {
+  const base = { schemaVersion: 1, apps: [] };
+  const { avisos } = mesclarInstalados(base, [
+    {
+      id: "musica",
+      dir: "/user/apps/musica",
+      metadata: { ...META_INSTALADO, slug: "musica", kind: "app", entrypoint: "bin/giochi-musica" },
+    },
+    {
+      id: "musica",
+      dir: "/opt/giochi/apps/musica",
+      metadata: { ...META_INSTALADO, slug: "musica", kind: "app", entrypoint: "bin/giochi-musica" },
+    },
+  ]);
+  const deMusica = avisos.filter((a) => a.id === "musica");
+  assert.equal(deMusica.length, 1, `uma mensagem por id: ${JSON.stringify(deMusica)}`);
+  assert.match(
+    deMusica[0].motivo,
+    /duas cópias/,
+    "sem a entrada do apps.json a mensagem tem de ser a de cópia",
+  );
+  assert.match(deMusica[0].motivo, /\/opt\/giochi\/apps\/musica/, "não diz qual foi sombreada");
 });
 
 test("instalado no lugar certo não gera aviso de lugar", () => {

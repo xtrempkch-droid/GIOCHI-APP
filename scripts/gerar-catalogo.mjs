@@ -25,7 +25,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { readIndex } from "./lib/apps.mjs";
-import { gerarCatalogo, mesclarInstalados, serializar, DIR_BASE_PADRAO } from "./lib/catalogo.mjs";
+import {
+  DIR_BASE_PADRAO,
+  gerarCatalogo,
+  mesclarInstalados,
+  separarAvisos,
+  serializar,
+} from "./lib/catalogo.mjs";
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const APP_ROOT = path.join(RAIZ, "app");
@@ -101,14 +107,26 @@ function main() {
     avisos = [...avisos, ...juntos.avisos];
   }
 
+  // Duas listas, não uma: "não entrou" e "entrou com ressalva" respondem
+  // perguntas diferentes. Juntas sob o título "ficam de fora", a ferramenta
+  // dizia que um app **incluído** estava fora — medido no X55 com os quatro
+  // jogos da imagem. Ver `GRAVIDADE` em `lib/catalogo.mjs`.
+  const { fora, comAviso } = separarAvisos(avisos);
+
   if (opcoes.lista) {
     console.log(`entram no catálogo (${catalogo.apps.length}):`);
     for (const app of catalogo.apps) {
       console.log(`  ${app.id.padEnd(24)} ${app.dir}/${app.entrypoint}`);
     }
-    if (avisos.length > 0) {
-      console.log(`\nficam de fora (${avisos.length}):`);
-      for (const { id, motivo } of avisos) {
+    if (comAviso.length > 0) {
+      console.log(`\nentram com aviso (${comAviso.length}):`);
+      for (const { id, motivo } of comAviso) {
+        console.log(`  ${id.padEnd(24)} ${motivo}`);
+      }
+    }
+    if (fora.length > 0) {
+      console.log(`\nficam de fora (${fora.length}):`);
+      for (const { id, motivo } of fora) {
         console.log(`  ${id.padEnd(24)} ${motivo}`);
       }
     }
@@ -121,7 +139,11 @@ function main() {
     writeFileSync(opcoes.saida, texto, "utf8");
     // stderr: a saída padrão fica livre para o JSON, para `> arquivo` funcionar.
     console.error(`catálogo: ${catalogo.apps.length} app(s) em ${opcoes.saida}`);
-    for (const { id, motivo } of avisos) {
+    for (const { id, motivo } of comAviso) {
+      // Prefixo diferente do "fora": é a mesma informação, com o efeito certo.
+      console.error(`  aviso: ${id} — ${motivo}`);
+    }
+    for (const { id, motivo } of fora) {
       console.error(`  fora: ${id} — ${motivo}`);
     }
   } else {
