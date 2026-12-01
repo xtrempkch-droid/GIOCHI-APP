@@ -315,21 +315,27 @@ async function lerItch() {
         ${j.uploads.map((u) => `
           <button class="mini" data-itch="${u.id}"
                   data-titulo="${escapar(j.titulo)}"
-                  data-arquivo="${escapar(u.arquivo)}">Importar ${escapar(u.arquivo)}</button>`).join(" ")}
+                  data-arquivo="${escapar(u.arquivo)}"
+                  title="arquitetura inferida do nome: ${escapar(u.arquitetura || "desconhecida")}">Importar ${escapar(u.arquivo)}${u.arquitetura && u.arquitetura !== "desconhecida" ? ` · ${escapar(u.arquitetura)}` : ""}</button>`).join(" ")}
       </li>`)
       .join("");
-    const sem = r.sem_build_arm64
+    // `(lista || []).map(...)`: sem os parênteses o `.map` gruda no `[]` e o
+    // painel imprime `[object Object]`. Já aconteceu nesta linha.
+    const sem = (r.sem_build_linux || r.sem_build_arm64 || [])
       .map((j) => `<li class="dica">${escapar(j.titulo)}</li>`)
       .join("");
 
     $("itch-lista").innerHTML = `
       <div class="veredito ok">
         <strong>${r.importaveis.length}</strong> de ${r.total} jogo(s) com build
-        linux + arm64${r.truncada ? " (lista truncada pelo limite de páginas)" : ""}
+        para Linux${r.truncada ? " (lista truncada pelo limite de páginas)" : ""}
+        <div class="dica">a API do itch.io não informa arquitetura; o rótulo ao
+        lado do arquivo é <em>pista</em> tirada do nome — confira antes de mandar
+        para o console</div>
         ${ok ? `<ul class="problemas">${ok}</ul>` : ""}
       </div>
       ${sem ? `<details style="margin-top:8px"><summary>
-        ${r.sem_build_arm64.length} sem build ARM64 — não abrem no console</summary>
+        ${sem.length} sem build Linux — não abrem no console</summary>
         <ul class="problemas">${sem}</ul></details>` : ""}`;
     $("itch-lista").querySelectorAll("[data-itch]").forEach((botao) => {
       botao.addEventListener("click", () => importar(botao));

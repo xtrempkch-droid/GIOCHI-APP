@@ -28,7 +28,7 @@
 | Star Dust / launcher-teste | **189** / **95** Rust |
 | `compilar-musica.sh --testes` | **166** Rust (120 núcleo sem SDL + 46 binário) |
 | `compilar-loja.sh --testes` | **143** Rust (100 núcleo + 43 interface) |
-| `testar-apps-pc.sh` | **133** Python (58 forge + **24 store** + **51 painel**) |
+| `testar-apps-pc.sh` | **140** Python (58 forge + **28 store** + 54 painel) |
 | apps no catálogo do aparelho | **4** — 3 jogos (`/user/games`) + `musica` (`/opt/giochi/apps`), detectados do disco (§8) — **mais um cartão por port do PortMaster** (§6.11) |
 | idiomas da interface | **10** (os do site), padrão **inglês**, escolhidos na primeira abertura e em Config › Aparência (§6.10) |
 | ports do PortMaster | **listados na aba Apps** desde 26/11/2026 (§6.11): `/user/ports` → cartão em `/user/apps`, lançado por `giochi-ports --rodar`; a **loja** tem cartão próprio (`portmaster`, `--liberar-drm`) |
@@ -304,7 +304,7 @@ Detalhe de cada campo e o motivo:
 node scripts/validate-app.mjs --all         # valida todos
 node scripts/validate-app.mjs app/pc/loja      # valida um
 node tests/run-all.mjs                      # 237 testes JS (lista vem de readdir)
-bash scripts/testar-apps-pc.sh              # 133 testes Python (forge + store + painel)
+bash scripts/testar-apps-pc.sh              # 140 testes Python (forge + store + painel)
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
 bash scripts/compilar-launcher.sh --testes  # 351 testes
@@ -772,7 +772,7 @@ três sistemas, ~14 KB, determinístico (`zip.mjs` escreve o ZIP à mão para n�
 gravar `mtime` de origem).
 
 ```bash
-bash scripts/testar-apps-pc.sh            # 90 testes
+bash scripts/testar-apps-pc.sh            # 140 testes
 node scripts/empacotar-pc.mjs             # .pyz + .sh + .cmd + SHA256SUMS
 app/pc/painel/bin/giochi-painel              # http://127.0.0.1:8710
 ```
@@ -915,6 +915,9 @@ armadilha aqui; o caso completo em
 | build `--no-default-features` | grava **no mesmo caminho** o binário sem texto, e a comparação passa a medir um launcher mudo (95,6 %). Rebuild antes de comparar |
 | `--instalar <ip>` sem usuário | vira `charles@<ip>` e a mensagem manda procurar chave SSH |
 | dois significados para a mesma variável | `INSTALAR` bare + `HOST_SSH` com `root@` produziu `root@root@10.55.0.2`. Hoje **uma função** decide e todo `ssh`/`scp` a consulta |
+| servidor de teste que imita os nossos caminhos | o cliente do itch.io chamava `api.itch.io` e `games`/`uploads` no plural: **três 404** e os testes verdes, porque o servidor fake respondia os caminhos que nós inventamos. Ele agora imita o contrato medido com `curl` |
+| API que não informa o campo que a regra usa | a API v1 do itch.io não devolve arquitetura; o filtro "traits contém arm64" nunca casaria e todo jogo virava "sem build ARM64". O critério virou o que existe (`p_linux`), e a arquitetura é anotada como **pista** do nome |
+| campo de metadado preenchido por suposição | o importador escrevia `arch: aarch64` fixo; o primeiro import real embrulhou um ELF **x86-64** num pacote que se dizia aarch64. A arquitetura agora é **lida do ELF** |
 | a referência vinha de binário velho | `--testes` compila harness, o clippy só faz type-check: 92,4 % sem regressão nenhuma. Hoje o script reconstrói quando um `.rs` é mais novo — e `verificar-telas` escolhe o binário **por `mtime`**, não por release-antes-de-debug (01/12/2026: o release velho reprovou a tela `teste-controle`) |
 | `u16` de sentinela × `Option` | `None != Some(0)` é **sempre verdadeiro**: a linha de energia saía a cada 5 s num aparelho sem sensor |
 | flag de diagnóstico sobrescrita | `--idioma pt` era gravado e o `App::new` lia o arquivo por cima. A correção não foi reordenar: virou **parâmetro** (`idioma_forcado`) |

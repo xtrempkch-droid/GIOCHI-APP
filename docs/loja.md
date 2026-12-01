@@ -153,18 +153,18 @@ O itch.io é a maior biblioteca de jogos independentes, e muitos têm build Linu
 ARM64. O fluxo que o repositório adota não é vender: é **importar**.
 
 ```text
-usuário compra no itch.io          ← o dinheiro nunca passa por nós
+usuário compra no itch.io            ← o dinheiro nunca passa por nós
         ↓ API key dele
-/my-games → filtra linux + arm64   ← o console não emula (ADR-13)
+/my-games → jogo com build Linux     ← plataforma é fato (p_linux)
         ↓ upload escolhido
-URL assinada → baixa → .giochi     ← o que o console instala
+URL assinada → baixa → lê o ELF → .giochi   ← arch medida; x86 recusado
 ```
 
 | O que ganhamos | O que **não** ganhamos |
 | --- | --- |
 | catálogo enorme sem negociar com editora | vínculo com o aparelho — a credencial é a **conta**, então quem copiar a chave leva a biblioteca |
 | `.giochi` verificado e instalado em `/user` | vender o jogo: a compra é do itch, não nossa |
-| unificação da biblioteca com a Giochi | jogos sem build ARM64 (a maioria) |
+| unificação da biblioteca com a Giochi | jogos sem build Linux (a minoria) |
 
 A limitação do vínculo está registrada em
 `app/pc/loja/crates/core/src/provedor.rs` desde antes — e é por isso que o
@@ -172,10 +172,52 @@ itch.io serve para **jogo grátis ou de terceiro**, não como o caminho de
 receita própria. O cliente está em [`giochi_store.itch`](../app/pc/store/src/giochi_store/itch.py),
 com testes contra um servidor local (o protocolo, não um mock).
 
-**O que ainda falta**: converter o `.zip` baixado em `.giochi` (`importar.py`) e
-o selo. Conteúdo de terceiro empacotado por nós **não** pode levar o `.sig` da
-Giochi — ou vai sem `.sig` (sideload) ou ganha a origem `importado`, assinada
-pela chave do PC do usuário.
+Conteúdo de terceiro empacotado por nós **não** leva o `.sig` da Giochi: sai
+sem assinatura e entra como sideload, com a procedência à mostra.
+
+### O contrato da API, medido em 01/12/2026
+
+Os três caminhos estavam **errados**, e o erro passou por todos os testes porque
+o servidor de teste imitava os nossos caminhos em vez de imitar os deles:
+
+| chamada | correto (medido) | o código usava | resposta |
+| --- | --- | --- | --- |
+| biblioteca | `/api/1/<chave>/my-games` | `api.itch.io/my-games` | 404 |
+| uploads | `/api/1/<chave>/game/<id>/uploads` | `…/games/<id>/uploads` | 404 |
+| download | `/api/1/<chave>/upload/<id>/download` | `…/uploads/<id>/download` | 404 |
+
+Duas coisas que não são óbvias:
+
+- **a chave vai no caminho**, não em `Authorization` — medido: com o caminho
+  certo o `Bearer` é dispensável e a resposta é a mesma. Como ela viaja na URL,
+  `_redigir()` tira a chave de qualquer mensagem de erro, e a suíte confere.
+- **a API não informa arquitetura.** As chaves de um upload real são
+  `p_linux`, `p_windows`, `p_osx`, `p_android`, `channel_name`, `filename`,
+  `size`, `storage`, `build`… e **nenhum campo de arquitetura**. O filtro
+  anterior ("traits contém arm64") não podia funcionar: nenhum upload casava, e
+  todo jogo virava "sem build ARM64", inclusive os que têm.
+
+O critério passou a ser o que é fato — **build para Linux** — e a arquitetura é
+anotada por upload como **pista** tirada do nome, com a tela dizendo isso. Quem
+quiser só o declarado usa `so_arm64=True` e recebe a lista curta sabendo que é
+curta.
+
+### A arquitetura se lê do arquivo, não se presume
+
+O importador escrevia `"arch": "aarch64"` fixo, com o comentário "o filtro já
+garantiu arm64". **Não garantia.** O primeiro import de verdade produziu um
+`.giochi` com `arch: aarch64` embrulhando um ELF **x86-64** — no console, um
+cartão que abre e morre.
+
+Hoje o `e_machine` do ELF é lido dos bytes (stdlib, sem `file`/`readelf`, que
+não existem no Windows). Binário que não é aarch64 **recusa** a importação com
+o nome do jogo e a arquitetura encontrada. Entrypoint que é *script* não tem o
+que medir: vai como `aarch64` por destino, e a resposta leva um `aviso` dizendo
+que não foi verificado.
+
+**O que ainda falta**: o selo do pacote importado. Hoje ele sai sem `.sig`
+(sideload); a alternativa é assinar com a chave do PC do usuário e marcar a
+origem `importado`, que é decisão de produto e não está tomada.
 
 ## 1. O que funciona hoje
 

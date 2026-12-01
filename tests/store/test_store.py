@@ -307,12 +307,18 @@ class TestItch(unittest.TestCase):
 
             def do_GET(self):
                 caminho = self.path.split("?")[0]
-                auth = self.headers.get("Authorization", "")
-                if auth != "Bearer chave-boa":
+                # O contrato medido contra o servidor de verdade (01/12/2026):
+                # a chave vai **no caminho** e os recursos são `game` e `upload`
+                # no singular. Este servidor imita o deles, não o nosso — era
+                # exatamente o contrário que deixava os três caminhos errados
+                # passarem sem um único teste vermelho.
+                partes = caminho.split("/")
+                if len(partes) < 3 or partes[1] != "chave-boa":
                     self.send_response(401)
                     self.end_headers()
                     self.wfile.write(b'{"erro":"chave"}')
                     return
+                caminho = "/" + "/".join(partes[2:])
 
                 if caminho == "/my-games":
                     pagina = 1
@@ -328,14 +334,23 @@ class TestItch(unittest.TestCase):
                     self.wfile.write(json.dumps({"games": jogos}).encode())
                     return
 
-                if caminho == "/games/1/uploads":
+                if caminho == "/game/1/uploads":
+                    # Schema **real** medido em 01/12/2026: `p_linux`,
+                    # `p_windows`, `p_osx`, `p_android` + `channel_name`.
+                    # `traits` não existe nesta versão da API.
                     corpo = {"uploads": [
                         {"id": 10, "filename": "jogo-linux-arm64.zip",
-                         "traits": ["linux", "arm64"], "size": 1024},
+                         "channel_name": "linux-arm64", "p_linux": True,
+                         "p_windows": False, "p_osx": False, "p_android": False,
+                         "size": 1024},
                         {"id": 11, "filename": "jogo-win.zip",
-                         "traits": ["windows"], "size": 2048},
+                         "channel_name": "windows", "p_linux": False,
+                         "p_windows": True, "p_osx": False, "p_android": False,
+                         "size": 2048},
                         {"id": 12, "filename": "jogo-linux-x86.zip",
-                         "traits": ["linux", "x86_64"], "size": 512},
+                         "channel_name": "linux", "p_linux": True,
+                         "p_windows": False, "p_osx": False, "p_android": False,
+                         "size": 512},
                     ]}
                     self.send_response(200)
                     self.send_header("Content-Type", "application/json")
@@ -343,23 +358,36 @@ class TestItch(unittest.TestCase):
                     self.wfile.write(json.dumps(corpo).encode())
                     return
 
-                if caminho == "/games/2/uploads":
+                if caminho == "/game/3/uploads":
+                    # Medido: upload sem plataforma vem com `traits: null`, e
+                    # `size` pode faltar. Nenhum dos dois pode derrubar o parse.
                     corpo = {"uploads": [
-                        {"id": 20, "filename": "jogo.exe", "traits": ["windows"], "size": 9},
+                        {"id": 30, "filename": "sem-plataforma.zip"},
+                    ]}
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(json.dumps(corpo).encode())
+                    return
+
+                if caminho == "/game/2/uploads":
+                    corpo = {"uploads": [
+                        {"id": 20, "filename": "jogo.exe", "channel_name": "windows",
+                         "p_linux": False, "p_windows": True, "size": 9},
                     ]}
                     self.send_response(200)
                     self.end_headers()
                     self.wfile.write(json.dumps(corpo).encode())
                     return
 
-                if caminho == "/uploads/10/download":
+                if caminho == "/upload/10/download":
                     self.send_response(200)
                     self.end_headers()
                     self.wfile.write(json.dumps(
                         {"url": "https://cdn.itch.io/abc?token=xyz"}).encode())
                     return
 
-                if caminho == "/uploads/99/download":
+                if caminho == "/upload/99/download":
                     self.send_response(200)
                     self.end_headers()
                     # Sem https: não pode virar destino de binário executável.
@@ -379,16 +407,30 @@ class TestItch(unittest.TestCase):
         cls.servidor.shutdown()
         cls.servidor.server_close()
 
-    def test_biblioteca_filtra_para_linux_arm64(self):
+    def test_biblioteca_traz_todo_build_linux_e_anota_a_arquitetura(self):
+        """Plataforma é fato; arquitetura é pista — e a diferença aparece.
+
+        O critério antigo era "traits contém arm64", campo que a API não devolve:
+        o resultado era zero importável para todo mundo. Agora entra todo upload
+        com `p_linux`, e a arquitetura vem anotada como pista do nome.
+        """
         from giochi_store import itch
 
         r = itch.biblioteca("chave-boa", base=self.base)
         self.assertEqual(r["total"], 2)
         self.assertEqual([j["id"] for j in r["importaveis"]], [1])
-        # O que não dá para importar aparece **com nome**, não desaparece.
-        self.assertEqual([j["id"] for j in r["sem_build_arm64"]], [2])
+        # O que não tem build Linux aparece **com nome**, não desaparece.
+        self.assertEqual([j["id"] for j in r["sem_build_linux"]], [2], "janela não é Linux")
         uploads = r["importaveis"][0]["uploads"]
-        self.assertEqual([u["id"] for u in uploads], [10], "só o linux+arm64")
+        self.assertEqual([u["id"] for u in uploads], [10, 12], "os dois linux, arm64 ou não")
+        self.assertEqual([u["arquitetura"] for u in uploads], ["arm64", "x86"])
+
+    def test_so_arm64_estreita_a_lista_quando_pedido(self):
+        from giochi_store import itch
+
+        r = itch.biblioteca("chave-boa", base=self.base, so_arm64=True)
+        uploads = r["importaveis"][0]["uploads"]
+        self.assertEqual([u["id"] for u in uploads], [10], "só o declarado arm64")
 
     def test_chave_invalida_diz_onde_gerar_outra(self):
         from giochi_store import itch
@@ -411,6 +453,66 @@ class TestItch(unittest.TestCase):
 
         url = itch.baixar(10, "chave-boa", base=self.base)
         self.assertEqual(url, "https://cdn.itch.io/abc?token=xyz")
+
+    def test_as_rotas_sao_as_que_o_servidor_de_verdade_atende(self):
+        """Trava o contrato medido, para ele não voltar a divergir.
+
+        Até 01/12/2026 o cliente usava `api.itch.io` e `games`/`uploads` no
+        plural — três 404 em sequência. Os testes passavam porque o servidor
+        fake imitava os **nossos** caminhos. Estes `assertEqual` são a memória
+        da medição feita com `curl` e chave real.
+        """
+        from giochi_store import itch
+
+        self.assertEqual(itch.BASE_PADRAO, "https://itch.io/api/1")
+        self.assertEqual(
+            itch.rota("K", "my-games?page=2"),
+            "https://itch.io/api/1/K/my-games?page=2",
+        )
+        self.assertEqual(
+            itch.rota("K", "game/7/uploads"),
+            "https://itch.io/api/1/K/game/7/uploads",
+        )
+        self.assertEqual(
+            itch.rota("K", "upload/9/download"),
+            "https://itch.io/api/1/K/upload/9/download",
+        )
+
+    def test_upload_sem_plataforma_nao_quebra_o_parse(self):
+        from giochi_store import itch
+
+        ups = itch.uploads(3, "chave-boa", base=self.base)
+        self.assertEqual(len(ups), 1)
+        self.assertEqual(ups[0].plataformas, [], "sem p_* vira lista vazia")
+        self.assertFalse(ups[0].linux)
+        self.assertEqual(ups[0].arquitetura, "desconhecida")
+        self.assertEqual(ups[0].tamanho, 0, "size ausente é 0, não invenção")
+        self.assertFalse(ups[0].linux_arm64)
+
+    def test_a_chave_nao_vaza_na_mensagem_de_erro(self):
+        """A chave viaja no caminho da URL; nenhuma saída pode carregá-la.
+
+        Duas provas, porque a primeira sozinha não exercitava a redação: uma
+        falha de rede de verdade, cuja mensagem do `urllib` carrega a URL, e a
+        função de redação chamada direto. A mutação que devolve o texto intacto
+        derruba este teste — a versão anterior passava sem a correção.
+        """
+        from giochi_store import itch
+
+        # 1. Caminho de falha cuja mensagem do sistema traz a URL completa:
+        #    porta sem ninguém escutando.
+        with self.assertRaises(itch.ErroItch) as ctx:
+            itch.biblioteca("segredo-que-nao-pode-vazar", base="http://127.0.0.1:1")
+        self.assertNotIn("segredo-que-nao-pode-vazar", str(ctx.exception))
+
+        # 2. A função de redação, que é a última barreira.
+        texto = "GET https://itch.io/api/1/segredo-123/my-games falhou"
+        self.assertEqual(
+            itch._redigir(texto, "segredo-123"),
+            "GET https://itch.io/api/1/<chave>/my-games falhou",
+        )
+        # Sem chave, nada é reescrito por acidente.
+        self.assertEqual(itch._redigir("nada aqui", ""), "nada aqui")
 
     def test_download_http_e_recusado(self):
         from giochi_store import itch

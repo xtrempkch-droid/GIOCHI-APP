@@ -280,6 +280,22 @@ def itch_importar(
     raiz. Não conhece o layout de cada jogo: quando não acha, **falha com a
     lista do que havia** em vez de chutar um arquivo — chutar produz um cartão
     que abre e não roda, que é pior que não importar.
+
+    ## A arquitetura é lida do arquivo, não presumida
+
+    Até 01/12/2026 este campo era `"arch": "aarch64"` fixo, com o comentário
+    "o filtro já garantiu arm64 antes de chegar aqui". **Não garantia**: medido
+    no mesmo dia, a API do itch.io não informa arquitetura, e o primeiro import
+    de verdade produziu um `.giochi` com `arch: aarch64` embrulhando um ELF
+    **x86-64**. No console isso é um cartão que abre e morre.
+
+    Agora o `e_machine` do ELF é lido dos bytes, e binário que não é aarch64
+    **recusa** a importação.
+
+    A checagem é redundante com a do `build_package` (que também recusa, por
+    ADR-13) e existe porque ele é tarde e genérico: acontece depois do download
+    e da capa, e a mensagem não sabe o nome do jogo nem por que o upload veio
+    errado. Aqui a recusa nomeia o jogo, a arquitetura encontrada e o conserto.
     """
     import io
     import shutil
@@ -354,15 +370,29 @@ def itch_importar(
         alvo_bin.chmod(0o755)
         entrypoint = f"bin/{alvo_bin.name}"
 
+        # A arquitetura vem do **arquivo**. `None` = não é ELF (script, por
+        # exemplo): aí não há o que afirmar, e o campo fica em `any`.
+        arq = _arquitetura_do_elf(alvo_bin)
+        if arq is not None and arq != "aarch64":
+            raise ErroDeAcao(
+                f"o executável de «{titulo or slug}» é {arq}, e o console é aarch64: "
+                "este cartão abriria e morreria. Se o jogo tem outro build, importe o "
+                "upload certo (a arquitetura não vem declarada da API — confira a "
+                "página do jogo no itch.io)"
+            )
+
         slug = _slug(titulo or raiz_app.name)
         metadata = {
             "title": titulo or slug,
             "slug": slug,
             "developer": "itch.io",
             "version": versao,
-            # O console não emula: o filtro já garantiu arm64 antes de chegar
-            # aqui, e o campo diz isso ao verificador do aparelho.
-            "arch": "aarch64",
+            # Lido do ELF acima. Quando o entrypoint é **script**, não há
+            # arquitetura para ler: o campo diz `aarch64` porque é o destino
+            # (a forja exige, ADR-13), e a resposta leva um `aviso` dizendo que
+            # o que o script executa não foi verificado. É a diferença entre
+            # "destinado ao console" e "medido como do console".
+            "arch": arq or "aarch64",
             "runtime": "native",
             "kind": "app",
             "entrypoint": entrypoint,
@@ -393,9 +423,49 @@ def itch_importar(
             # para um pacote de terceiro.
             "assinado": False,
             "procedencia": "itch.io",
+            # `arquitetura` é o que **mediu**: `aarch64` quando o ELF foi lido,
+            # `None` quando o entrypoint é script e não há o que medir. A
+            # interface mostra a diferença; o `metadata.json` carrega o destino.
+            "arquitetura": arq,
+            "aviso": (
+                ""
+                if arq == "aarch64"
+                else "entrypoint é script: a arquitetura do que ele executa não foi "
+                "verificada — o pacote vai como aarch64 por destino"
+            ),
         }
     finally:
         shutil.rmtree(temp, ignore_errors=True)
+
+
+# `e_machine` do cabeçalho ELF, para as arquiteturas que importam aqui.
+ELF_MQUINAS = {
+    0x03: "x86",
+    0x28: "arm32",
+    0x3E: "x86_64",
+    0xB7: "aarch64",
+}
+
+
+def _arquitetura_do_elf(caminho: Path) -> str | None:
+    """A arquitetura de um ELF, lida dos bytes; `None` se não for ELF.
+
+    Não é `file` nem `readelf`: a loja de PC tem de funcionar numa máquina limpa,
+    e num Windows esses comandos não existem. O campo está no mesmo deslocamento
+    nas duas classes (ELF32/ELF64) porque o cabeçalho é prefixado igual, e a
+    ordem de bytes está em `e_ident[5]` — ler sempre little-endian acertaria hoje
+    e erraria num alvo big-endian sem avisar.
+    """
+    try:
+        with caminho.open("rb") as fh:
+            cabecalho = fh.read(20)
+    except OSError:
+        return None
+    if len(cabecalho) < 20 or cabecalho[:4] != b"\x7fELF":
+        return None
+    ordem = cabecalho[5]
+    maquina = int.from_bytes(cabecalho[18:20], "little" if ordem == 1 else "big")
+    return ELF_MQUINAS.get(maquina)
 
 
 def _capa_do_import(nome: str, destino: Path, lado: int = 320) -> None:

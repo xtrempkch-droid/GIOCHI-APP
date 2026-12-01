@@ -41,7 +41,33 @@ import urllib.request
 from dataclasses import dataclass, field
 from typing import Any
 
-BASE_PADRAO = "https://api.itch.io"
+# --- O contrato da API, medido contra o servidor de verdade (01/12/2026) ---
+#
+# Estes três caminhos estavam **errados** até 01/12/2026, e o erro passou por
+# todos os testes porque o servidor de teste imitava os nossos caminhos em vez
+# de imitar os deles. Medido com `curl` e uma chave real:
+#
+#   biblioteca  GET /api/1/<chave>/my-games                     -> 200
+#   uploads     GET /api/1/<chave>/game/<id>/uploads            -> 200
+#   download    GET /api/1/<chave>/upload/<id>/download         -> 200
+#
+# O que o código usava, e o que o servidor respondeu:
+#
+#   https://api.itch.io/my-games                                -> 404
+#                                                        "invalid api version: expected 1"
+#   /api/1/<chave>/games/<id>/uploads                           -> 404  (plural!)
+#   /api/1/<chave>/uploads/<id>/download                        -> 404  (plural!)
+#   https://api.itch.io/1/my-games                              -> 404
+#
+# Duas lições que valem para o próximo cliente de API:
+#   1. **A chave vai no caminho**, não em `Authorization`. Medido: com o
+#      caminho certo o `Bearer` é dispensável, e sem ele a resposta é a mesma.
+#   2. O singular/plural é parte do contrato (`game`, `upload`), e é o tipo de
+#      detalhe que um servidor de teste escrito por nós nunca pega.
+#
+# Como a chave viaja na URL, **nenhuma mensagem de erro pode conter a URL**:
+# `_redigir()` existe para isso, e a suíte confere que a chave não vaza.
+BASE_PADRAO = "https://itch.io/api/1"
 # A API do itch.io pagina em 50; pedimos 50 e insistimos no `page`, como a
 # documentação deles descreve. Um limite menor deixaria jogos de fora em
 # silêncio, que é pior que uma lista longa.
@@ -60,6 +86,43 @@ class ErroItch(ValueError):
     """A consulta não serviu: chave, rede, resposta ou filtro."""
 
 
+# Pistas de arquitetura no **nome do arquivo ou do canal**.
+#
+# Isso é pista, não fato: medido em 01/12/2026, a API v1 devolve
+# `p_windows/p_linux/p_osx/p_android` e **nenhum campo de arquitetura** — nem
+# `traits`, nem `arch`, nem `platforms`. A lista de chaves de um upload real é:
+#
+#   build, build_id, channel_name, created_at, demo, display_name, filename,
+#   game_id, id, p_android, p_linux, p_osx, p_windows, position, preorder,
+#   size, storage, type, updated_at
+#
+# Então o desenho anterior ("filtrar por traits contendo arm64") **nunca
+# poderia funcionar**: nenhum upload casa, e todo jogo vira "sem build ARM64".
+# O que dá para fazer com dado real é separar por *plataforma* (fato) e anotar a
+# arquitetura como **pista**, dizendo na tela que é pista.
+PISTAS_ARM64 = ("arm64", "aarch64", "arm-v8", "armv8", "arm64-v8a")
+PISTAS_ARM32 = ("armhf", "armv7", "arm-linux-gnueabihf", "arm32")
+PISTAS_X86 = ("x86_64", "x86-64", "x86", "amd64", "win64", "x64")
+
+
+def _pista_de_arquitetura(*textos: str) -> str:
+    """`arm64`, `arm32`, `x86` ou `desconhecida` — pelo nome, com franqueza.
+
+    `x86` cobre 32 e 64 bits de propósito: o nome "x86_64" aparece nos arquivos
+    reais, mas "x86" sozinho não diz qual, e chamar de `x86_64` o que pode ser
+    32 bits seria o tipo de invenção que este módulo evita. Para o console as
+    duas são igualmente inutilizáveis — o que importa é **não** dizer arm64.
+    """
+    alvo = " ".join(t.lower() for t in textos if t)
+    if any(p in alvo for p in PISTAS_ARM64):
+        return "arm64"
+    if any(p in alvo for p in PISTAS_ARM32):
+        return "arm32"
+    if any(p in alvo for p in PISTAS_X86):
+        return "x86"
+    return "desconhecida"
+
+
 @dataclass
 class Upload:
     """Um arquivo baixável de um jogo do itch.io."""
@@ -68,18 +131,28 @@ class Upload:
     nome: str
     plataformas: list[str] = field(default_factory=list)
     tamanho: int = 0
+    # Nome do canal de build (`channel_name`). É onde o itch.io costuma pôr a
+    # arquitetura quando põe em algum lugar.
+    canal: str = ""
+
+    @property
+    def linux(self) -> bool:
+        """Há build para Linux? **Fato** — vem de `p_linux`."""
+        return "linux" in [p.lower() for p in self.plataformas]
+
+    @property
+    def arquitetura(self) -> str:
+        """Arquitetura **inferida do nome**. `desconhecida` quando não dá."""
+        return _pista_de_arquitetura(self.nome, self.canal)
 
     @property
     def arm64(self) -> bool:
-        return any(a in ARQUITETURAS_OK for a in self.plataformas)
+        return self.arquitetura == "arm64"
 
     @property
     def linux_arm64(self) -> bool:
-        p = [x.lower() for x in self.plataformas]
-        if PLATAFORMA_OK not in p:
-            return False
-        # O itch.io lista `linux` junto com `arm64` em uploads de build nativo.
-        return self.arm64
+        """Linux **e** arm64 declarados no nome — o caso ideal, e o mais raro."""
+        return self.linux and self.arm64
 
 
 @dataclass
@@ -96,6 +169,34 @@ class Jogo:
         return bool(self.uploads)
 
 
+def _redigir(texto: str, api_key: str) -> str:
+    """Tira a chave de qualquer texto antes de ele virar mensagem.
+
+    A chave viaja no **caminho** da URL nesta API, então um `HTTPError` cuja
+    mensagem traga a URL espalharia a credencial num log, num JSON de erro da
+    tela ou num relatório de bug. Redigir aqui, e não no chamador, é o que
+    garante que nenhuma saída escape sem passar por isto.
+    """
+    chave = (api_key or "").strip()
+    if not chave:
+        return texto
+    return texto.replace(chave, "<chave>")
+
+
+def rota(api_key: str, caminho: str, *, base: str = BASE_PADRAO) -> str:
+    """Monta a URL de uma rota da API v1, com a chave no caminho.
+
+    Uma função só porque as três rotas precisam da mesma regra, e a última vez
+    que elas foram montadas à mão cada uma errou de um jeito diferente.
+    """
+    chave = (api_key or "").strip()
+    if not chave:
+        raise ErroItch(
+            "sem API key: gere em https://itch.io/user/settings/api-keys"
+        )
+    return f"{base.rstrip('/')}/{chave}/{caminho.lstrip('/')}"
+
+
 def _http_json(url: str, api_key: str, timeout: float = 20.0) -> dict[str, Any]:
     """GET com `Bearer`, devolvendo JSON — e dizendo o que deu errado.
 
@@ -108,13 +209,10 @@ def _http_json(url: str, api_key: str, timeout: float = 20.0) -> dict[str, Any]:
             "sem API key: gere em https://itch.io/user/settings/api-keys"
         )
 
-    pedido = urllib.request.Request(
-        url,
-        headers={
-            "Authorization": f"Bearer {api_key.strip()}",
-            "Accept": "application/json",
-        },
-    )
+    # Sem `Authorization`: medido que esta API autentica pela chave no caminho.
+    # Mandar o cabeçalho também funcionaria, mas seria uma segunda cópia da
+    # credencial circulando sem necessidade.
+    pedido = urllib.request.Request(url, headers={"Accept": "application/json"})
     try:
         with urllib.request.urlopen(pedido, timeout=timeout) as resp:
             corpo = resp.read().decode("utf-8", errors="replace")
@@ -133,11 +231,11 @@ def _http_json(url: str, api_key: str, timeout: float = 20.0) -> dict[str, Any]:
             raise ErroItch(
                 "o itch.io limitou as requisições (429); espere um minuto e tente de novo"
             ) from exc
-        raise ErroItch(f"o itch.io respondeu HTTP {exc.code}: {exc.reason}") from exc
+        raise ErroItch(_redigir(f"o itch.io respondeu HTTP {exc.code}: {exc.reason}", api_key)) from exc
     except urllib.error.URLError as exc:
         # Sem rede, a mensagem do Python é `[Errno -3] Temporary failure in name
         # resolution`, que não diz ao usuário que o problema é a conexão.
-        raise ErroItch(f"não consegui falar com o itch.io: {exc.reason}") from exc
+        raise ErroItch(_redigir(f"não consegui falar com o itch.io: {exc.reason}", api_key)) from exc
     except TimeoutError as exc:
         raise ErroItch(f"o itch.io não respondeu em {timeout:.0f}s") from exc
 
@@ -147,23 +245,52 @@ def _http_json(url: str, api_key: str, timeout: float = 20.0) -> dict[str, Any]:
         raise ErroItch(f"a resposta do itch.io não é JSON: {exc}") from exc
 
 
+def _plataformas_de(bruto: dict[str, Any]) -> list[str]:
+    """As plataformas de um upload, do campo que existe de verdade.
+
+    Medido: a API v1 devolve `p_linux`, `p_windows`, `p_osx` e `p_android` como
+    booleanos. `traits`/`platforms` são lidos como reserva porque aparecem em
+    outras versões da API — mas não neste servidor, e por isso não são a fonte.
+    """
+    nomes = [
+        ("linux", "p_linux"),
+        ("windows", "p_windows"),
+        ("osx", "p_osx"),
+        ("android", "p_android"),
+        ("web", "p_web"),
+    ]
+    das_flags = [nome for nome, campo in nomes if bruto.get(campo) is True]
+    if das_flags:
+        return das_flags
+    herdadas = bruto.get("traits") or bruto.get("platforms") or []
+    return [str(p) for p in herdadas] if isinstance(herdadas, list) else []
+
+
 def _upload_de(bruto: dict[str, Any]) -> Upload:
     # O itch.io chama a lista de `traits`; versões antigas da API usavam
     # `platforms`. Ler as duas evita depender da versão do servidor.
-    plataformas = bruto.get("traits") or bruto.get("platforms") or []
-    if not isinstance(plataformas, list):
-        plataformas = []
+    #
+    # Medido em 01/12/2026: um upload **sem** plataforma declarada vem com
+    # `traits: null`, e `size` pode faltar. `None or []` cobre o primeiro; o
+    # segundo tem de virar `0` (e a tela mostra "—"), nunca um número inventado
+    # a partir do tamanho do nome do arquivo.
+    tamanho = bruto.get("size")
+    try:
+        tamanho = int(tamanho) if tamanho is not None else 0
+    except (TypeError, ValueError):
+        tamanho = 0
     return Upload(
         id=int(bruto.get("id") or 0),
         nome=str(bruto.get("filename") or bruto.get("display_name") or ""),
-        plataformas=[str(p) for p in plataformas],
-        tamanho=int(bruto.get("size") or 0),
+        plataformas=_plataformas_de(bruto),
+        tamanho=tamanho,
+        canal=str(bruto.get("channel_name") or ""),
     )
 
 
 def uploads(jogo_id: int, api_key: str, *, base: str = BASE_PADRAO) -> list[Upload]:
     """Os arquivos baixáveis de um jogo, com a plataforma declarada."""
-    doc = _http_json(f"{base}/games/{jogo_id}/uploads", api_key)
+    doc = _http_json(rota(api_key, f"game/{jogo_id}/uploads", base=base), api_key)
     return [_upload_de(u) for u in (doc.get("uploads") or []) if isinstance(u, dict)]
 
 
@@ -171,7 +298,7 @@ def biblioteca(
     api_key: str,
     *,
     base: str = BASE_PADRAO,
-    so_arm64: bool = True,
+    so_arm64: bool = False,
     buscar_uploads: bool = True,
 ) -> dict[str, Any]:
     """A biblioteca do usuário, com o veredito de importação por jogo.
@@ -179,13 +306,22 @@ def biblioteca(
     `buscar_uploads=False` devolve só a lista de jogos — útil para a tela
     abrir rápido quando a biblioteca é grande, porque cada jogo é uma
     requisição extra.
+
+    ## `so_arm64` mudou de padrão, e o motivo é medido
+
+    Era `True`, e isso **escondia tudo**: a API v1 não informa arquitetura
+    (medido em 01/12/2026 — ver `PISTAS_ARM64`), então nenhum upload casava com
+    "arm64" e todo jogo caía em "sem build ARM64", inclusive os que têm.
+
+    O padrão agora é `False`: entra todo jogo com build **Linux** (isso é fato,
+    vem de `p_linux`), e cada upload leva `arquitetura` — `arm64`, `arm32`,
+    `x86` ou `desconhecida` — inferida do nome. Quem quiser só o declarado
+    passa `so_arm64=True` e recebe a lista curta, sabendo que ela é curta.
     """
     jogos: list[Jogo] = []
     truncada = False
     for pagina in range(1, PAGINAS_MAX + 1):
-        doc = _http_json(
-            f"{base}/my-games?page={pagina}", api_key
-        )
+        doc = _http_json(rota(api_key, f"my-games?page={pagina}", base=base), api_key)
         lote = doc.get("games") or []
         if not isinstance(lote, list):
             raise ErroItch("a resposta de /my-games não trouxe 'games' como lista")
@@ -210,10 +346,14 @@ def biblioteca(
     if buscar_uploads:
         for jogo in jogos:
             todos = uploads(jogo.id, api_key, base=base)
-            jogo.uploads = [u for u in todos if u.linux_arm64] if so_arm64 else todos
+            # Filtro por **plataforma** (fato). A arquitetura não filtra: ela é
+            # anotada, e quem decide é o usuário — ver a docstring.
+            jogo.uploads = [u for u in todos if u.linux]
+            if so_arm64:
+                jogo.uploads = [u for u in jogo.uploads if u.arm64]
 
     importaveis = [j for j in jogos if j.importavel]
-    sem_arm64 = [j for j in jogos if not j.importavel]
+    sem_linux = [j for j in jogos if not j.importavel]
 
     return {
         "total": len(jogos),
@@ -228,6 +368,11 @@ def biblioteca(
                         "id": u.id,
                         "arquivo": u.nome,
                         "plataformas": u.plataformas,
+                        "canal": u.canal,
+                        # `arm64` é **pista** pelo nome, não declaração da API.
+                        # A tela diz isso; o campo leva o nome `arquitetura`
+                        # para não virar fato por descuido.
+                        "arquitetura": u.arquitetura,
                         "bytes": u.tamanho,
                     }
                     for u in j.uploads
@@ -237,7 +382,11 @@ def biblioteca(
         ],
         # A lista do que **não** dá para importar é o que evita a pergunta
         # "por que este jogo não aparece?". Silêncio aqui é o defeito.
-        "sem_build_arm64": [{"id": j.id, "titulo": j.titulo} for j in sem_arm64],
+        #
+        # A chave mudou junto com o critério: antes era "sem build ARM64", e o
+        # critério agora é plataforma, não arquitetura. Manter o nome antigo
+        # faria a tela dizer uma coisa e o dado outra.
+        "sem_build_linux": [{"id": j.id, "titulo": j.titulo} for j in sem_linux],
     }
 
 
@@ -248,7 +397,7 @@ def baixar(upload_id: int, api_key: str, *, base: str = BASE_PADRAO) -> str:
     chave junto, e é isso que permite o `curl`/`urlopen` do download sem
     espalhar a credencial num histórico de shell.
     """
-    doc = _http_json(f"{base}/uploads/{upload_id}/download", api_key)
+    doc = _http_json(rota(api_key, f"upload/{upload_id}/download", base=base), api_key)
     url = doc.get("url")
     if not isinstance(url, str) or not url.startswith("https://"):
         # `http://` ou ausente: um endereço que não é https não pode ser o
@@ -273,6 +422,7 @@ __all__ = [
     "PLATAFORMA_OK",
     "Upload",
     "baixar",
+    "rota",
     "biblioteca",
     "normalizar",
     "uploads",

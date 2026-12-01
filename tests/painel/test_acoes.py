@@ -433,6 +433,98 @@ class TestItchImportar(unittest.TestCase):
             self.assertEqual(ficha["membros"][0], "metadata.json")
             self.assertEqual(ficha["origem"], "sideload", "sem .sig: não é pacote da loja")
 
+    def _servir(self, dados: bytes):
+        """Sobe um servidor local que devolve `dados` e o desliga no fim."""
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(dados)))
+                self.end_headers()
+                self.wfile.write(dados)
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        return srv, f"http://127.0.0.1:{srv.server_address[1]}/jogo.zip"
+
+    def _zip_com_elf(self, pasta: Path, maquina: bytes) -> bytes:
+        """Zip com um ELF mínimo — só o cabeçalho, que é o que se lê."""
+        import zipfile
+
+        alvo = pasta / f"jogo-{maquina.hex()}.zip"
+        cabecalho = (
+            b"\x7fELF\x02\x01\x01\x00" + b"\x00" * 10 + maquina + b"\x00" * 30
+        )
+        with zipfile.ZipFile(alvo, "w") as z:
+            info = zipfile.ZipInfo("Jogo/jogo.bin")
+            info.external_attr = 0o755 << 16
+            z.writestr(info, cabecalho)
+        return alvo.read_bytes()
+
+    def test_binario_x86_64_e_recusado_antes_de_virar_cartao(self):
+        """O defeito: o pacote dizia `aarch64` embrulhando um ELF x86-64.
+
+        Medido em 01/12/2026 num upload real do itch: o import gerou o
+        `.giochi` com `arch: aarch64` e o binário era x86-64 — no console,
+        cartão que abre e morre. Agora a recusa acontece aqui, com o nome do
+        jogo, antes de a capa ser gerada.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            dados = self._zip_com_elf(raiz, b"\x3e\x00")
+            srv, url = self._servir(dados)
+            try:
+                with mock.patch("giochi_store.itch.baixar", return_value=url):
+                    with self.assertRaises(acoes.ErroDeAcao) as ctx:
+                        acoes.itch_importar(10, "chave", str(raiz / "saida"),
+                                            titulo="Jogo de PC")
+            finally:
+                srv.shutdown()
+                srv.server_close()
+            texto = str(ctx.exception)
+            self.assertIn("x86_64", texto)
+            self.assertIn("Jogo de PC", texto)
+            self.assertFalse((raiz / "saida" / "jogo-de-pc.giochi").exists(),
+                             "gerou pacote mesmo recusando")
+
+    def test_binario_aarch64_e_aceito(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            dados = self._zip_com_elf(raiz, b"\xb7\x00")
+            srv, url = self._servir(dados)
+            try:
+                with mock.patch("giochi_store.itch.baixar", return_value=url):
+                    r = acoes.itch_importar(10, "chave", str(raiz / "saida"),
+                                            titulo="Jogo Arm")
+            finally:
+                srv.shutdown()
+                srv.server_close()
+            self.assertEqual(r["arquitetura"], "aarch64", "leu o ELF, não presumiu")
+            self.assertEqual(r["aviso"], "")
+            ficha = acoes.ficha(r["arquivo"])
+            self.assertEqual(ficha["metadata"]["arch"], "aarch64")
+
+    def test_entrypoint_script_avisa_que_a_arquitetura_nao_foi_medida(self):
+        """Script não tem ELF para ler — e a resposta diz isso em vez de calar."""
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            dados = self._zip(raiz).read_bytes()
+            srv, url = self._servir(dados)
+            try:
+                with mock.patch("giochi_store.itch.baixar", return_value=url):
+                    r = acoes.itch_importar(10, "chave", str(raiz / "saida"),
+                                            titulo="Script")
+            finally:
+                srv.shutdown()
+                srv.server_close()
+            self.assertIsNone(r["arquitetura"], "mediu arquitetura de um script?")
+            self.assertIn("script", r["aviso"])
+
     def test_sem_executavel_falha_listando_o_que_havia(self):
         import threading
         import zipfile
