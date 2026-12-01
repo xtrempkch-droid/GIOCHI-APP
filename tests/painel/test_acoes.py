@@ -299,6 +299,35 @@ class TestEnviar(unittest.TestCase):
             self.assertIn("ssh", str(ctx.exception))
             self.assertIn("cartao", str(ctx.exception))
 
+    def test_modo_ssh_recusa_pacote_sem_assinatura_sem_consentimento(self):
+        """Importado do itch.io não tem `.sig` — e o aparelho recusa por padrão.
+
+        O painel não pode instalar conteúdo de terceiro só porque o usuário
+        clicou "Enviar": quem instala sem procedência verificada tem de dizer
+        que aceita. Sem o consentimento, o erro **ensina** a opção.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            pacote = self._pacote(Path(tmp))
+            with mock.patch.object(acoes, "raiz_do_repo", return_value=Path("/repo")):
+                with mock.patch.object(acoes, "_executar") as executar:
+                    with self.assertRaises(acoes.ErroDeAcao) as ctx:
+                        acoes.enviar(str(pacote), modo="ssh")
+            self.assertIn("não tem assinatura", str(ctx.exception))
+            self.assertIn("--aceitar-sideload", str(ctx.exception))
+            executar.assert_not_called()
+
+    def test_modo_ssh_com_consentimento_passa_a_opcao_ao_aparelho(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pacote = self._pacote(Path(tmp))
+            with mock.patch.object(acoes, "raiz_do_repo", return_value=Path("/repo")):
+                with mock.patch.object(
+                    acoes, "_executar", return_value={"ok": True, "modo": "ssh"}
+                ) as executar:
+                    acoes.enviar(str(pacote), modo="ssh", aceitar_sideload=True)
+            comando = executar.call_args[0][0]
+            self.assertIn("--aceitar-sideload", comando)
+            self.assertEqual(comando[-1], str(pacote), "o pacote é o último argumento")
+
     def test_modo_cartao_copia_e_diz_que_ainda_falta_extrair(self):
         # Sem cartão de verdade: `descobrir` devolve o destino do teste. O que
         # se prova aqui é a frase — copiar não é instalar, e a interface não
@@ -350,7 +379,9 @@ class TestEnviar(unittest.TestCase):
                 return {"ok": True, "modo": modo, "codigo": 0, "saida": "", "erro": ""}
 
             with mock.patch.object(acoes, "_executar", side_effect=falso):
-                acoes.enviar(str(pacote), modo="ssh", host="10.55.0.2")
+                acoes.enviar(
+                    str(pacote), modo="ssh", host="10.55.0.2", aceitar_sideload=True
+                )
 
             self.assertEqual(capturado["ambiente"].get("GIOCHI_DEVICE"), "10.55.0.2")
             self.assertIn("instalar-pacote", " ".join(capturado["comando"]))

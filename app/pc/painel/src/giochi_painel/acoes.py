@@ -863,7 +863,13 @@ def _pacote_giochi(caminho: str) -> Path:
     return p
 
 
-def enviar(pacote: str, modo: str = "ssh", host: str | None = None) -> dict[str, Any]:
+def enviar(
+    pacote: str,
+    modo: str = "ssh",
+    host: str | None = None,
+    *,
+    aceitar_sideload: bool = False,
+) -> dict[str, Any]:
     """Leva um `.giochi` ao console, e diz **o que** aconteceu.
 
     ## Por que dois modos, e por que só um instala
@@ -897,7 +903,21 @@ def enviar(pacote: str, modo: str = "ssh", host: str | None = None) -> dict[str,
                 "o modo ssh precisa do repositório (scripts/aparelho.sh não acompanha o .pyz);"
                 " use --modo cartao ou rode a partir do clone"
             )
-        comando = ["bash", str(raiz / "scripts" / "aparelho.sh"), "instalar-pacote", str(arquivo)]
+        # Pacote sem `.manifest.json` é conteúdo de terceiro (jogo do itch.io
+        # empacotado aqui). O aparelho recusa por padrão, e é o certo — então
+        # quem instala tem de **dizer** que aceita. Silenciar aqui faria a tela
+        # instalar sem procedência verificada sem nunca avisar.
+        sem_assinatura = not Path(str(arquivo) + ".manifest.json").is_file()
+        if sem_assinatura and not aceitar_sideload:
+            raise ErroDeAcao(
+                f"{arquivo.name} não tem assinatura (é conteúdo de terceiro). "
+                "Confirme a instalação assim mesmo: a estrutura será conferida, a "
+                "procedência não (--aceitar-sideload)."
+            )
+        comando = ["bash", str(raiz / "scripts" / "aparelho.sh"), "instalar-pacote"]
+        if aceitar_sideload:
+            comando.append("--aceitar-sideload")
+        comando.append(str(arquivo))
         ambiente = dict(os.environ)
         if host:
             ambiente["GIOCHI_DEVICE"] = host

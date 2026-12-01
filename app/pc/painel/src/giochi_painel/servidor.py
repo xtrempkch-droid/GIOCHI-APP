@@ -189,6 +189,7 @@ class Handler(BaseHTTPRequestHandler):
                     pacote=str(dados.get("pacote", "")),
                     modo=str(dados.get("modo", "ssh")),
                     host=(dados.get("host") or None),
+                    aceitar_sideload=bool(dados.get("aceitar_sideload", False)),
                 ))
             else:
                 self._json(404, {"erro": f"rota desconhecida: {url.path}"})

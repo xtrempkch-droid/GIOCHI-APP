@@ -149,7 +149,8 @@ async function listarPacotes() {
             <td class="acoes">
               <button class="mini" data-ficha="${escapar(p.arquivo)}">Ficha</button>
               ${p.ok
-                ? `<button class="mini" data-enviar="${escapar(p.arquivo)}">Enviar</button>`
+                ? `<button class="mini" data-enviar="${escapar(p.arquivo)}"
+                     data-origem="${escapar(p.origem)}">Enviar</button>`
                 : ""}
             </td>
           </tr>`)
@@ -163,7 +164,8 @@ async function listarPacotes() {
       // Os botões nascem com o HTML: delegação no container evita religar o
       // listener a cada "Listar", que era o caminho para um handler duplicado.
       $("lista").querySelectorAll("[data-enviar]").forEach((botao) => {
-        botao.addEventListener("click", () => enviar(r.pasta, botao.dataset.enviar, botao));
+        botao.addEventListener("click", () =>
+          enviar(r.pasta, botao.dataset.enviar, botao, botao.dataset.origem));
       });
       $("lista").querySelectorAll("[data-ficha]").forEach((botao) => {
         botao.addEventListener("click", () => mostrarFicha(r.pasta, botao.dataset.ficha, botao));
@@ -228,11 +230,25 @@ async function mostrarFicha(pasta, arquivo, botao) {
 // `pasta` vem da própria resposta de `/api/pacotes`: o servidor validou que ela
 // existe e leu os pacotes de lá. Recalcular o caminho aqui criaria uma segunda
 // regra de onde os `.giochi` moram.
-async function enviar(pasta, arquivo, botao) {
+async function enviar(pasta, arquivo, botao, origem) {
   const destino = $("envio");
   const modo = $("modo").value;
   const host = $("host").value.trim();
   const caminho = `${pasta.replace(/\/+$/, "")}/${arquivo}`;
+
+  // Pacote importado do itch.io sai **sem** `.sig` (é conteúdo de terceiro) e o
+  // console recusa por padrão. A pergunta é o consentimento: a estrutura será
+  // conferida, a procedência não. `origem` vem da listagem — o servidor já
+  // decidiu se o pacote é da loja ou sideload, e repetir a conta aqui criaria
+  // uma segunda regra para a mesma pergunta.
+  let aceitar = false;
+  if (origem !== "loja") {
+    aceitar = confirm(
+      `${arquivo} não tem assinatura (conteúdo de terceiro).\n\n` +
+      "Instalar assim mesmo? A estrutura do pacote será conferida; a procedência não."
+    );
+    if (!aceitar) return status("envio cancelado", "erro-min");
+  }
 
   botao.disabled = true;
   status(modo === "ssh" ? "enviando por SSH…" : "copiando para o cartão…");
@@ -240,7 +256,7 @@ async function enviar(pasta, arquivo, botao) {
     const r = await api("/api/enviar", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pacote: caminho, modo, host }),
+      body: JSON.stringify({ pacote: caminho, modo, host, aceitar_sideload: aceitar }),
     });
     const classe = r.ok ? "ok" : "erro";
     const detalhe = r.modo === "ssh"
