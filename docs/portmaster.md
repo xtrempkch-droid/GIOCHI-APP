@@ -9,11 +9,10 @@
 > — `entrypoint` tem de começar em `bin/`, o `metadata.json` precisa dos seis
 > campos obrigatórios, a marca `.portmaster-port` é o que permite podar sem
 > tocar no que não é nosso, e o `--rodar` só funciona porque o launcher morre de
-> `SIGTERM` (§3b). O pedido 3 está feito **no aparelho** (§3c) e o **formato
-> de sideload** está pronto no PC (`app/store`, §7) — falta declarar o PortMaster
-> no manifesto de terceiro quando o `.zip` for publicado. O pedido 2 (`args` no
-> `Alvo` e aba "Ports" própria) foi recusado por ora, com o custo de cada
-> caminho medido.
+> `SIGTERM` (§3b). O pedido 3 está feito **no aparelho** (§3c) e **no PC**
+> (`app/store`, §7): o PortMaster está declarado no manifesto de terceiro, com
+> URL e SHA-256 medidos do artefato publicado. O pedido 2 (`args` no `Alvo` e
+> aba "Ports" própria) foi recusado por ora, com o custo de cada caminho medido.
 >
 > Guia do sistema: `docs/evaluacao-portmaster.md` e `docs/entrada-para-equipes.md`
 > no **GIOCHI-SYSTEM** (somente leitura — §1.1 do `AGENTS.md`).
@@ -335,7 +334,7 @@ ssh root@<ip> 'SDL_VIDEODRIVER=dummy /opt/giochi/apps/launcher/bin/giochi-launch
 | formato do alvo sem mudar o launcher | **feito** — wrapper em `bin/`, sem `args` no `Alvo` |
 | aba "Ports" própria e `args` no `Alvo` | **não feito** — é UX; a aba Apps já mostra os ports, e `args` mexe no contrato do `Alvo` sem necessidade hoje |
 | a GUI do PortMaster na aba Apps | **feito** (§3c) — cartão próprio, com crédito, aberto por `giochi-ports --liberar-drm` |
-| PortMaster como item da **loja do PC** (`app/store`) | **formato pronto** (27/11/2026) — `sideload.json` → chave `sideload` do `store.json`, separada de `itens`; `giochi-store instalar` recusa pacote sem `.sig` sem `--aceitar-sideload` e o painel mostra a coluna **origem**. Falta **declarar o PortMaster** nesse manifesto quando o `.zip` for publicado (§7.1) |
+| PortMaster como item da **loja do PC** (`app/store`) | **feito** (01/12/2026) — `sideload.json` → chave `sideload` do `store.json`, separada de `itens`; `giochi-store instalar` recusa pacote sem `.sig` sem `--aceitar-sideload`; o painel mostra a coluna **origem**; e o PortMaster está declarado em `app/store/sideload.exemplo.json`, com URL e SHA-256 medidos (§7.1) |
 | assinatura dos ports | **não existe, de propósito** — port é código de terceiro; o que o sistema garante é o sandbox, não o conteúdo |
 
 Dois detalhes do sistema que quem for instalar por outro caminho precisa
@@ -348,7 +347,7 @@ repetir, medidos pela equipe do System:
 2. O zip do PortMaster sai com modo `600` sob `umask 077`; `entrypoint` `.sh`
    precisa de `+x` e shebang.
 
-## 7.1 O manifesto de sideload — o formato que falta só preencher
+## 7.1 O manifesto de sideload — o formato, e o PortMaster declarado
 
 O `app/store` ganhou a distinção que o pedido 3 da issue #2 exige, e ela é
 **mecânica**, não de disciplina:
@@ -367,9 +366,9 @@ dist/pacotes/
     "id": "portmaster",
     "titulo": "PortMaster",
     "developer": "PortsMaster (comunidade)",
-    "url": "https://github.com/PortsMaster/PortMaster-New/releases/download/<tag>/PortMaster.zip",
-    "sha256": "<64 hex do .zip>",
-    "tamanho_bytes": 25800000,
+    "url": "https://github.com/PortsMaster/PortMaster-GUI/releases/download/2026.11.17-0700/PortMaster.zip",
+    "sha256": "d96a921ed3110f3c1b56b1f5b88d34539241723bd2fb003f29edbce5402a4fef",
+    "tamanho_bytes": 24642993,
     "destino": "ports",
     "licenca": "GPL-2.0 / LGPL-2.1 dentro",
     "aviso": "codigo de terceiro sem assinatura; roda em sandbox (bwrap, rootfs ro)"
@@ -391,6 +390,27 @@ E o `instalar` fecha o outro lado: pacote sem `.sig` é pulado com
 `SIDELOAD ... sem .sig — nao instala sem --aceitar-sideload`, e só entra com a
 bandeira. Copiar em silêncio era o defeito, não o comportamento.
 
-**O que falta é uma linha de dados, não código**: declarar o PortMaster nesse
-manifesto quando o `.zip` estiver publicado. A medição do `.zip` (24,6 MB) e da
-licença está na issue #2.
+**O PortMaster está declarado** em [`app/store/sideload.exemplo.json`][exemplo]
+— copie o arquivo para `dist/pacotes/sideload.json` quando montar a pasta de
+pacotes. O teste `test_exemplo_do_portmaster_e_valido` passa o exemplo pelo
+**mesmo leitor** que o usuário usa: um manifesto inválido no repositório seria
+descoberto só na hora da cópia, que é tarde.
+
+### De qual repositório vem o `.zip` — a distinção que custou uma rodada
+
+Há **dois** `PortMaster.zip` com nomes iguais e conteúdos diferentes, e o
+manifesto aponta para o segundo:
+
+| Origem | Tamanho | O que é |
+| --- | --- | --- |
+| release de `PortMaster-New` | 12.572.411 bytes | **bootstrap** de 29 arquivos (o `PortMaster.sh` que baixa o resto) |
+| release de `PortMaster-GUI` | **24.642.993 bytes** | o pacote completo que o `pugwash` usa — `runtimes/`, `pysdl2`, `gamecontrollerdb.txt` |
+
+O número de 24,6 MB medido na issue #2 é o do **pacote completo**. Medido em
+01/12/2026 conferindo o `digest` do asset na API do GitHub e o SHA-256 do
+arquivo local: os dois dão `d96a921e…`. Fixar o pacote **completo** importa
+porque o destino é `/user/ports`: um bootstrap exigiria rede no aparelho para
+buscar o que falta, e a loja promete entregar o pacote pronto (é a arquitetura
+do §0).
+
+[exemplo]: https://github.com/xtrempkch-droid/GIOCHI-APP/blob/main/app/store/sideload.exemplo.json

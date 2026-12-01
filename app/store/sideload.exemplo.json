@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0",
+  "itens": [
+    {
+      "id": "portmaster",
+      "titulo": "PortMaster",
+      "developer": "PortsMaster (comunidade)",
+      "url": "https://github.com/PortsMaster/PortMaster-GUI/releases/download/2026.11.17-0700/PortMaster.zip",
+      "sha256": "d96a921ed3110f3c1b56b1f5b88d34539241723bd2fb003f29edbce5402a4fef",
+      "tamanho_bytes": 24642993,
+      "destino": "ports",
+      "licenca": "GPL-2.0 / LGPL-2.1 dentro",
+      "aviso": "codigo de terceiro sem assinatura; roda em sandbox (bwrap, rootfs ro)"
+    }
+  ]
+}

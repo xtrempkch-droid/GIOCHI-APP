@@ -923,7 +923,7 @@ versões que foram de fato compiladas; o CI usa `--locked`.
 | app `image` que não seja shell | **existe**: `musica` (§7) |
 | ports do PortMaster na aba Apps | **feito** (26/11/2026) — cartão por port, lançado por `giochi-ports` (§6.11) |
 | a GUI do PortMaster na aba Apps | **feito** (26/11/2026) — cartão `portmaster`, com crédito no título/metadata/script, aberto por `giochi-ports --liberar-drm` (§6.11) |
-| PortMaster como item da **loja do PC** (`app/store`), declarado **sideload** | **feito o formato** (27/11/2026): `sideload.json` ao lado dos pacotes vira a chave `sideload` do `store.json`, separada de `itens`, e `instalar` recusa pacote sem `.sig` sem `--aceitar-sideload`. Falta só **listar o PortMaster** nesse manifesto quando o pacote for publicado |
+| PortMaster como item da **loja do PC** (`app/store`), declarado **sideload** | **feito** (01/12/2026): `sideload.json` ao lado dos pacotes vira a chave `sideload` do `store.json`, separada de `itens`; `instalar` recusa pacote sem `.sig` sem `--aceitar-sideload`; e o PortMaster está **declarado** em `app/store/sideload.exemplo.json` (URL, SHA-256 e tamanho do pacote completo do `PortMaster-GUI` 2026.11.17-0700, 24.642.993 bytes) |
 | aba "Ports" própria e `args` no `Alvo` | **não feito** — é UX; a aba Apps já mostra os ports |
 | partição de dados (`/user` = p3 `GIOCHI_USER`) | **feita no Giochi System** (`S20userdata`, commit `43e52a5`) — a imagem medida em 27/11/2026 ainda é anterior; o app não monta `/user` e o diagnóstico diz qual dos dois mundos está no cartão (`docs/cartao-sd.md`) |
 | migrar jogos de `/user/apps` para `/user/games` | **manual** — feito no R35S em 15/11/2026; um `scripts/migrar-raizes.sh` evitaria repetir |

@@ -146,7 +146,10 @@ O manifesto de terceiro é um `sideload.json` ao lado dos pacotes, validado
 **campo por campo**: `https` obrigatório (a loja recusa `http`), `sha256` de 64
 hex, `licenca` e `aviso` não vazios, e campo desconhecido é **erro** — `sha` no
 lugar de `sha256` seria ignorado em silêncio e o item passaria sem hash. O
-formato está em [portmaster.md](portmaster.md) §7.
+PortMaster já está declarado em
+[`app/store/sideload.exemplo.json`](../app/store/sideload.exemplo.json), com URL
+e SHA-256 medidos; copie para `dist/pacotes/sideload.json`. O formato está em
+[portmaster.md](portmaster.md) §7.
 
 ## Espaço: a pergunta é sobre `/user`, não sobre `/`
 

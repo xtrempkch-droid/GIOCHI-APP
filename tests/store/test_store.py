@@ -191,6 +191,16 @@ class TestManifestoSideload(unittest.TestCase):
             with self.assertRaises(sideload.SideloadError):
                 sideload.ler(arquivo)
 
+    def test_exemplo_do_portmaster_e_valido(self):
+        # O que esta' no repositorio tem de passar pelo mesmo leitor que o
+        # usuario usa: um exemplo invalido so' seria descoberto na copia.
+        raiz = Path(__file__).resolve().parents[2]
+        itens = sideload.ler(raiz / "app" / "store" / "sideload.exemplo.json")
+        self.assertEqual([i["id"] for i in itens], ["portmaster"])
+        self.assertEqual(itens[0]["destino"], "ports")
+        self.assertEqual(itens[0]["origem"], sideload.ORIGEM)
+        self.assertFalse(itens[0]["assinado"])
+
 
 class TestEspaco(unittest.TestCase):
     def test_le_a_particao_do_caminho(self):
