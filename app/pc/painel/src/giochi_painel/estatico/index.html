@@ -52,6 +52,23 @@
       <input id="origem" placeholder="pasta com .giochi" autocomplete="off">
       <button id="btn-pacotes">Listar</button>
     </div>
+
+    <!-- Envio: as duas formas são diferentes, e a interface diz qual instala. -->
+    <div class="linha">
+      <label>Console (opcional)
+        <input id="host" placeholder="10.55.0.2 — vazio descobre sozinho" autocomplete="off">
+      </label>
+      <label>Modo
+        <select id="modo">
+          <option value="ssh">SSH — instala agora</option>
+          <option value="cartao">Cartão — o aparelho extrai no boot</option>
+        </select>
+      </label>
+    </div>
+    <p class="dica">Copiar o <code>.giochi</code> para o cartão <strong>não instala</strong>:
+    o launcher procura diretórios em <code>/user/games</code>, e quem extrai é o
+    aparelho. O modo SSH verifica, envia, extrai e republica o catálogo.</p>
+
     <div id="lista" class="saida"></div>
   </section>
 

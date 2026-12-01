@@ -143,6 +143,25 @@ class TestApi(ServidorDeTeste):
         self.assertEqual(ctx.exception.code, 400)
         ctx.exception.close()
 
+    def test_enviar_pacote_inexistente_devolve_400(self):
+        # Erro de entrada (o arquivo não está lá) é 400: a requisição em si está
+        # errada. Falha do console é outra coisa, e a rota devolve 200 com
+        # `ok: false` para não perder a saída do comando.
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            self.post("/api/enviar", {"pacote": "/nao/existe.giochi"})
+        self.assertEqual(ctx.exception.code, 400)
+        self.assertIn("não encontrado", ctx.exception.read().decode("utf-8"))
+        ctx.exception.close()
+
+    def test_enviar_modo_invalido_explica_os_dois_validos(self):
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            self.post("/api/enviar", {"pacote": "/tmp/x.giochi", "modo": "usb"})
+        self.assertEqual(ctx.exception.code, 400)
+        corpo = ctx.exception.read().decode("utf-8")
+        self.assertIn("ssh", corpo)
+        self.assertIn("cartao", corpo)
+        ctx.exception.close()
+
     def test_rota_desconhecida_devolve_404(self):
         with self.assertRaises(urllib.error.HTTPError) as ctx:
             self.post("/api/nao-existe", {})

@@ -155,6 +155,16 @@ class Handler(BaseHTTPRequestHandler):
                     saida=str(dados.get("saida", "")),
                     chave=(dados.get("chave") or None),
                 ))
+            elif url.path == "/api/enviar":
+                # Falha de envio é **200 com `ok: false`**, não 500: o pedido
+                # estava certo e o console não respondeu — a interface precisa
+                # da saída do comando para dizer o motivo, e derrubar com 500
+                # perderia justamente isso.
+                self._json(200, acoes.enviar(
+                    pacote=str(dados.get("pacote", "")),
+                    modo=str(dados.get("modo", "ssh")),
+                    host=(dados.get("host") or None),
+                ))
             else:
                 self._json(404, {"erro": f"rota desconhecida: {url.path}"})
         except acoes.ErroDeAcao as exc:

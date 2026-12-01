@@ -146,13 +146,22 @@ async function listarPacotes() {
             <td class="${p.origem === "loja" ? "ok-min" : "aviso-min"}">${escapar(rotuloOrigem(p))}</td>
             <td class="${p.ok ? "ok-min" : "erro-min"}">${p.ok ? "ok" : escapar(p.motivo || "recusado")}</td>
             <td class="mono">${escapar(p.sha256.slice(0, 12))}…</td>
+            <td>${p.ok
+              ? `<button class="mini" data-enviar="${escapar(p.arquivo)}">Enviar</button>`
+              : `<span class="dica">—</span>`}</td>
           </tr>`)
         .join("");
       $("lista").innerHTML = `
         <table>
-          <thead><tr><th>app</th><th>versão</th><th>runtime</th><th>origem</th><th>estado</th><th>sha256</th></tr></thead>
+          <thead><tr><th>app</th><th>versão</th><th>runtime</th><th>origem</th><th>estado</th><th>sha256</th><th></th></tr></thead>
           <tbody>${linhas}</tbody>
-        </table>`;
+        </table>
+        <div id="envio" class="saida"></div>`;
+      // Os botões nascem com o HTML: delegação no container evita religar o
+      // listener a cada "Listar", que era o caminho para um handler duplicado.
+      $("lista").querySelectorAll("[data-enviar]").forEach((botao) => {
+        botao.addEventListener("click", () => enviar(r.pasta, botao.dataset.enviar, botao));
+      });
     }
     status(`${r.pacotes.length} pacote(s)`);
   } catch (e) {
@@ -160,6 +169,45 @@ async function listarPacotes() {
     status("erro", "erro-min");
   } finally {
     $("btn-pacotes").disabled = false;
+  }
+}
+
+// ── enviar ────────────────────────────────────────────────
+//
+// `pasta` vem da própria resposta de `/api/pacotes`: o servidor validou que ela
+// existe e leu os pacotes de lá. Recalcular o caminho aqui criaria uma segunda
+// regra de onde os `.giochi` moram.
+async function enviar(pasta, arquivo, botao) {
+  const destino = $("envio");
+  const modo = $("modo").value;
+  const host = $("host").value.trim();
+  const caminho = `${pasta.replace(/\/+$/, "")}/${arquivo}`;
+
+  botao.disabled = true;
+  status(modo === "ssh" ? "enviando por SSH…" : "copiando para o cartão…");
+  try {
+    const r = await api("/api/enviar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pacote: caminho, modo, host }),
+    });
+    const classe = r.ok ? "ok" : "erro";
+    const detalhe = r.modo === "ssh"
+      ? `<div class="dica" style="margin:6px 0 0">código ${r.codigo}</div>
+         <pre class="mono saida-comando">${escapar(r.saida || r.erro || "(sem saída)")}</pre>`
+      : `<div class="dica" style="margin:6px 0 0">${escapar(r.detalhe || "")}</div>`;
+    destino.innerHTML = `
+      <div class="veredito ${classe}">
+        <strong>${r.ok ? "enviado" : "não enviado"}</strong> — ${escapar(r.modo)}
+        ${detalhe}
+      </div>`;
+    status(r.ok ? "enviado" : "erro no envio", r.ok ? "" : "erro-min");
+  } catch (e) {
+    destino.innerHTML = `<div class="veredito erro"><strong>erro</strong>
+      <div class="dica" style="margin:6px 0 0">${escapar(e.message)}</div></div>`;
+    status("erro", "erro-min");
+  } finally {
+    botao.disabled = false;
   }
 }
 

@@ -11,9 +11,11 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from giochi_forge.package import generate_keypair
 from giochi_painel import acoes
+from giochi_store import destino as giochi_store_destino
 
 RAIZ = Path(__file__).resolve().parents[2]
 
@@ -206,6 +208,115 @@ class TestDestinos(unittest.TestCase):
             self.assertIn("livre_bytes", d)
             self.assertGreater(d["total_bytes"], 0)
             self.assertLessEqual(d["livre_bytes"], d["total_bytes"])
+
+
+class TestEnviar(unittest.TestCase):
+    """O botão "Enviar" — e a diferença entre copiar e instalar.
+
+    Copiar o `.giochi` para `<cartão>/games` **não instala**: o launcher procura
+    diretórios em `/user/games`, e quem extrai é o aparelho. O painel oferece os
+    dois modos e diz qual instala; estes testes prendem a distinção.
+    """
+
+    def _pacote(self, pasta: Path) -> Path:
+        alvo = pasta / "app-teste.giochi"
+        dados = json.dumps({
+            "title": "App de Teste",
+            "developer": "Teste",
+            "version": "1.0.0",
+            "arch": "aarch64",
+            "runtime": "native",
+            "entrypoint": "bin/app",
+        }).encode("utf-8")
+        import io
+        import tarfile
+        with tarfile.open(alvo, "w") as tar:
+            info = tarfile.TarInfo("metadata.json")
+            info.size = len(dados)
+            tar.addfile(info, io.BytesIO(dados))
+        return alvo
+
+    def test_arquivo_que_nao_e_giochi_e_erro_de_entrada(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            outro = Path(tmp) / "qualquer.zip"
+            outro.write_bytes(b"x")
+            with self.assertRaises(acoes.ErroDeAcao) as ctx:
+                acoes.enviar(str(outro))
+            self.assertIn(".giochi", str(ctx.exception))
+
+    def test_pacote_inexistente_diz_o_caminho_resolvido(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(acoes.ErroDeAcao) as ctx:
+                acoes.enviar(str(Path(tmp) / "nao-existe.giochi"))
+            self.assertIn("não encontrado", str(ctx.exception))
+
+    def test_modo_desconhecido_e_recusado_com_os_validos(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pacote = self._pacote(Path(tmp))
+            with self.assertRaises(acoes.ErroDeAcao) as ctx:
+                acoes.enviar(str(pacote), modo="ftp")
+            # A mensagem tem de dizer o que serve, senão o usuário adivinha.
+            self.assertIn("ssh", str(ctx.exception))
+            self.assertIn("cartao", str(ctx.exception))
+
+    def test_modo_cartao_copia_e_diz_que_ainda_falta_extrair(self):
+        # Sem cartão de verdade: `descobrir` devolve o destino do teste. O que
+        # se prova aqui é a frase — copiar não é instalar, e a interface não
+        # pode deixar o usuário achar que está pronto.
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            pacote = self._pacote(raiz)
+            destino_fake = raiz / "cartao"
+            (destino_fake / "games").mkdir(parents=True)
+            alvo = giochi_store_destino.Destino(destino_fake, "manual")
+
+            with mock.patch.object(acoes.destino_mod, "descobrir", return_value=alvo):
+                r = acoes.enviar(str(pacote), modo="cartao")
+
+            self.assertTrue(r["ok"], r)
+            self.assertEqual(r["modo"], "cartao")
+            self.assertTrue((destino_fake / "games" / "app-teste.giochi").is_file())
+            self.assertIn("extrai", r["detalhe"])
+            self.assertIn("ssh", r["detalhe"])
+
+    def test_raiz_do_repo_e_encontrada_no_clone(self):
+        raiz = acoes.raiz_do_repo()
+        self.assertIsNotNone(raiz, "rodando do clone, scripts/aparelho.sh existe")
+        self.assertTrue((raiz / "scripts" / "aparelho.sh").is_file())
+
+    def test_sem_repositorio_o_modo_ssh_explica_em_vez_de_estourar(self):
+        # No `.pyz` não existe `scripts/aparelho.sh` ao lado: `raiz_do_repo`
+        # devolve None. O modo ssh tem de dizer isso — e apontar a saída —, não
+        # falhar com FileNotFoundError num caminho interno do zip.
+        with tempfile.TemporaryDirectory() as tmp:
+            pacote = self._pacote(Path(tmp))
+            with mock.patch.object(acoes, "raiz_do_repo", return_value=None):
+                with self.assertRaises(acoes.ErroDeAcao) as ctx:
+                    acoes.enviar(str(pacote), modo="ssh")
+            texto = str(ctx.exception)
+            self.assertIn("cartao", texto)
+            self.assertIn("repositório", texto)
+
+    def test_modo_ssh_carrega_o_host_no_ambiente(self):
+        # `GIOCHI_DEVICE` é a variável que o `aparelho.sh` consulta; o painel não
+        # pode inventar uma segunda forma de escolher o alvo.
+        with tempfile.TemporaryDirectory() as tmp:
+            pacote = self._pacote(Path(tmp))
+            capturado = {}
+
+            def falso(comando, ambiente, modo):
+                capturado["comando"] = comando
+                capturado["ambiente"] = ambiente
+                return {"ok": True, "modo": modo, "codigo": 0, "saida": "", "erro": ""}
+
+            with mock.patch.object(acoes, "_executar", side_effect=falso):
+                acoes.enviar(str(pacote), modo="ssh", host="10.55.0.2")
+
+            self.assertEqual(capturado["ambiente"].get("GIOCHI_DEVICE"), "10.55.0.2")
+            self.assertIn("instalar-pacote", " ".join(capturado["comando"]))
+            # Lista de argumentos, nunca string com `shell=True`: caminho com
+            # espaço quebraria o comando.
+            self.assertIsInstance(capturado["comando"], list)
 
 
 if __name__ == "__main__":

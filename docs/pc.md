@@ -274,12 +274,22 @@ pode comprar.
    qualquer resolve um domínio para o loopback e fala com o painel (*DNS
    rebinding*). Caminhos estáticos recusam `..` antes de tocar no disco.
 
-### O que o painel não faz
+### O que o painel faz, e o que ele ainda não faz
 
-- **Não instala no aparelho.** Enviar o pacote é `aparelho.sh instalar-pacote`,
-  por SSH. O painel para no `.giochi` assinado.
-- **Não guarda chave.** Recebe o caminho de uma chave existente e repassa ao
-  `sign_package`. A privada continua sendo um arquivo do usuário.
+Desde 01/12/2026 ele **envia** — e diz qual modo instala:
+
+| Modo | O que faz | Instala? |
+| --- | --- | --- |
+| `ssh` | chama `aparelho.sh instalar-pacote` (verifica → envia → extrai → republica) | **sim** |
+| `cartao` | copia para `<cartão>/games` | só quando o aparelho extrair |
+
+Copiar sozinho não instala: o launcher procura diretórios em `/user/games` e
+quem extrai é o `extrair-pacote.sh`, **no aparelho**. Por isso a resposta do
+modo cartão já traz "o aparelho extrai no próximo boot".
+
+O que ele continua **sem** fazer: baixar de um servidor (isso é o `store`) e
+guardar chave privada — recebe o caminho de uma existente e repassa ao
+`sign_package`.
 
 ### O label do runner também envelhece
 

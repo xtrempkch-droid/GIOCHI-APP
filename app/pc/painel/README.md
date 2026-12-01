@@ -22,6 +22,32 @@ app/pc/painel/bin/giochi-painel --porta 9000 --sem-navegador
 | empacotar + assinar `.giochi` | `giochi_forge.package` |
 | listar pacotes de uma pasta | `giochi_store.catalogo` |
 | achar o console conectado | `giochi_store.destino` |
+| **enviar** um `.giochi` ao console | `aparelho.sh instalar-pacote` (SSH) ou `giochi_store.cli.instalar` (cartão) |
+
+## Enviar: copiar não é instalar
+
+O botão **Enviar** tem dois modos, e a diferença é a que a interface precisa
+deixar clara:
+
+| Modo | O que faz | Instala? |
+| --- | --- | --- |
+| `ssh` | `aparelho.sh instalar-pacote`: verifica → envia → **extrai** → republica o catálogo | **sim**, na hora |
+| `cartao` | copia o `.giochi` para `<cartão>/games` | só quando o aparelho rodar o `instalar-do-cartao` |
+
+Copiar o `.giochi` sozinho **não instala**: o launcher procura *diretórios* em
+`/user/games`, e quem transforma o pacote em diretório é o `extrair-pacote.sh`,
+que roda **no aparelho**. Medido em 01/12/2026 — a interface prometia instalação
+e entregava um arquivo parado. Por isso o modo cartão devolve, na própria
+resposta, "o aparelho extrai no próximo boot".
+
+O modo `ssh` precisa do repositório (o `.pyz` não leva `scripts/aparelho.sh`) e
+recusa com mensagem própria quando roda empacotado. O alvo vem de `GIOCHI_DEVICE`
+— a **mesma** variável que o `aparelho.sh` consulta; o painel não inventa uma
+segunda forma de escolher o console.
+
+Falha de envio é **HTTP 200 com `ok: false`**: o pedido estava certo e o console
+não respondeu, e a saída do comando é o que a tela precisa mostrar. Erro de
+entrada (arquivo ausente, modo inválido) é 400.
 
 ## Por que só em `127.0.0.1`
 
@@ -77,7 +103,7 @@ dele — é o que `extras` declara em `scripts/empacotar-pc.mjs`.
 bash scripts/testar-apps-pc.sh --painel
 ```
 
-32 testes. Eles cobrem, entre outras coisas, duas regressões de 06/11/2026 que
+43 testes. Eles cobrem, entre outras coisas, duas regressões de 06/11/2026 que
 só apareceram quando o painel chamou o forge de verdade:
 
 - `sign_package` exige `version` (keyword-only). Sem ela o pacote saía **sem

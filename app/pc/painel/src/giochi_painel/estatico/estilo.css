@@ -121,3 +121,34 @@ footer {
 }
 
 .vazio { color: var(--fraco); font-style: italic; }
+
+/* Ação por linha da tabela (Enviar).
+   Menor que o botão de seção de propósito: é ação de item, não da tela. */
+button.mini {
+  padding: 3px 10px;
+  font-size: 12px;
+  border-radius: 5px;
+  background: var(--superficie);
+  color: var(--texto);
+  border: 1px solid var(--linha);
+  cursor: pointer;
+}
+button.mini:hover:not(:disabled) { border-color: var(--acento); color: var(--acento); }
+button.mini:disabled { opacity: 0.5; cursor: default; }
+
+/* Saída de comando: rola, não estica a página.
+   Um `instalar-pacote` imprime dezenas de linhas; sem o teto a tabela some. */
+.saida-comando {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  max-height: 220px;
+  overflow: auto;
+  background: #05070c;
+  border: 1px solid var(--linha);
+  border-radius: 6px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--texto2);
+}

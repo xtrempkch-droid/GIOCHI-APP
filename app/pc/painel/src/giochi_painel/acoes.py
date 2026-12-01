@@ -8,6 +8,8 @@ abrir socket, e o servidor fica pequeno o bastante para ser lido de uma vez.
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -178,5 +180,143 @@ __all__ = [
     "classificar",
     "destinos",
     "empacotar",
+    "enviar",
     "pacotes",
+    "raiz_do_repo",
 ]
+
+
+def raiz_do_repo() -> Path | None:
+    """A raiz do repositório, quando existe.
+
+    Devolve `None` dentro de um `.pyz`: ali `__file__` aponta para dentro do
+    zip e não há `scripts/` ao lado. É a diferença entre "rodando do clone" e
+    "rodando o pacote", e o painel diz qual dos dois — em vez de falhar com
+    `FileNotFoundError` num caminho interno do zip.
+    """
+    candidato = Path(__file__).resolve()
+    for pai in candidato.parents:
+        if (pai / "scripts" / "aparelho.sh").is_file():
+            return pai
+    return None
+
+
+def _pacote_giochi(caminho: str) -> Path:
+    p = Path(caminho).expanduser()
+    if p.suffix != ".giochi":
+        raise ErroDeAcao(f"não é um pacote .giochi: {caminho}")
+    if not p.is_file():
+        raise ErroDeAcao(f"pacote não encontrado: {caminho} (resolvido para {p.resolve()})")
+    return p
+
+
+def enviar(pacote: str, modo: str = "ssh", host: str | None = None) -> dict[str, Any]:
+    """Leva um `.giochi` ao console, e diz **o que** aconteceu.
+
+    ## Por que dois modos, e por que só um instala
+
+    Copiar o `.giochi` para `<cartão>/games` **não instala**: o launcher varre
+    `/user/games` procurando *diretórios* de app, e quem transforma o pacote em
+    diretório é o `extrair-pacote.sh`, que roda **no aparelho**. Medido ao
+    investigar o botão "Enviar" (01/12/2026) — a interface prometeria
+    instalação e entregaria um arquivo parado.
+
+    | modo | o que faz | instala? |
+    | --- | --- | --- |
+    | `ssh` | `aparelho.sh instalar-pacote`: verifica → envia → extrai → republica o catálogo | **sim** |
+    | `cartao` | copia para `<destino>/games` (o aparelho extrai no próximo boot) | só depois que o aparelho rodar o extrator |
+
+    O modo `ssh` precisa do repositório (o `.pyz` não leva `aparelho.sh`); o
+    `cartao` funciona também empacotado, porque o store vai dentro.
+    """
+    # O modo é validado **antes** do arquivo: um valor inválido é erro de quem
+    # chamou, e a resposta tem de ensinar os dois válidos em vez de reclamar do
+    # caminho — que pode nem ser o problema.
+    if modo not in ("ssh", "cartao"):
+        raise ErroDeAcao(f"modo desconhecido: {modo} (use ssh ou cartao)")
+
+    arquivo = _pacote_giochi(pacote)
+
+    if modo == "ssh":
+        raiz = raiz_do_repo()
+        if raiz is None:
+            raise ErroDeAcao(
+                "o modo ssh precisa do repositório (scripts/aparelho.sh não acompanha o .pyz);"
+                " use --modo cartao ou rode a partir do clone"
+            )
+        comando = ["bash", str(raiz / "scripts" / "aparelho.sh"), "instalar-pacote", str(arquivo)]
+        ambiente = dict(os.environ)
+        if host:
+            ambiente["GIOCHI_DEVICE"] = host
+        return _executar(comando, ambiente, modo="ssh")
+
+    alvo = destino_mod.descobrir()
+    if alvo is None:
+        raise ErroDeAcao(
+            "nenhum destino encontrado — coloque o cartão no leitor ou ligue o console no USB.\n"
+            + destino_mod.resumo()
+        )
+    games = destino_mod.games_de(alvo)
+
+    # `from giochi_store import catalogo` traria a **função** (`__init__` a
+    # reexporta com o mesmo nome do módulo), e `catalogo.varrer` estouraria com
+    # `'function' object has no attribute 'varrer'`. O módulo vem do caminho
+    # completo — medido ao rodar o teste, não deduzido.
+    from giochi_store.catalogo import varrer as varrer_pacotes
+    from giochi_store.cli import instalar as copiar_pacotes
+
+    pacotes_lidos = [p for p in varrer_pacotes(arquivo.parent) if p.caminho == arquivo]
+    if not pacotes_lidos:
+        raise ErroDeAcao(f"o store não reconheceu o pacote: {arquivo}")
+
+    copiados, falhas = copiar_pacotes(
+        pacotes_lidos, games, dry_run=False, aceitar_sideload=True
+    )
+    instala = copiados == 1 and falhas == 0
+    return {
+        "ok": instala,
+        "modo": "cartao",
+        "destino": str(games),
+        "copiados": copiados,
+        "falhas": falhas,
+        "detalhe": (
+            f"copiado para {games}; o aparelho extrai no próximo boot "
+            "(instalar-do-cartao). Para instalar agora, use o modo ssh."
+            if instala
+            else f"o store não copiou: {falhas} falha(s)"
+        ),
+    }
+
+
+def _executar(comando: list[str], ambiente: dict[str, str], modo: str) -> dict[str, Any]:
+    """Roda um comando e devolve saída e código — sem `shell=True`.
+
+    Lista de argumentos e não string: o caminho do pacote pode ter espaço, e
+    concatenar num `sh -c` reproduziria o defeito das aspas aninhadas que o
+    `extrair-pacote.sh` documenta.
+    """
+    try:
+        r = subprocess.run(
+            comando,
+            capture_output=True,
+            text=True,
+            timeout=180,
+            env=ambiente,
+        )
+    except FileNotFoundError as exc:
+        raise ErroDeAcao(f"comando não encontrado: {comando[0]}") from exc
+    except subprocess.TimeoutExpired as exc:
+        # `timeout` na ponta do host **não** mata o processo remoto: matar o
+        # `ssh` deixa o comando rodando no aparelho. Aqui o aviso diz isso.
+        raise ErroDeAcao(
+            "o envio passou de 180 s. O processo remoto pode continuar rodando no aparelho"
+        ) from exc
+
+    return {
+        "ok": r.returncode == 0,
+        "modo": modo,
+        "codigo": r.returncode,
+        "comando": comando,
+        "saida": (r.stdout or "").strip(),
+        "erro": (r.stderr or "").strip(),
+    }
