@@ -287,6 +287,35 @@ origem `importado`, que é decisão de produto e não está tomada. Instalar um
 desses no aparelho exige `aparelho.sh instalar-pacote --aceitar-sideload`, e a
 verificação diz em letras que conferiu a **estrutura**, não a procedência.
 
+### O caminho inteiro, do jeito que se testa
+
+Foi assim que a importação foi provada, em 01/12/2026, com o X55 na imagem
+limpa. Tudo pelo **painel**, sem terminal:
+
+```text
+1. app/pc/painel/bin/giochi-painel          abre http://127.0.0.1:8710
+2. seção itch.io → colar a API key → "Ler coleções"
+   → lista os jogos da coleção com build ARM64 de Linux
+3. "importar <arquivo>" → escolher a pasta de saída
+   → sai <slug>.giochi SEM .sig (procedência: itch.io)
+4. "Listar" nos pacotes → a linha aparece com origem "sideload"
+5. "Enviar" → a tela pergunta se aceita instalar sem assinatura
+   → o painel roda instalar-pacote --aceitar-sideload, extrai e republica o catálogo
+6. o launcher lê o catálogo na abertura: o cartão está lá
+```
+
+Da linha de comando, sem o painel, o passo 3 é `acoes.itch_importar(upload_id,
+chave, "dist/pacotes", titulo="<nome>")` com `PYTHONPATH` apontando para
+`app/pc/painel/src:app/pc/store/src:app/pc/forge/src`, e o 5 é:
+
+```bash
+bash scripts/aparelho.sh instalar-pacote --aceitar-sideload dist/pacotes/<slug>.giochi
+```
+
+**O que foi medido no aparelho**: o cartão aparece, `--lancar` abre o jogo, e o
+jogo abre `/dev/dri/card0` e `renderD128` com `libEGL`/`libGLESv2` — prova de
+que ele desenhou, não só de que o processo subiu.
+
 ## 1. O que funciona hoje
 
 ```text
