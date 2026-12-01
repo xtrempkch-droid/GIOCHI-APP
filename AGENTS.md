@@ -28,7 +28,7 @@
 | Star Dust / launcher-teste | **189** / **95** Rust |
 | `compilar-musica.sh --testes` | **166** Rust (120 núcleo sem SDL + 46 binário) |
 | `compilar-loja.sh --testes` | **116** Rust (100 núcleo + 16 interface) |
-| `testar-apps-pc.sh` | **122** Python (58 forge + **19 store** + **45 painel**) |
+| `testar-apps-pc.sh` | **128** Python (58 forge + **24 store** + **46 painel**) |
 | apps no catálogo do aparelho | **4** — 3 jogos (`/user/games`) + `musica` (`/opt/giochi/apps`), detectados do disco (§8) — **mais um cartão por port do PortMaster** (§6.11) |
 | idiomas da interface | **10** (os do site), padrão **inglês**, escolhidos na primeira abertura e em Config › Aparência (§6.10) |
 | ports do PortMaster | **listados na aba Apps** desde 26/11/2026 (§6.11): `/user/ports` → cartão em `/user/apps`, lançado por `giochi-ports --rodar`; a **loja** tem cartão próprio (`portmaster`, `--liberar-drm`) |
@@ -279,7 +279,7 @@ Detalhe de cada campo e o motivo:
 node scripts/validate-app.mjs --all         # valida todos
 node scripts/validate-app.mjs app/pc/loja      # valida um
 node tests/run-all.mjs                      # 237 testes JS (lista vem de readdir)
-bash scripts/testar-apps-pc.sh              # 122 testes Python (forge + store + painel)
+bash scripts/testar-apps-pc.sh              # 128 testes Python (forge + store + painel)
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
 bash scripts/compilar-launcher.sh --testes  # 351 testes

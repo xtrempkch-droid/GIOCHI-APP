@@ -80,6 +80,24 @@
     </div>
     <div id="destinos" class="saida"></div>
   </section>
+
+  <!-- itch.io: a biblioteca do usuário é a fonte; nós só empacotamos. -->
+  <section>
+    <h2>itch.io</h2>
+    <p class="dica">A compra acontece <strong>lá</strong>, na sua conta. Aqui só
+    listamos o que já é seu e filtramos para o que o console roda:
+    <code>linux</code> + <code>arm64</code>. A chave é usada na hora e não é
+    guardada.</p>
+    <div class="linha">
+      <input id="itch-chave" type="password" placeholder="API key do itch.io"
+             autocomplete="off">
+      <button id="btn-itch">Ler biblioteca</button>
+    </div>
+    <p class="dica">Gere em
+      <code>itch.io/user/settings/api-keys</code> — é a chave <strong>sua</strong>,
+      de leitura da biblioteca.</p>
+    <div id="itch-lista" class="saida"></div>
+  </section>
 </main>
 
 <footer>

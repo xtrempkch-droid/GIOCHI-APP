@@ -286,3 +286,135 @@ class TestInstalar(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestItch(unittest.TestCase):
+    """O cliente do itch.io — contra um servidor local, não a internet.
+
+    A regra que estes testes seguem é a do `provedor.rs`: HTTP de verdade contra
+    um socket de verdade, para o que se mede ser o **protocolo** (cabeçalho,
+    paginação, código de erro) e não um mock que concorda com o cliente.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *a):  # silencia o log do servidor de teste
+                pass
+
+            def do_GET(self):
+                caminho = self.path.split("?")[0]
+                auth = self.headers.get("Authorization", "")
+                if auth != "Bearer chave-boa":
+                    self.send_response(401)
+                    self.end_headers()
+                    self.wfile.write(b'{"erro":"chave"}')
+                    return
+
+                if caminho == "/my-games":
+                    pagina = 1
+                    if "page=2" in self.path:
+                        pagina = 2
+                    jogos = [
+                        {"id": 1, "title": "Com ARM64", "url": "https://x/1"},
+                        {"id": 2, "title": "So Windows", "url": "https://x/2"},
+                    ] if pagina == 1 else []
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(json.dumps({"games": jogos}).encode())
+                    return
+
+                if caminho == "/games/1/uploads":
+                    corpo = {"uploads": [
+                        {"id": 10, "filename": "jogo-linux-arm64.zip",
+                         "traits": ["linux", "arm64"], "size": 1024},
+                        {"id": 11, "filename": "jogo-win.zip",
+                         "traits": ["windows"], "size": 2048},
+                        {"id": 12, "filename": "jogo-linux-x86.zip",
+                         "traits": ["linux", "x86_64"], "size": 512},
+                    ]}
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(json.dumps(corpo).encode())
+                    return
+
+                if caminho == "/games/2/uploads":
+                    corpo = {"uploads": [
+                        {"id": 20, "filename": "jogo.exe", "traits": ["windows"], "size": 9},
+                    ]}
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(json.dumps(corpo).encode())
+                    return
+
+                if caminho == "/uploads/10/download":
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(json.dumps(
+                        {"url": "https://cdn.itch.io/abc?token=xyz"}).encode())
+                    return
+
+                if caminho == "/uploads/99/download":
+                    self.send_response(200)
+                    self.end_headers()
+                    # Sem https: não pode virar destino de binário executável.
+                    self.wfile.write(json.dumps({"url": "http://cdn/x"}).encode())
+                    return
+
+                self.send_response(404)
+                self.end_headers()
+
+        cls.servidor = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        cls.base = f"http://127.0.0.1:{cls.servidor.server_address[1]}"
+        cls.thread = threading.Thread(target=cls.servidor.serve_forever, daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.servidor.shutdown()
+        cls.servidor.server_close()
+
+    def test_biblioteca_filtra_para_linux_arm64(self):
+        from giochi_store import itch
+
+        r = itch.biblioteca("chave-boa", base=self.base)
+        self.assertEqual(r["total"], 2)
+        self.assertEqual([j["id"] for j in r["importaveis"]], [1])
+        # O que não dá para importar aparece **com nome**, não desaparece.
+        self.assertEqual([j["id"] for j in r["sem_build_arm64"]], [2])
+        uploads = r["importaveis"][0]["uploads"]
+        self.assertEqual([u["id"] for u in uploads], [10], "só o linux+arm64")
+
+    def test_chave_invalida_diz_onde_gerar_outra(self):
+        from giochi_store import itch
+
+        with self.assertRaises(itch.ErroItch) as ctx:
+            itch.biblioteca("chave-ruim", base=self.base)
+        texto = str(ctx.exception)
+        self.assertIn("401", texto)
+        self.assertIn("itch.io/user/settings/api-keys", texto)
+
+    def test_chave_vazia_falha_antes_de_sair_para_a_rede(self):
+        from giochi_store import itch
+
+        with self.assertRaises(itch.ErroItch) as ctx:
+            itch.biblioteca("  ", base=self.base)
+        self.assertIn("API key", str(ctx.exception))
+
+    def test_download_devolve_a_url_assinada(self):
+        from giochi_store import itch
+
+        url = itch.baixar(10, "chave-boa", base=self.base)
+        self.assertEqual(url, "https://cdn.itch.io/abc?token=xyz")
+
+    def test_download_http_e_recusado(self):
+        from giochi_store import itch
+
+        with self.assertRaises(itch.ErroItch) as ctx:
+            itch.baixar(99, "chave-boa", base=self.base)
+        self.assertIn("https", str(ctx.exception))

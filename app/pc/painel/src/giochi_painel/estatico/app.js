@@ -292,11 +292,56 @@ async function procurarDestinos() {
   }
 }
 
+// ── itch.io ───────────────────────────────────────────────
+//
+// A lista mostra também o que **não** dá para importar, com o nome do jogo.
+// Omitir esses é o caminho mais curto para a pergunta "por que este jogo não
+// aparece?" — e a resposta seria uma varredura pelo código.
+async function lerItch() {
+  const chave = $("itch-chave").value;
+  if (!chave.trim()) return status("informe a API key do itch.io", "erro-min");
+
+  $("btn-itch").disabled = true;
+  status("lendo a biblioteca do itch.io…");
+  try {
+    const r = await api("/api/itch/biblioteca", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ api_key: chave, buscar_uploads: true }),
+    });
+    const ok = r.importaveis
+      .map((j) => `<li><strong>${escapar(j.titulo)}</strong>
+        <span class="dica">— ${j.uploads.length} arquivo(s), ${escapar(j.uploads.map((u) => u.arquivo).join(", "))}</span></li>`)
+      .join("");
+    const sem = r.sem_build_arm64
+      .map((j) => `<li class="dica">${escapar(j.titulo)}</li>`)
+      .join("");
+
+    $("itch-lista").innerHTML = `
+      <div class="veredito ok">
+        <strong>${r.importaveis.length}</strong> de ${r.total} jogo(s) com build
+        linux + arm64${r.truncada ? " (lista truncada pelo limite de páginas)" : ""}
+        ${ok ? `<ul class="problemas">${ok}</ul>` : ""}
+      </div>
+      ${sem ? `<details style="margin-top:8px"><summary>
+        ${r.sem_build_arm64.length} sem build ARM64 — não abrem no console</summary>
+        <ul class="problemas">${sem}</ul></details>` : ""}`;
+    status(`${r.importaveis.length} importável(is)`);
+  } catch (e) {
+    $("itch-lista").innerHTML = `<div class="veredito erro"><strong>erro</strong>
+      <div class="dica" style="margin:6px 0 0">${escapar(e.message)}</div></div>`;
+    status("erro", "erro-min");
+  } finally {
+    $("btn-itch").disabled = false;
+  }
+}
+
 // ── ligação ───────────────────────────────────────────────
 $("btn-classificar").addEventListener("click", classificar);
 $("btn-empacotar").addEventListener("click", empacotar);
 $("btn-pacotes").addEventListener("click", listarPacotes);
 $("btn-destinos").addEventListener("click", procurarDestinos);
+$("btn-itch").addEventListener("click", lerItch);
 // Enter no campo do projeto classifica: é o uso mais frequente.
 $("projeto").addEventListener("keydown", (e) => {
   if (e.key === "Enter") classificar();

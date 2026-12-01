@@ -158,6 +158,13 @@ class Handler(BaseHTTPRequestHandler):
                     saida=str(dados.get("saida", "")),
                     chave=(dados.get("chave") or None),
                 ))
+            elif url.path == "/api/itch/biblioteca":
+                # POST e não GET: a API key é credencial, e URL fica em
+                # histórico, log de proxy e `Referer`. Corpo não fica.
+                self._json(200, acoes.itch_biblioteca(
+                    api_key=str(dados.get("api_key", "")),
+                    buscar_uploads=bool(dados.get("buscar_uploads", True)),
+                ))
             elif url.path == "/api/enviar":
                 # Falha de envio é **200 com `ok: false`**, não 500: o pedido
                 # estava certo e o console não respondeu — a interface precisa

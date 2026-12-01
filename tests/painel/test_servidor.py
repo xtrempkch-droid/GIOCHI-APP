@@ -162,6 +162,17 @@ class TestApi(ServidorDeTeste):
         self.assertIn("cartao", corpo)
         ctx.exception.close()
 
+    def test_itch_sem_chave_devolve_400_com_o_que_fazer(self):
+        # A chave vazia é erro de entrada: 400, e a mensagem diz onde gerar —
+        # "HTTP 401" sozinho manda conferir a rede, onde não há problema.
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            self.post("/api/itch/biblioteca", {"api_key": ""})
+        self.assertEqual(ctx.exception.code, 400)
+        corpo = ctx.exception.read().decode("utf-8")
+        self.assertIn("API key", corpo)
+        self.assertIn("itch.io/user/settings/api-keys", corpo)
+        ctx.exception.close()
+
     def test_rota_desconhecida_devolve_404(self):
         with self.assertRaises(urllib.error.HTTPError) as ctx:
             self.post("/api/nao-existe", {})

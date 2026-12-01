@@ -182,6 +182,7 @@ __all__ = [
     "empacotar",
     "enviar",
     "ficha",
+    "itch_biblioteca",
     "pacotes",
     "raiz_do_repo",
 ]
@@ -236,6 +237,21 @@ def ficha(caminho: str) -> dict[str, Any]:
         "membros": membros,
         "metadata": manifesto,
     }
+
+
+def itch_biblioteca(api_key: str, buscar_uploads: bool = True) -> dict[str, Any]:
+    """A biblioteca do itch.io do usuário, filtrada para o que o console roda.
+
+    A API key é **do usuário** e não é guardada: ela viaja na requisição e
+    morre ali. Guardar credencial de terceiro num app de PC sem cofre seria
+    pior que pedir de novo — e o itch.io permite gerar quantas chaves quiser.
+    """
+    from giochi_store import itch as itch_mod
+
+    try:
+        return itch_mod.biblioteca(api_key, buscar_uploads=buscar_uploads)
+    except itch_mod.ErroItch as exc:
+        raise ErroDeAcao(str(exc)) from exc
 
 
 def raiz_do_repo() -> Path | None:

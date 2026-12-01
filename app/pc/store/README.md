@@ -26,6 +26,25 @@ O PortMaster é o caso concreto e está declarado, com URL e SHA-256 medidos, em
 `dist/pacotes/sideload.json` quando montar a pasta de pacotes. O formato e as
 recusas estão em [docs/portmaster.md](../../../docs/portmaster.md) §7.1.
 
+## itch.io como fonte
+
+`giochi_store.itch` lê a **biblioteca do usuário** no itch.io (`/my-games` e
+`/games/:id/uploads`), filtra o que o console roda (`linux` + `arm64`) e devolve
+a URL assinada do upload. A compra acontece no itch; o nosso valor é padronizar
+o `.giochi` e instalar em `/user`.
+
+Duas escolhas que são contrato:
+
+- **a chave é do usuário**, usada na requisição e não guardada — não somos
+  revendedores, e credencial de terceiro em disco sem cofre é pior que pedir de
+  novo;
+- **o filtro é por plataforma e arquitetura**: o console não emula (ADR-13), e
+  importar um build x86-64 daria "instalou e não abre". O que fica de fora
+  aparece na interface **com o nome**, não desaparece.
+
+O que ainda falta é converter o `.zip` em `.giochi` e decidir o selo: conteúdo
+de terceiro empacotado por nós não leva o `.sig` da Giochi.
+
 ## Dependência do perfil do aparelho
 
 A store compara o `forge.json` de cada app com o `device_profile.json` publicado

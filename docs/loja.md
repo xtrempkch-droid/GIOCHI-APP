@@ -66,6 +66,36 @@ foi arquivada como *not planned*, e o plano que vale é o de três etapas:
 O que **não** muda: a loja no PC continua nativa, o aparelho continua reprodutor
 de pacotes, e o sideload continua declarado como sideload.
 
+### 0.2 itch.io como fonte, e por que ele não vira revenda
+
+O itch.io é a maior biblioteca de jogos independentes, e muitos têm build Linux
+ARM64. O fluxo que o repositório adota não é vender: é **importar**.
+
+```text
+usuário compra no itch.io          ← o dinheiro nunca passa por nós
+        ↓ API key dele
+/my-games → filtra linux + arm64   ← o console não emula (ADR-13)
+        ↓ upload escolhido
+URL assinada → baixa → .giochi     ← o que o console instala
+```
+
+| O que ganhamos | O que **não** ganhamos |
+| --- | --- |
+| catálogo enorme sem negociar com editora | vínculo com o aparelho — a credencial é a **conta**, então quem copiar a chave leva a biblioteca |
+| `.giochi` verificado e instalado em `/user` | vender o jogo: a compra é do itch, não nossa |
+| unificação da biblioteca com a Giochi | jogos sem build ARM64 (a maioria) |
+
+A limitação do vínculo está registrada em
+`app/pc/loja/crates/core/src/provedor.rs` desde antes — e é por isso que o
+itch.io serve para **jogo grátis ou de terceiro**, não como o caminho de
+receita própria. O cliente está em [`giochi_store.itch`](../app/pc/store/src/giochi_store/itch.py),
+com testes contra um servidor local (o protocolo, não um mock).
+
+**O que ainda falta**: converter o `.zip` baixado em `.giochi` (`importar.py`) e
+o selo. Conteúdo de terceiro empacotado por nós **não** pode levar o `.sig` da
+Giochi — ou vai sem `.sig` (sideload) ou ganha a origem `importado`, assinada
+pela chave do PC do usuário.
+
 ## 1. O que funciona hoje
 
 ```text
@@ -90,7 +120,7 @@ escrito à mão.
 
 | Peça | Estado | Por que não foi feita |
 | --- | --- | --- |
-| Login OAuth no itch.io | **não escrita, e não é o caminho** | a loja é da Giochi, não uma vitrine do itch.io; ver §4.2 |
+| itch.io como **fonte** (biblioteca do usuário) | **escrita** em 01/12/2026: `giochi_store.itch` lê `/my-games` e `/games/:id/uploads`, filtra `linux` + `arm64` e devolve a URL assinada do upload. O painel expõe em `POST /api/itch/biblioteca` |
 | butler / butlerd | **decidido não usar** | pacotes de 81 KB; ver §4 decisão 2 |
 | Gerador de catálogo | **existe**: `scripts/gerar-catalogo-loja.mjs` |
 | Backend de pagamento | **não existe** | exige conta no provedor, CNPJ e servidor; ver §4.2 |
