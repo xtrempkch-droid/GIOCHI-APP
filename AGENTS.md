@@ -24,11 +24,11 @@
 | apps em `app/apps.json` | **8**: `launcher`, `launcher-teste`, `launcher-star-dust` (imagem, tema) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
 | `validate-app.mjs --all` | **8 válidos** (1 em scaffold: `launcher-teste`) |
 | `tests/run-all.mjs` | **233/233** JS |
-| `compilar-launcher.sh --testes` | **343** Rust (180 ui-sdl + 163 core) |
-| Star Dust / launcher-teste | **184** / **95** Rust |
+| `compilar-launcher.sh --testes` | **348** Rust (185 ui-sdl + 163 core) |
+| Star Dust / launcher-teste | **189** / **95** Rust |
 | `compilar-musica.sh --testes` | **158** Rust (120 núcleo sem SDL + 38 binário) |
 | `compilar-loja.sh --testes` | **116** Rust (100 núcleo + 16 interface) |
-| `testar-apps-pc.sh` | **109** Python (58 forge + **17 store** + 34 painel) |
+| `testar-apps-pc.sh` | **110** Python (58 forge + **18 store** + 34 painel) |
 | apps no catálogo do aparelho | **4** — 3 jogos (`/user/games`) + `musica` (`/opt/giochi/apps`), detectados do disco (§8) — **mais um cartão por port do PortMaster** (§6.11) |
 | idiomas da interface | **10** (os do site), padrão **inglês**, escolhidos na primeira abertura e em Config › Aparência (§6.10) |
 | ports do PortMaster | **listados na aba Apps** desde 26/11/2026 (§6.11): `/user/ports` → cartão em `/user/apps`, lançado por `giochi-ports --rodar`; a **loja** tem cartão próprio (`portmaster`, `--liberar-drm`) |
@@ -259,10 +259,10 @@ Detalhe de cada campo e o motivo:
 node scripts/validate-app.mjs --all         # valida todos
 node scripts/validate-app.mjs app/loja      # valida um
 node tests/run-all.mjs                      # 233 testes JS (lista vem de readdir)
-bash scripts/testar-apps-pc.sh              # 109 testes Python (forge + store + painel)
+bash scripts/testar-apps-pc.sh              # 110 testes Python (forge + store + painel)
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
-bash scripts/compilar-launcher.sh --testes  # 343 testes
+bash scripts/compilar-launcher.sh --testes  # 348 testes
 bash scripts/compilar-loja.sh --testes      # 116 testes
 bash scripts/compilar-musica.sh --testes    # 158 testes (120 núcleo + 38 binário)
 bash scripts/compilar-musica.sh --clippy    # -D warnings nos dois crates
@@ -410,9 +410,14 @@ subindo com o launcher no ar), o leitor do físico é **desligado** por um
 `AtomicBool` compartilhado: leitura bloqueante não tem cancelamento, e ler os
 dois conta o mesmo botão duas vezes (o defeito do `neon-drift`).
 
-**O analógico não é lido** (normalizar exige `absinfo` por ioctl). O controle
-virtual de 18/11/2026 já entrega `-32767..32767` e dispensa o ioctl — plano em
-[`docs/controle-virtual.md`](docs/controle-virtual.md), **não implementado**.
+**O analógico é lido desde 01/12/2026.** `EV_ABS` virou `Ev::Eixo` com a origem:
+o virtual usa a faixa fixa `-32767..32767` do contrato e dispensa `absinfo`/ioctl;
+o físico usa `axis_{x,y}_{min,max}` do `buttons.map`, onde `min > max` é eixo
+invertido e o sinal da meia-faixa já desinverte. `frame()` preenche
+`stick_x/stick_y` e o `Mapper` do núcleo — que já existia, com `AXIS_DEADZONE` e
+repetição — passou a ser o consumidor. Unidade e integração cobertas por teste;
+**a leitura no aparelho ainda não foi medida** (§R10). Detalhe em
+[`docs/controle-virtual.md`](docs/controle-virtual.md) §3.5.
 
 ### 6.4 O que o kernel promete × o que ele entrega
 
@@ -932,8 +937,8 @@ versões que foram de fato compiladas; o CI usa `--locked`.
 | licença consultada antes de lançar | **não feito** — o verificador existe, o launcher ainda não pergunta ao servidor |
 | conexão Wi-Fi real | **feita e persistente** (15/11/2026) — falta o `update_config=1` na imagem (§17) |
 | pareamento BT virar entrada | **bloqueado na imagem** — pedido no canal (§17) |
-| analógico | **não lido** — o controle virtual de 18/11/2026 entrega `-32767..32767` e dispensa o ioctl; falta implementar (§6.3) |
-| controle virtual `Giochi Gamepad` | **implementado** (27/11/2026): o virtual é a fonte, o físico fica para volume/energia, e as fontes não se somam. Falta só a leitura dos **eixos**, que depende de uma ação que os consuma (§6.3) |
+| analógico | **lido** (01/12/2026): virtual na faixa `-32767..32767`, físico pela calibragem do mapa; o `Mapper`/`dominant_dir` do núcleo é o consumidor. Falta **medir no aparelho** (§6.3) |
+| controle virtual `Giochi Gamepad` | **implementado** (27/11/2026): o virtual é a fonte, o físico fica para volume/energia, e as fontes não se somam. **Eixos lidos** desde 01/12/2026 (§6.3) |
 | tema em tempo de execução | **a base existe**; falta o **segundo** tema (§6.10) |
 | idioma | **feito**: os dez do site, padrão inglês (§6.10) |
 | fonte para `zh`/`hi`/`bn` | **falta na imagem** — pedido nº 5 de `docs/issues-para-outros-repos.md` |

@@ -14,10 +14,14 @@
 //! Uma thread de leitura por dispositivo, todas alimentando um canal. O estado é a
 //! soma de todos: se qualquer controle manda "A", a ação dispara.
 //!
-//! ## Limite conhecido
+//! ## Analógico
 //!
-//! Só botões e hat digital. Analógico (`ABS_X`/`ABS_Y`) precisa de `absinfo` via
-//! ioctl para normalizar a faixa, o que exigiria `libc`.
+//! `ABS_X`/`ABS_Y` são normalizados para `-1..1` por uma de duas faixas: o
+//! controle virtual entrega **sempre** `-32767..32767` (contrato do sistema) e
+//! dispensa `absinfo`/ioctl; o físico usa a calibragem que o `buttons.map`
+//! declara (`axis_x_min`, `axis_x_max`, `axis_x_deadzone`, e o mesmo para Y).
+//! Min > max é a marca de eixo invertido no mapa — o sinal da meia-faixa já
+//! desinverte, e inverter de novo trocaria o sentido.
 
 #![allow(dead_code)]
 
@@ -40,8 +44,13 @@ const EVENT_SIZE: usize = 24;
 const EV_KEY: u16 = 0x01;
 const EV_ABS: u16 = 0x03;
 
+const ABS_X: u16 = 0x00;
+const ABS_Y: u16 = 0x01;
 const ABS_HAT0X: u16 = 0x10;
 const ABS_HAT0Y: u16 = 0x11;
+
+/// Faixa do controle virtual `Giochi Gamepad`, fixa por contrato do sistema.
+const FAIXA_VIRTUAL: i32 = 32767;
 
 /// Caminho padrão do mapa, instalado pelo Giochi System.
 pub const DEFAULT_MAP_PATH: &str = "/etc/giochi/buttons.map";
@@ -55,6 +64,9 @@ pub const KEY_VOLUMEUP: u16 = 115;
 enum Ev {
     Key(u16, i32),
     Hat(u16, i32),
+    /// Eixo analógico cru, com a origem — o virtual e o físico têm faixas
+    /// diferentes, e a calibragem do mapa é do físico.
+    Eixo(u16, i32, bool),
 }
 
 /// Tradução entre nome lógico e código evdev.
@@ -64,9 +76,9 @@ pub struct ButtonsMap {
     /// Calibração dos analógicos, declarada pelo sistema com chaves `axis_*`.
     ///
     /// Não são símbolos evdev: são a faixa real de cada eixo, que varia com o
-    /// ADC do aparelho (`adc-joystick`, faixa 15..1023 aqui). O laço ainda não
-    /// lê o analógico, mas **guardar a declaração** evita o descarte silencioso
-    /// e deixa o dado pronto para quando a leitura entrar.
+    /// ADC do aparelho (`adc-joystick`, faixa 15..1023 aqui). O virtual dispensa
+    /// a calibragem porque a faixa dele é fixa por contrato; o físico usa estes
+    /// valores, e `min > max` é a marca de eixo invertido.
     calibragem: HashMap<String, i32>,
     /// Símbolos que o arquivo declarou e esta build não conhece.
     ///
@@ -199,8 +211,7 @@ impl ButtonsMap {
 
     /// Faixa declarada de um eixo, ex.: `("x_min", 15)`.
     ///
-    /// Fica público porque é o dado que a leitura do analógico vai precisar
-    /// para normalizar; hoje só o teste usa.
+    /// Usada pela leitura do analógico do controle físico para normalizar.
     pub fn eixo(&self, nome: &str) -> Option<i32> {
         self.calibragem.get(nome).copied()
     }
@@ -343,6 +354,12 @@ pub struct EvdevInput {
     map: ButtonsMap,
     pressed: HashMap<u16, bool>,
     hat: (i32, i32),
+    /// Último valor cru de cada eixo, e se ele veio do virtual.
+    ///
+    /// As fontes não se somam (o virtual desliga o físico), então um mapa de
+    /// valores e uma origem bastam.
+    eixos: HashMap<u16, i32>,
+    eixo_virtual: bool,
     devices: usize,
     names: Vec<String>,
     _threads: Vec<JoinHandle<()>>,
@@ -373,6 +390,26 @@ pub struct EvdevInput {
 /// indistinguível de "não pareou".
 const REVISAO_MS: u64 = 2_000;
 
+/// Normaliza um eixo cru para `-1..1`.
+///
+/// `min > max` é eixo invertido no hardware (o mapa do X55 declara
+/// `axis_y_min = 1023`, `axis_y_max = 15`); a meia-faixa com sinal desinverte,
+/// e **não** se inverte de novo: o mapa já declara o sentido do hardware. Fora
+/// da faixa é limitado, porque o kernel pode entregar um valor além do
+/// declarado.
+fn normalizar_eixo(valor: i32, min: i32, max: i32, deadzone: i32) -> f32 {
+    let centro = (min as f32 + max as f32) / 2.0;
+    let meia = (max as f32 - min as f32) / 2.0;
+    if meia.abs() < 1.0 {
+        return 0.0;
+    }
+    let delta = valor as f32 - centro;
+    if delta.abs() <= deadzone.max(0) as f32 {
+        return 0.0;
+    }
+    (delta / meia).clamp(-1.0, 1.0)
+}
+
 impl EvdevInput {
     /// Abre todos os dispositivos de `/dev/input/event*`.
     ///
@@ -385,6 +422,8 @@ impl EvdevInput {
             map,
             pressed: HashMap::new(),
             hat: (0, 0),
+            eixos: HashMap::new(),
+            eixo_virtual: false,
             devices: 0,
             names: Vec::new(),
             _threads: Vec::new(),
@@ -501,7 +540,10 @@ impl EvdevInput {
             }
 
             let ativo = Arc::new(AtomicBool::new(true));
-            if let Some(handle) = spawn_reader(path.clone(), self.tx.clone(), ativo.clone()) {
+            let virtual_device = papel == Papel::Virtual;
+            if let Some(handle) =
+                spawn_reader(path.clone(), self.tx.clone(), ativo.clone(), virtual_device)
+            {
                 self._threads.push(handle);
                 self.abertos.insert(path.clone());
                 self.papeis.insert(path.clone(), (papel, ativo.clone()));
@@ -516,6 +558,11 @@ impl EvdevInput {
                 // thread aberta e não há cancelamento de leitura bloqueante —
                 // desligar a leitura é o que evita somar as duas fontes.
                 if papel == Papel::Virtual {
+                    // A faixa passou a ser a do contrato; descartar o último
+                    // valor do físico evita normalizar um resto pela faixa
+                    // errada até o virtual emitir o primeiro eixo.
+                    self.eixos.clear();
+                    self.eixo_virtual = true;
                     let fisicos: Vec<PathBuf> = self
                         .papeis
                         .iter()
@@ -587,8 +634,36 @@ impl EvdevInput {
                     ABS_HAT0Y => self.hat.1 = value,
                     _ => {}
                 },
+                Ev::Eixo(code, value, virtual_device) => {
+                    self.eixos.insert(code, value);
+                    self.eixo_virtual = virtual_device;
+                }
             }
         }
+    }
+
+    /// Eixos normalizados do controle que está sendo lido.
+    ///
+    /// O virtual usa a faixa fixa do contrato; o físico usa a calibragem do
+    /// mapa. A distinção existe porque a faixa do ADC do aparelho não se aplica
+    /// ao nó virtual — aplicar uma na outra daria um curso errado.
+    fn analogico(&self) -> (f32, f32) {
+        let ler = |codigo: u16, min_nome: &str, max_nome: &str, dz_nome: &str| -> f32 {
+            let valor = self.eixos.get(&codigo).copied().unwrap_or(0);
+            if self.eixo_virtual {
+                return normalizar_eixo(valor, -FAIXA_VIRTUAL, FAIXA_VIRTUAL, 0);
+            }
+            normalizar_eixo(
+                valor,
+                self.map.eixo(min_nome).unwrap_or(-FAIXA_VIRTUAL),
+                self.map.eixo(max_nome).unwrap_or(FAIXA_VIRTUAL),
+                self.map.eixo(dz_nome).unwrap_or(0),
+            )
+        };
+        (
+            ler(ABS_X, "x_min", "x_max", "x_deadzone"),
+            ler(ABS_Y, "y_min", "y_max", "y_deadzone"),
+        )
     }
 
     /// Monta o quadro do núcleo a partir do estado mesclado.
@@ -599,15 +674,15 @@ impl EvdevInput {
                 .and_then(|code| self.pressed.get(&code).copied())
                 .unwrap_or(false)
         };
+        let (stick_x, stick_y) = self.analogico();
 
         GamepadFrame {
             dpad_up: down("up") || self.hat.1 < 0,
             dpad_down: down("down") || self.hat.1 > 0,
             dpad_left: down("left") || self.hat.0 < 0,
             dpad_right: down("right") || self.hat.0 > 0,
-            // Analógico ainda não lido: ver limite no topo do arquivo.
-            stick_x: 0.0,
-            stick_y: 0.0,
+            stick_x,
+            stick_y,
             confirm: down("a"),
             back: down("b"),
             options: down("x"),
@@ -707,6 +782,7 @@ fn spawn_reader(
     path: PathBuf,
     tx: Sender<Ev>,
     ativo: Arc<AtomicBool>,
+    virtual_device: bool,
 ) -> Option<JoinHandle<()>> {
     let mut file = File::open(&path).ok()?;
 
@@ -729,7 +805,10 @@ fn spawn_reader(
 
             let event = match event_type {
                 EV_KEY => Ev::Key(code, value),
-                EV_ABS => Ev::Hat(code, value),
+                // Hat é digital (d-pad); o resto é analógico e carrega a origem
+                // porque a faixa do virtual não é a do ADC do físico.
+                EV_ABS if code == ABS_HAT0X || code == ABS_HAT0Y => Ev::Hat(code, value),
+                EV_ABS => Ev::Eixo(code, value, virtual_device),
                 _ => continue,
             };
 
@@ -1118,6 +1197,8 @@ mod tests {
             map: ButtonsMap::default_map(),
             pressed: HashMap::new(),
             hat: (0, -1),
+            eixos: HashMap::new(),
+            eixo_virtual: false,
             devices: 0,
             names: Vec::new(),
             _threads: Vec::new(),
@@ -1137,5 +1218,71 @@ mod tests {
         input.pressed.insert(0x220, true);
         assert!(input.frame().dpad_up, "botão de dpad também vira dpad_up");
         assert!(!input.frame().dpad_down);
+    }
+
+    fn entrada_de_teste(map: ButtonsMap) -> EvdevInput {
+        // Diretório inexistente: nenhuma thread e nenhum estado de fora entram
+        // no teste; só o mapa e os eixos que o teste declarar.
+        EvdevInput::open(Path::new("/caminho/que/nao/existe"), map)
+    }
+
+    #[test]
+    fn eixo_do_virtual_usa_a_faixa_do_contrato() {
+        let mut input = entrada_de_teste(ButtonsMap::parse(
+            "axis_x_min = 15\naxis_x_max = 1023\n",
+        ));
+        input.eixo_virtual = true;
+
+        input.eixos.insert(ABS_X, 32767);
+        assert_eq!(input.frame().stick_x, 1.0);
+        input.eixos.insert(ABS_X, -32767);
+        assert_eq!(input.frame().stick_x, -1.0);
+        input.eixos.insert(ABS_X, 0);
+        assert_eq!(input.frame().stick_x, 0.0);
+    }
+
+    #[test]
+    fn eixo_do_fisico_usa_a_calibragem_do_mapa() {
+        let mut input = entrada_de_teste(ButtonsMap::parse(
+            "axis_x_min = 15\naxis_x_max = 1023\n",
+        ));
+        input.eixo_virtual = false;
+
+        input.eixos.insert(ABS_X, 1023);
+        assert_eq!(input.frame().stick_x, 1.0);
+        input.eixos.insert(ABS_X, 15);
+        assert_eq!(input.frame().stick_x, -1.0);
+        input.eixos.insert(ABS_X, 519);
+        assert_eq!(input.frame().stick_x, 0.0);
+    }
+
+    #[test]
+    fn eixo_invertido_no_mapa_nao_e_invertido_de_novo() {
+        // O mapa do X55/X35H declara Y com min > max: o kernel já inverteu, e
+        // o mapa diz isso. O sinal da meia-faixa desinverte uma vez só.
+        let mut input = entrada_de_teste(ButtonsMap::parse(
+            "axis_y_min = 1023\naxis_y_max = 15\n",
+        ));
+        input.eixos.insert(ABS_Y, 15);
+        assert_eq!(input.frame().stick_y, 1.0);
+        input.eixos.insert(ABS_Y, 1023);
+        assert_eq!(input.frame().stick_y, -1.0);
+    }
+
+    #[test]
+    fn zona_morta_do_mapa_zera_ruido_e_a_faixa_e_limitada() {
+        let mut input = entrada_de_teste(ButtonsMap::parse(
+            "axis_x_min = 15\naxis_x_max = 1023\naxis_x_deadzone = 30\n",
+        ));
+        input.eixos.insert(ABS_X, 520);
+        assert_eq!(input.frame().stick_x, 0.0, "o centro com ruído é zero");
+
+        input.eixos.insert(ABS_X, 5000);
+        assert_eq!(input.frame().stick_x, 1.0, "fora da faixa é limitado");
+    }
+
+    #[test]
+    fn faixa_degenerada_nao_divide_por_zero() {
+        assert_eq!(normalizar_eixo(10, 5, 5, 0), 0.0);
     }
 }

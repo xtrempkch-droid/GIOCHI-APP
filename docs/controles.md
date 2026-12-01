@@ -291,9 +291,12 @@ Três consequências que evitam erro:
 3. **O centro cai de `(15 + 1023) / 2 = 519`**, e a meia-escala é `504`. A
    normalização é `(valor - 519) / 504`, **sem** inversão.
 
-A calibração já é lida do mapa do sistema (`axis_*` → `ButtonsMap::calibragem`,
-com teste sobre o mapa real do X35H). O que falta é abrir o `absinfo` por ioctl —
-o número acima é do DTB, não de medição em execução.
+A calibração é lida do mapa do sistema (`axis_*` → `ButtonsMap::calibragem`,
+com teste sobre o mapa real do X35H) e **é usada desde 01/12/2026**: `EV_ABS`
+vira `Ev::Eixo`, `frame()` normaliza para `-1..1` e o `Mapper` do núcleo navega
+com isso. Não foi preciso `absinfo`/ioctl: o mapa já declara a faixa. O virtual
+usa a faixa fixa `-32767..32767` do contrato. Ver
+[`controle-virtual.md`](controle-virtual.md) §3.5.
 
 > O valor de `abs-flat` é declarado pelo DTS. Se a imagem mudar o nó, muda junto —
 > por isso ele é lido do mapa, e não fixado no código.
@@ -487,7 +490,7 @@ tela nenhuma.
 | --- | --- |
 | 1 | Onde o gerenciador mora — recomendação acima, precisa confirmação |
 | 2 | Como o `home` segurado é detectado antes do mapeamento estar válido |
-| 3 | Analógico: precisa de `absinfo` (ioctl) para normalizar; a calibração `axis_*` já é parseada, os eixos não são lidos |
+| 3 | ~~Analógico: precisa de `absinfo` (ioctl) para normalizar~~ — **feito em 01/12/2026**: a faixa sai do mapa (físico) ou do contrato do virtual, sem ioctl; falta medir no aparelho |
 | 4 | Mapa plano resolvido pelo sistema, ou seções lidas pelo launcher |
 | 5 | Limite de 10 s sem evento — valor certo? |
 | 6 | ~~Qual driver a imagem usa~~ — **respondido em 03/11/2026: `adc-joystick`, mainline, nos dois aparelhos.** Ver a seção de analógico abaixo |

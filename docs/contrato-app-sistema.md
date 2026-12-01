@@ -24,10 +24,10 @@ Os três primeiros são app e ficaram no app. O quinto era app **usando**
 característica de aparelho — foi movido para leitura de sistema. Os dois últimos
 estão documentados como pedido ao Giochi System.
 
-Falta ainda um veredito sobre um item: **os eixos analógicos**. O kernel os
-declara (`adc-joystick`), o app parseia a calibração `axis_*` do mapa, mas nada
-lê os eixos. Não é bug de camada — é funcionalidade não implementada, e ainda
-sem teste no hardware.
+Os **eixos analógicos** deixaram de ser pendência em 01/12/2026: o app lê
+`EV_ABS`, usa a faixa fixa `-32767..32767` do controle virtual ou a calibração
+`axis_*` do mapa no controle físico, e o `Mapper` do núcleo navega com isso.
+Falta **medir no hardware** — é a distinção do §R10.
 
 ## O que o sistema já fornece (e o app passou a ler)
 

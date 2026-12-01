@@ -4,8 +4,7 @@
 > pendência e **implementada em 27/11/2026** (issue #6 do app + item 3 da issue
 > #7). Hoje o launcher **prefere o `Giochi Gamepad`** e não soma fontes: é ele a
 > fonte dos `BTN_*`/`ABS_*`, e os nós físicos ficam só para `KEY_*` (volume e
-> energia). O que continua **não implementado** é a leitura dos **eixos** — ver
-> §3.5.
+> energia). Os **eixos** também são lidos desde 01/12/2026 — ver §3.5.
 >
 > Guia de origem: `docs/entrada-para-equipes.md` no **GIOCHI-SYSTEM** (repo
 > vizinho, somente leitura — §1.1 do `AGENTS.md`). A referência completa, com as
@@ -208,17 +207,25 @@ volume. O aviso de [app.rs](../app/launcher/crates/ui-sdl/src/app.rs) — "nenhu
 físicos seguem abertos. Um app que "só abre o virtual" herda um launcher sem
 desligar.
 
-### 3.5 Os eixos: o bloqueio do `absinfo` cai **para o virtual**
+### 3.5 Os eixos: lidos desde 01/12/2026
 
-Hoje `EV_ABS` vira `Ev::Hat` e, em `poll`, só `ABS_HAT0X`/`ABS_HAT0Y` são
-tratados; os analógicos são descartados em silêncio. A nota do §6.3 diz que ler
-analógico exige `EVIOCGABS`, que exige `libc` — **isso vale para o físico**. O
-virtual já entrega `-32767..32767` **já desinvertido**, então para ele basta uma
-variante nova no `Ev` e a escala; nenhum ioctl, nenhuma calibração.
+`EV_ABS` agora tem duas rotas: `ABS_HAT0X`/`ABS_HAT0Y` continuam digitais
+(`Ev::Hat`), e os analógicos viram `Ev::Eixo` **com a origem** — o virtual e o
+físico têm faixas diferentes. `frame()` monta `stick_x`/`stick_y` normalizados,
+e o `Mapper` do núcleo, que já existia e já aplicava `AXIS_DEADZONE = 0,35` e a
+repetição, passou a receber valores de verdade. A navegação analógica é o
+consumidor: não há código morto, e o `frame` já era consumido por `app.rs`.
 
-Falta decidir, na próxima rodada, onde a zona morta é aplicada: o `flat=32` do
-kernel é ruído de centro e **não** serve como zona morta de jogo (32 de 32767 é
-0,1 %).
+| Origem | Faixa usada | Por quê |
+| --- | --- | --- |
+| virtual | **-32767..32767**, centro 0 | contrato do `Giochi Gamepad`; dispensa ioctl/`absinfo` |
+| físico | `axis_{x,y}_{min,max}` do `buttons.map` | é o ADC do aparelho (R35S -1800..1800, X55 15..1023) |
+
+`min > max` no mapa é eixo invertido no hardware: a meia-faixa com sinal
+desinverte uma vez, e o mapa já declara o sentido. A zona morta do mapa
+(`axis_*_deadzone`, ex. 30) descarta ruído de centro em unidades cruas; a zona
+morta de **navegação** continua no núcleo (0,35 normalizado), que é de jogo e
+não de ADC — o `flat=32` do kernel (0,1 %) não serviria.
 
 ---
 
@@ -288,8 +295,8 @@ mesma lição do `aviso: 9 símbolo(s) do mapa não reconhecido(s)` (§6.3).
 | --- | --- |
 | virtual como fonte dos `BTN_*`/`ABS_*` e físico só para `KEY_*`, ou estado por dispositivo? | as duas funcionam; a primeira é menor e não mexe no núcleo (§3.3) |
 | o launcher continua em evdev ou passa a `SDL_GameController`? | não há motivo para trocar: o SDL continua só desenhando (§6.3), e o `SDL_GAMECONTROLLERCONFIG` do `giochi-init` nem seria usado |
-| eixos analógicos entram no `Mapper`/núcleo? | **continua aberto, e é de propósito**: o virtual removeu o bloqueio do `absinfo` (a faixa é `-32767..32767` nos quatro eixos), mas não existe **ação** que consuma direção analógica. Implementar a leitura sem consumidor seria código morto — e a issue #6 diz "não é urgente" |
-| zona morta de jogo | o `flat=32` do kernel é ruído de centro, não zona morta; valor tem de ser medido, não copiado |
+| eixos analógicos entram no `Mapper`/núcleo? | **feito em 01/12/2026**: o virtual usa `-32767..32767`; o físico usa a calibragem do mapa; o `Mapper` já existente virou o consumidor (§3.5) |
+| zona morta de jogo | **decidida**: ruído de centro é o `axis_*_deadzone` do mapa; a zona morta de navegação é `AXIS_DEADZONE = 0,35` no núcleo |
 | `musica` e `launcher-teste` herdam a mudança? | sim, pelo `#[path]` — e é por isso que o teste dos quatro consumidores é obrigatório (§3.1) |
 
 Outros repositórios (`GIOCHI-GAMES`, `GIOCHI-ENGINE`, `GIOCHI-ENGINE-3D`,
