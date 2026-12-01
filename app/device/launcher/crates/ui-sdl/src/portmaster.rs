@@ -340,6 +340,40 @@ fn hash_curto(texto: &str) -> String {
     format!("{hash:08x}")
 }
 
+/// O trecho que garante o `$HOME` do sandbox, comum aos dois tipos de cartão.
+///
+/// ## O que ele evita, medido no X55 em 01/12/2026
+///
+/// ```text
+/// $ /user/apps/portmaster/bin/portmaster
+/// giochi-ports: liberando o DRM: parando o PID 2602 (o launcher)
+/// bwrap: Can't find source path /user/home: No such file or directory
+/// ```
+///
+/// O `giochi-ports` monta `--bind /user/home /root` porque o rootfs é
+/// **somente-leitura** dentro do `bwrap` e o PortMaster escreve em `$HOME`
+/// (`/root/pm_dialog.txt`) — sem isso o erro vira `Read-only file system`. A
+/// correção trocou um defeito por outro: passou a depender de um diretório que
+/// **ninguém cria**. O `bwrap` recusa fonte inexistente e sai antes de qualquer
+/// coisa aparecer na tela.
+///
+/// A causa de fundo é do `giochi-ports` (quem monta um bind tem de garantir a
+/// fonte), e o pedido está aberto para o `GIOCHI-SYSTEM`. A cópia aqui é a
+/// mesma escolha do `.pugwash-reboot`: é idempotente, custa um `mkdir -p` e faz
+/// o cartão funcionar em imagem que ainda não traga a correção.
+fn garantir_home_do_sandbox() -> &'static str {
+    "#\n\
+     # O sandbox monta `--bind /user/home /root` — o rootfs é somente-leitura\n\
+     # lá dentro e o PortMaster escreve em `$HOME`. O `bwrap` **recusa** fonte\n\
+     # que não existe (`bwrap: Can't find source path /user/home`) e sai antes\n\
+     # de abrir a janela, sem mensagem na tela. Medido no X55 em 01/12/2026.\n\
+     #\n\
+     # Idempotente de propósito: em imagem com a correção do `giochi-ports`\n\
+     # isto não faz nada.\n\
+     mkdir -p /user/home\n\
+     "
+}
+
 /// Conteúdo do executável do cartão.
 ///
 /// Sem argumentos no `Alvo` do launcher (`Command::new(...).spawn()`), o cartão
@@ -350,8 +384,10 @@ fn script_do_port(port: &Port) -> String {
         "#!/bin/sh\n\
          # Gerado pelo launcher do Giochi — port \"{}\" (PortMaster).\n\
          # Não edite: este arquivo é reescrito quando a lista de ports muda.\n\
+         {}\
          exec giochi-ports --rodar \"{}\"\n",
         port.titulo.replace(['\n', '\r'], " "),
+        garantir_home_do_sandbox(),
         escapar_aspas(&port.nome)
     )
 }
@@ -596,7 +632,9 @@ fn script_da_loja(loja: &Loja) -> String {
                   /opt/tools/PortMaster /opt/system/Tools/PortMaster; do\n\
              [ -f $d/.pugwash-reboot ] && rm -f $d/.pugwash-reboot\n\
          done\n\
+         {}\n\
          exec giochi-ports --liberar-drm\n",
+        garantir_home_do_sandbox(),
         titulo = loja.titulo
     )
 }
@@ -997,6 +1035,76 @@ mod tests {
             !reboot.exists(),
             "o marcador de reboot sobrou: o pugwash pularia a GUI e sairia"
         );
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    /// Os **dois** cartões criam o `$HOME` do sandbox antes de chamar o wrapper.
+    ///
+    /// Medido no X55 em 01/12/2026: `bwrap: Can't find source path /user/home`.
+    /// O `giochi-ports` monta `--bind /user/home /root` e o `bwrap` recusa fonte
+    /// inexistente — o launcher morre de `SIGTERM`, o wrapper desiste e o cartão
+    /// não abre, **sem nada na tela**. A correção anterior (rootfs somente-
+    /// leitura) trocou um defeito por outro: passou a depender de um diretório
+    /// que ninguém cria.
+    ///
+    /// Roda o script gerado de verdade, com um `mkdir` de mentira no `PATH` que
+    /// só anota o que foi pedido: conferir o texto provaria que eu escrevi a
+    /// linha, não que ela é executada — e `/user/home` não existe nem é gravável
+    /// na máquina de teste.
+    #[cfg(unix)]
+    #[test]
+    fn os_dois_cartoes_criam_o_home_do_sandbox() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let base = temp("home-sandbox");
+        let ports = base.join("ports");
+        let pm = ports.join("PortMaster");
+        fs::create_dir_all(&pm).expect("dir do PortMaster");
+        plantar_port(&ports, "2048", "2048");
+        plantar_loja(&ports, "PortMaster", "Community");
+
+        let bin = base.join("bin");
+        fs::create_dir_all(&bin).expect("bin");
+        let registro = base.join("mkdir.log");
+        // Anota e **não** cria: criar `/user/home` exige root e escreveria fora
+        // do diretório do teste.
+        let falso_mkdir = bin.join("mkdir");
+        fs::write(
+            &falso_mkdir,
+            // O caminho vai entre **aspas simples**: o nome do diretório de
+            // teste traz `ThreadId(2)`, e um `(` sem aspas é erro de sintaxe no
+            // `sh` — o stub falhava antes de anotar, e o teste acusava o cartão.
+            format!("#!/bin/sh\necho \"$@\" >> '{}'\n", registro.display()),
+        )
+        .expect("stub de mkdir");
+        fs::set_permissions(&falso_mkdir, fs::Permissions::from_mode(0o755)).expect("+x");
+        let falso_ports = bin.join("giochi-ports");
+        fs::write(&falso_ports, "#!/bin/sh\necho \"stub: $*\"\n").expect("stub");
+        fs::set_permissions(&falso_ports, fs::Permissions::from_mode(0o755)).expect("+x");
+
+        let apps = ports.join("apps");
+        sincronizar(&ports, &apps);
+
+        let cartoes = [
+            apps.join("portmaster/bin/portmaster"),
+            apps.join("portmaster-2048/bin/portmaster-2048"),
+        ];
+        for cartao in &cartoes {
+            assert!(cartao.is_file(), "cartão não gerado: {cartao:?}");
+            let _ = fs::remove_file(&registro);
+            let saida = std::process::Command::new("sh")
+                .arg(cartao)
+                .env("GIOCHI_PORTS", &ports)
+                .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+                .output()
+                .expect("rodar o cartão");
+            assert!(saida.status.success(), "o cartão falhou: {saida:?}");
+            let anotado = fs::read_to_string(&registro).unwrap_or_default();
+            assert!(
+                anotado.contains("/user/home"),
+                "{cartao:?} não criou o $HOME do sandbox (bwrap recusa a fonte): {anotado:?}"
+            );
+        }
         let _ = fs::remove_dir_all(&base);
     }
 

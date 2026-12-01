@@ -981,3 +981,184 @@ $ df -k /user | tail -1                     # KiB do filesystem
 Do lado do app, a mesma conta aparece em `bash scripts/aparelho.sh diagnostico`
 (linha `user/dados:`) e na resposta de `GET /api/consoles`, que já mostra
 `livre` e `total` da partição de dados.
+
+## 8. `GIOCHI-SYSTEM` — `panfrost`: job da GPU estoura o timeout e o reset dá Oops
+
+> Medido no X55 em 01/12/2026, imagem `main-64b7d0d6`, kernel 6.12.0. Aberta
+> como [`GIOCHI-SYSTEM#9`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/9)
+> em 01/12/2026. O launcher (`opengles2`) desenha na mesma GPU antes e depois do
+> travamento: quem cai é app que traz o próprio SDL2 (o do SuperTuxKart não tem
+> KMSDRM).
+
+**Título:** panfrost: job da GPU estoura o timeout e o caminho de reset dá Oops — o app fica preso no fence para sempre
+
+**Onde**: driver `panfrost` do kernel 6.12 do `GIOCHI-SYSTEM`
+(`panfrost_gpu_soft_reset`, `panfrost_reset`).
+
+### O que foi medido no X55 em 01/12/2026 (imagem `main-64b7d0d6`, kernel 6.12.0)
+
+Um jogo ARM64 de terceiro (SuperTuxKart 1.5, build `linux-arm64` do itch.io)
+trava a GPU. Ele inicializa o EGL/GLES, imprime a lista de extensões do driver,
+chega a `SharedGPUObjects: Hardware Skinning enabled` — e **para**, com 0 jiffies
+de CPU em 10 s e só `renderD128` aberto (nunca pega o `card0`).
+
+O processo fica bloqueado em `dma_fence_default_wait`, e o `dmesg` mostra por quê:
+
+```text
+[1012.555977] panfrost fde60000.gpu: gpu sched timeout, js=0, config=0x7300,
+              status=0x8, head=0x19834980, tail=0x19834980
+[1013.294566] panfrost fde60000.gpu: Panfrost Dump: BO has no sgt, cannot dump
+[1013.295617] Internal error: synchronous external abort: 0000000096000010 [#1] PREEMPT SMP
+[1013.297861] CPU: 0 UID: 0 PID: 48 Comm: kworker/u16:2 Not tainted 6.12.0 #1
+[1013.298475] Hardware name: Powkiddy x55 (DT)
+[1013.298853] Workqueue: panfrost-reset drm_sched_job_timedout
+[1013.299979] pc : panfrost_gpu_soft_reset+0x70/0x1e0
+[1013.300417] lr : panfrost_gpu_soft_reset+0x94/0x1e0
+[1013.307447] Call trace:
+[1013.307665]  panfrost_gpu_soft_reset+0x70/0x1e0
+[1013.308073]  panfrost_device_reset+0x18/0x44
+[1013.308453]  panfrost_reset+0x19c/0x354
+[1013.308795]  panfrost_job_timedout+0x140/0x194
+[1013.309190]  drm_sched_job_timedout+0x74/0x118
+```
+
+Duas coisas, e a segunda é a que dói:
+
+1. **um job da GPU estoura o timeout** — `head == tail` no momento do dump, ou
+   seja, o firmware da GPU não avançou o anel;
+2. **o caminho de reset do próprio driver dá Oops** — `Panfrost Dump: BO has no
+   sgt, cannot dump` e em seguida `synchronous external abort` dentro de
+   `panfrost_gpu_soft_reset`. O `kworker` do `panfrost-reset` morre, e com ele a
+   única chance de sinalizar o fence que o app espera.
+
+Resultado: o app fica preso em `dma_fence_default_wait` **para sempre** — não é
+lentidão, é espera sem quem a resolva.
+
+### O que **não** é a causa
+
+- **não é o launcher**: reproduz rodando o jogo direto, sem launcher nenhum, com
+  o `giochi-init` suspenso;
+- **não é o empacotamento**: o mesmo jogo roda os primeiros estágios do GL e o
+  `stdout.log` dele mostra o driver inicializado;
+- **não é o driver estar quebrado para tudo**: o launcher do Giochi usa
+  `opengles2` na mesma GPU e desenha normalmente — antes e **depois** do Oops
+  (medido: `verificar` com 6 descritores de DRM e frame desenhado depois do
+  crash).
+
+O que o jogo faz e o launcher não: cria contexto EGL pelo **SDL2 que ele mesmo
+traz** em `lib/libSDL2-2.0.so.0`. Medido: esse SDL2 **não tem KMSDRM**
+(`grep -c kmsdrm` = 0 no binário), então ele não pode pegar a tela pelo caminho
+que usamos; o contexto sai por outro caminho e o primeiro trabalho pesado
+(compilar/enviar shaders para o skinning por hardware) estoura o timeout.
+
+### O que se pede
+
+1. **O Oops é o defeito principal**, independente do jogo: um app de terceiro
+   não pode derrubar o `kworker` do `panfrost-reset`. Vale ver se há correção
+   posterior na árvore do kernel (o `panfrost_gpu_soft_reset` em 6.12 tem
+   histórico de acesso a registrador sem `pm_runtime_get`).
+2. Depois disso, o fence tem de ser sinalizado mesmo com reset falhando — senão
+   todo app que estourar timeout fica pendurado em vez de morrer com erro.
+3. Se houver escolha de driver para o Mali-G52 nesta imagem, registrar qual é o
+   esperado: o launcher usa `opengles2` e funciona; apps que trazem o próprio
+   SDL2 caem no panfrost.
+
+### Como conferir
+
+```console
+# 1. o jogo trava com 0 % de CPU (não é lentidão)
+$ cd /user/apps/supertuxkart/bin/jogo && ./run_game.sh &
+$ pidof supertuxkart && awk '{print $14+$15}' /proc/$(pidof supertuxkart)/stat
+# 2. o dmesg diz por quê
+$ dmesg | grep -A 20 "gpu sched timeout"
+# 3. e o processo está em D/S esperando fence
+$ cat /proc/$(pidof supertuxkart)/task/*/wchan
+dma_fence_default_wait
+```
+
+O pacote usado está em `dist/pacotes/supertuxkart.giochi` (803 MiB, build
+`linux-arm64` do itch.io, 5612 membros), e ele instala e é detectado
+normalmente — o que falha é só a execução.
+
+### Como conferir
+
+```console
+$ # com o jogo aberto no console:
+$ ssh root@10.55.0.2 'dmesg | tail -20'
+# gpu sched timeout, js=0 ... → Panfrost Dump: BO has no sgt → Oops em panfrost_gpu_soft_reset
+$ ssh root@10.55.0.2 'cat /proc/<pid>/wchan'
+dma_fence_default_wait
+```
+
+Do lado do app, `bash scripts/aparelho.sh verificar` continua dando 100% — o
+launcher não é afetado, o que já descarta "a GPU do aparelho quebrou".
+
+## 9. `GIOCHI-SYSTEM` — `giochi-ports` monta `/user/home` e nunca o cria
+
+> Medido no X55 em 01/12/2026, imagem `main-6831a69`. O cartão do PortMaster
+> existe, é detectado pelo launcher, é lançado — e a tela não muda, porque o
+> `bwrap` recusa a fonte do bind antes de executar o `pugwash`.
+
+**Título:** giochi-ports: o bind `/user/home` não tem fonte — a GUI do PortMaster não abre e o erro não nomeia o wrapper
+
+**Onde**: `giochi-ports`, linha 377 da cópia do aparelho.
+
+```sh
+BW_BASE="--ro-bind / / --dev-bind /dev /dev --bind /user /user --bind /user/home /root ..."
+```
+
+**O que acontece, medido no X55 em 01/12/2026**, com o PortMaster instalado em
+`/user/ports/PortMaster` e o cartão gerado pelo launcher:
+
+```console
+$ /user/apps/portmaster/bin/portmaster
+giochi-ports: liberando o DRM: parando o PID 2602 (o launcher) — o supervisor o trará de volta ao sair
+bwrap: Can't find source path /user/home: No such file or directory
+```
+
+O `bwrap` **recusa** uma fonte de bind que não existe e sai antes de executar
+qualquer coisa. Consequência: o launcher morre de `SIGTERM` (é o contrato do
+§6.11), o `giochi-ports` devolve erro sem mensagem na tela, e o cartão do
+PortMaster simplesmente **não abre**. O mesmo vale para todo port instalado,
+porque o `--rodar` usa o mesmo `BW_BASE`.
+
+**A origem do defeito é a correção anterior.** `--bind /user/home /root` entrou
+para resolver `can't create /root/pm_dialog.txt: Read-only file system`
+(registrado em `GIOCHI-SYSTEM/docs/evaluacao-portmaster.md:346`): o sandbox
+congela `/`, e o PortMaster escreve em `$HOME`. A correção trocou um defeito por
+outro — passou a depender de um diretório que **ninguém cria**. Não há
+`mkdir /user/home` em nenhum script do sistema; o diretório não está no rootfs
+nem é criado pelo `S20userdata`.
+
+**Medido que a correção funciona**: com `/user/home` criado à mão,
+`giochi-ports --liberar-drm` abre a GUI normalmente — o `pugwash` sobe, imprime
+o *Device Information* (`DISPLAY 1280x720 @ 60Hz`, `ORIENTATION 270 deg`) e
+segura `/dev/dri/card0`.
+
+### O que se pede
+
+1. `giochi-ports` garante as próprias fontes de bind antes de chamar o `bwrap`
+   (`mkdir -p /user/home`, e o mesmo para qualquer fonte futura). Quem monta um
+   bind tem de garantir que a fonte existe — hoje a falha aparece como um erro
+   do `bwrap` que não nomeia nem o PortMaster nem o wrapper.
+2. Melhor ainda: `S20userdata` criar `/user/home` junto com as outras pastas de
+   `/user` (é a partição de dados, e o `$HOME` do sandbox mora nela).
+3. O `giochi-ports --status` poderia reportar o estado dessa pasta, como já faz
+   com `python3` e `sandbox` — é a mesma classe de pré-requisito.
+
+### Como conferir
+
+```console
+$ ls -d /user/home || echo AUSENTE
+$ /user/apps/portmaster/bin/portmaster
+# antes: bwrap: Can't find source path /user/home
+# depois: a GUI do PortMaster abre na tela do console
+```
+
+### Contorno do lado do app (não substitui este pedido)
+
+O cartão gerado pelo launcher passou a fazer `mkdir -p /user/home` antes do
+`exec giochi-ports` — idempotente, e cobre imagem que ainda não traga a
+correção. É a mesma escolha do `.pugwash-reboot` (pedido 6): o app funciona hoje
+e o defeito continua registrado aqui para ser corrigido onde vale para todos os
+frontends.

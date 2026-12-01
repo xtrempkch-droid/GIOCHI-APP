@@ -1431,7 +1431,14 @@ cmd_portmaster() {
     falha "não tenho a árvore extraída para enviar"
     return 1
   fi
-  no_aparelho 'mkdir -p /user/ports' >/dev/null
+  # `/user/home` é o `$HOME` do sandbox do `giochi-ports`
+  # (`--bind /user/home /root`), e o `bwrap` **recusa** fonte inexistente:
+  #   bwrap: Can't find source path /user/home: No such file or directory
+  # O launcher morre de `SIGTERM`, o wrapper desiste e o cartão não abre — sem
+  # nada na tela. Medido no X55 em 01/12/2026. A correção de fundo é do
+  # `giochi-ports` (quem monta um bind garante a fonte); aqui a criação é
+  # idempotente, como no `.pugwash-reboot`.
+  no_aparelho 'mkdir -p /user/ports /user/home' >/dev/null
   if ! "${SCP_BIN[@]}" "${SCP_OPTS[@]}" -q "$zip" "root@$HOST:/user/.portmaster.tgz" 2>/dev/null; then
     falha "não consegui enviar o pacote"
     return 1

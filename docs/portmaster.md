@@ -505,7 +505,8 @@ layout.
 ### Sem cabo: o mesmo artefato pelo cartão
 
 ```bash
-giochi-store terceiros --listar --src dist/pacotes        # o que ele declara
+giochi-store listar --src dist/pacotes                     # o que há: .giochi + manifesto
+giochi-store terceiros --listar --src dist/pacotes         # só o manifesto, sem baixar
 giochi-store terceiros --src dist/pacotes --ponto /media/$USER/GIOCHI_USER
 ```
 
@@ -529,3 +530,67 @@ nunca baixado, e a mensagem culpou o manifesto. Hoje o `cli.py` tem guarda de
 [guia-uso]: https://github.com/xtrempkch-droid/GIOCHI-OS/blob/main/docs/guia-uso.md
 [fragmento]: https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/blob/main/config/portmaster.fragment
 [postbuild]: https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/blob/main/scripts/post-build.sh
+
+## 7.3 O cartão não abria no X55 — `/user/home` não existia
+
+Medido em 01/12/2026, imagem `main-6831a69`, com o PortMaster recém-instalado e
+o cartão criado pelo launcher:
+
+```console
+$ /user/apps/portmaster/bin/portmaster
+giochi-ports: liberando o DRM: parando o PID 2602 (o launcher) — o supervisor o trará de volta ao sair
+bwrap: Can't find source path /user/home: No such file or directory
+```
+
+O `bwrap` **recusa** uma fonte de bind que não existe e sai antes de executar o
+`pugwash`. O launcher morria de `SIGTERM` (é o contrato do §6.11, correto), o
+wrapper devolvia erro e a tela **não mudava** — a mesma assinatura de "não abriu"
+que já custou uma rodada em 26/11.
+
+### De onde veio a dependência
+
+`giochi-ports` monta, na linha 377:
+
+```sh
+BW_BASE="--ro-bind / / --dev-bind /dev /dev --bind /user /user --bind /user/home /root ..."
+```
+
+O `--bind /user/home /root` entrou para resolver
+`can't create /root/pm_dialog.txt: Read-only file system`: o sandbox congela `/`,
+e o PortMaster escreve em `$HOME`. A correção estava certa e trocou um defeito
+por outro — passou a depender de um diretório que **ninguém cria**. Não há
+`mkdir /user/home` em script nenhum do sistema, e o `S20userdata` também não o
+cria.
+
+### A correção, dos dois lados
+
+| Onde | O que faz | Por quê |
+| --- | --- | --- |
+| cartão gerado (`portmaster.rs`) | `mkdir -p /user/home` antes do `exec giochi-ports` | cobre o cartão da loja **e** o de cada port (`--rodar` usa o mesmo `BW_BASE`), em imagem que ainda não traga a correção |
+| `aparelho.sh portmaster` | `mkdir -p /user/ports /user/home` | o diretório já existe no instante em que o comando termina |
+
+A correção de fundo é do `giochi-ports` — quem monta um bind tem de garantir a
+fonte —, e o pedido 9 do documento está aberto como
+[`GIOCHI-SYSTEM#10`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/10).
+O contorno daqui **não substitui** a issue: é a mesma escolha do
+`.pugwash-reboot`, que faz o aparelho funcionar hoje sem esconder de quem precisa
+corrigir.
+
+### Verificado, do zero
+
+O teste que importa é o que reproduz a condição do usuário:
+
+```console
+$ ssh root@10.55.0.2 'rm -rf /user/home'      # a condição do defeito
+$ /user/apps/portmaster/bin/portmaster        # o cartão, não o comando
+$ ls -d /user/home && grep -c "Can't find source path" /user/pm.log
+/user/home
+0
+$ # e quem segura o DRM:
+$ for p in /proc/[0-9]*; do ls -l $p/fd | grep -q card0 && echo $p; done
+/usr/bin/python3 ./pugwash
+```
+
+Com o `card0` na mão do `pugwash`, a GUI está desenhando pela KMSDRM — é a
+mesma régua do §3b. E `giochi-ports --status` segue dizendo
+`estado: pronto (com sandbox)`.

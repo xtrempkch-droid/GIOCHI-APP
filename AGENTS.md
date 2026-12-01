@@ -24,7 +24,7 @@
 | apps em `app/apps.json` | **8**: `launcher`, `launcher-teste`, `launcher-star-dust` (imagem, tema) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
 | `validate-app.mjs --all` | **8 válidos** (1 em scaffold: `launcher-teste`) |
 | `tests/run-all.mjs` | **253/253** JS |
-| `compilar-launcher.sh --testes` | **362** Rust (189 ui-sdl + 173 core) |
+| `compilar-launcher.sh --testes` | **363** Rust (190 ui-sdl + 173 core) |
 | Star Dust / launcher-teste | **193** / **95** Rust |
 | `compilar-musica.sh --testes` | **166** Rust (120 núcleo sem SDL + 46 binário) |
 | `compilar-loja.sh --testes` | **147** Rust (100 núcleo + 47 interface) |
@@ -424,7 +424,7 @@ no Buildroot e o KMSDRM dispensa compositor.
 | Peça | Onde |
 | --- | --- |
 | estado, foco, reducer, grade, detecção | `crates/core` (173 testes, sem SDL) |
-| janela, desenho, rotação, evdev, catálogo, ports | `crates/ui-sdl` (189 testes) |
+| janela, desenho, rotação, evdev, catálogo, ports | `crates/ui-sdl` (190 testes) |
 
 | Seção | Assunto | Detalhe completo |
 | --- | --- | --- |
@@ -736,6 +736,14 @@ cartão — sem elas a loja não abre (medido no R35S em 26/11/2026); **hoje as 
 estão também no wrapper** (pedido 6, §17) e o cartão mantém a cópia idempotente
 para abrir em imagem anterior à correção:
 
+- **`mkdir -p /user/home`**: o sandbox monta `--bind /user/home /root` (o rootfs
+  é somente-leitura lá dentro e o PortMaster escreve em `$HOME`), e o `bwrap`
+  **recusa** fonte inexistente — `bwrap: Can't find source path /user/home`. O
+  launcher morre de `SIGTERM`, o wrapper devolve erro e **a tela não muda**.
+  Medido no X55 em 01/12/2026 na imagem `main-6831a69`, com o cartão recém-criado
+  e detectado. A correção de fundo é do `giochi-ports` (pedido 9 do §17,
+  [`GIOCHI-SYSTEM#10`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/10));
+  o cartão gerado cria o diretório, idempotente, como faz com o `.pugwash-reboot`;
 - **`PYSDL2_DLL_PATH=/usr/lib`**: o GUI é `pysdl2`; sem a variável ele carrega o
   SDL2 de `exlibs/` do pacote, que não tem KMSDRM, e o erro é
   `No available video device` — que aponta para o pysdl2, não para o driver.
@@ -1044,6 +1052,8 @@ armadilha aqui; o caso completo em
 | GPU que estoura timeout leva o fence junto | `panfrost` 6.12 no X55: job timeout → `Panfrost Dump: BO has no sgt` → Oops em `panfrost_gpu_soft_reset`, e o app fica em `dma_fence_default_wait` para sempre (0 % de CPU, não é lentidão). `dmesg` é a única fonte — o jogo não escreve erro |
 | `BatchMode` e a imagem recém-gravada | regravar apaga `authorized_keys`, e `BatchMode=yes` proíbe o ssh de pedir senha: o painel dizia "nenhum console respondeu" com o aparelho a 0,5 s, mandando conferir o cabo. Senha no cabeçalho, `SSH_ASKPASS` temporário apagado no `finally`, e um botão que instala a chave |
 | gravar e supor que funcionou | o "instalar chave" confere **pela chave**, não pela senha: reautenticar com a senha que acabou de funcionar provaria que a senha funciona, não que a chave foi instalada |
+| bind que exige uma fonte que ninguém cria | `giochi-ports` monta `--bind /user/home /root` para o `$HOME` do sandbox, e `/user/home` não existe em nenhum script do sistema: `bwrap: Can't find source path` e o cartão não abre, sem mensagem na tela. Quem monta um bind tem de garantir a fonte — e o erro do `bwrap` não nomeia o wrapper |
+| fixture com `(` no caminho | o diretório de teste vinha de `ThreadId(2)`, e `echo x >> /tmp/.../ThreadId(2)/log` é **erro de sintaxe** no `sh`: o stub falhava antes de anotar e o teste acusava o código, que estava certo. Aspas simples no caminho |
 | comando que aceita argumentos e não faz nada | `python3 -m giochi_store.cli` importava o módulo e não chamava `main`: saía com `0` e o `if !` do shell viu sucesso. A mensagem culpou o manifesto do sideload, que estava certo. `-m <módulo>` só executa com guarda de `__main__` |
 | manifesto que declara e nada baixa | o `sideload.json` tinha `url`, `sha256` e `tamanho_bytes` desde 26/11, e a instrução era `instalar --aceitar-sideload`, que só lê `.giochi` e responde `nenhum .giochi` — verdade e inútil. Agora `giochi-store terceiros` baixa e confere |
 | o padrão embutido não é o aparelho | `default_map()` tem **13** nomes e só roda quando `/etc/giochi/buttons.map` não existe; concluir "o mapa não tem `thumbl`" por ele é medir o fallback — o mapa do R35S tem 19. Conferir com `grep`, no aparelho |
@@ -1149,8 +1159,9 @@ com medição, arquivo e linha, consequência e como conferir:
 | 4 | OS | `runAppsPhase` escolher a raiz por `kind` e gravar `kind` no índice | **aberto** — `pipeline.mjs` põe todo `embedded` em `opt/giochi/apps`, sem `kind`. **Remeçado no X55 em 01/12/2026** (`main-2459559`): os 4 jogos da imagem continuam lá, e o `aparelho.sh catalogo` emite 4 avisos por execução |
 | 5 | System | fontes de CJK/devanágari/bengali | **já é a issue `GIOCHI-SYSTEM#5`**, aberta. Não reenviar |
 | 6 | System | `giochi-ports` sem `PYSDL2_DLL_PATH` e sem limpar o `.pugwash-reboot`: a GUI do PortMaster não abre | **atendido** (medido 27/11/2026 na imagem `main-37e08b19`: as duas estão em `/usr/bin/giochi-ports`). **Não reenviar** |
-| 8 | System | `panfrost` 6.12: job da GPU estoura o timeout e o caminho de reset dá Oops; o app fica preso no fence para sempre | **aberto** — [`GIOCHI-SYSTEM#9`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/9), aberta em 01/12/2026 com o `dmesg` do X55 e o `wchan`. O launcher (`opengles2`) funciona na mesma GPU: quem cai é app que traz o próprio SDL2 |
 | 7 | System | a p3 tem **115 GiB na tabela** e **702 MiB de filesystem**; o `grow` do `S20userdata` compara partição × disco e nunca olha filesystem × partição. Jogo de 803 MiB não cabe | **atendido** — [`GIOCHI-SYSTEM#8`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/8), aberta e fechada em 01/12/2026. Medido na imagem `main-64b7d0d6`: p3 e filesystem com **120761344 KiB** os dois (`df -k /user` deixou de mentir), e `/run/giochi/userdata` registra `particao_kib`/`filesystem_kib`. **Não reenviar** |
+| 8 | System | `panfrost` 6.12: job da GPU estoura o timeout e o caminho de reset dá Oops; o app fica preso no fence para sempre | **aberto** — [`GIOCHI-SYSTEM#9`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/9), aberta em 01/12/2026 com o `dmesg` do X55 e o `wchan`. O launcher (`opengles2`) funciona na mesma GPU: quem cai é app que traz o próprio SDL2 |
+| 9 | System | `giochi-ports`: o `--bind /user/home` não tem fonte — o `bwrap` recusa e o cartão do PortMaster não abre; a correção anterior (rootfs somente-leitura) criou a dependência e ninguém cria o diretório | **aberto** — [`GIOCHI-SYSTEM#10`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/10), aberta em 01/12/2026 com a medição do X55. Contorno do lado do app: o cartão gerado faz `mkdir -p /user/home` antes do `exec` (§6.11), e `aparelho.sh portmaster` idem. **Não reenviar** |
 
 Os pedidos **2**, **3** e **4** foram entregues pelo formulário do `issues/new`
 já preenchido, aberto no navegador da máquina
