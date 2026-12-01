@@ -143,13 +143,13 @@ class FerramentaSemGraficosTest(unittest.TestCase):
         self.assertIs(result.verdict, Verdict.INCOMPATIBLE)
 
     def test_a_propria_forge_cabe_nos_aparelhos(self):
-        # `app/forge/forge.json` é headless: tem de ser compatível até no
+        # `app/pc/forge/forge.json` é headless: tem de ser compatível até no
         # aparelho mais fraco.
         import json
         from pathlib import Path
 
         raiz = Path(__file__).resolve().parents[2]
-        forge_json = raiz / "app" / "forge" / "forge.json"
+        forge_json = raiz / "app" / "pc" / "forge" / "forge.json"
         req = GameRequirements.from_dict(json.loads(forge_json.read_text(encoding="utf-8")))
         for nome in ("x55", "x35h", "rk3326-1gb"):
             result = classify(req, MANUAL_PROFILES[nome])

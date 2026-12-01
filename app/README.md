@@ -21,10 +21,10 @@ qualquer código:
 
 | app | o que faz | artefato |
 | --- | --- | --- |
-| [`painel`](painel/) | interface local: classifica, empacota e **envia** para o console | `giochi-painel.pyz` |
-| [`forge`](forge/) | classifica e empacota apps em `.giochi` | `giochi-forge.pyz` |
-| [`store`](store/) | baixa, confere e copia `.giochi` para o cartão/MTP | `giochi-store.pyz` |
-| [`loja`](loja/) | loja nativa (Rust + SDL2) | binário por sistema |
+| [`painel`](pc/painel/) | interface local: classifica, empacota e **envia** para o console | `giochi-painel.pyz` |
+| [`forge`](pc/forge/) | classifica e empacota apps em `.giochi` | `giochi-forge.pyz` |
+| [`store`](pc/store/) | baixa, confere e copia `.giochi` para o cartão/MTP | `giochi-store.pyz` |
+| [`loja`](pc/loja/) | loja nativa (Rust + SDL2) | binário por sistema |
 
 Os três primeiros são **Python puro, sem dependência de terceiro**, e saem como
 **um** `.pyz` + `.sh` + `.cmd`: o mesmo arquivo em Windows, macOS e Linux. O CI
@@ -34,10 +34,10 @@ Os três primeiros são **Python puro, sem dependência de terceiro**, e saem co
 
 | app | o que faz |
 | --- | --- |
-| [`launcher`](launcher/) | a interface do console |
-| [`launcher-star-dust`](launcher-star-dust/) | o launcher com efeitos |
-| [`launcher-teste`](launcher-teste/) | o mesmo desenho sobre a GIOCHI-ENGINE (banco de prova) |
-| [`musica`](musica/) | tocador de música |
+| [`launcher`](device/launcher/) | a interface do console |
+| [`launcher-star-dust`](device/launcher-star-dust/) | o launcher com efeitos |
+| [`launcher-teste`](device/launcher-teste/) | o mesmo desenho sobre a GIOCHI-ENGINE (banco de prova) |
+| [`musica`](device/musica/) | tocador de música |
 
 Estes vão para a imagem ou para `/user` pela loja, e o usuário nunca os instala
 à mão: ele liga o aparelho.
@@ -47,8 +47,8 @@ Estes vão para a imagem ou para `/user` pela loja, e o usuário nunca os instal
 - **`.pyz` / `.exe` / binário de PC** → roda no computador.
 - **`.giochi`** → vai para o console; é o único formato que o aparelho instala.
 - **Pasta em `app/pc/`** → computador. **Pasta em `app/device/`** → aparelho.
-  (A divisão física está aprovada e é a próxima migração; hoje as pastas são
-  planas e o `target` no `apps.json` é a fonte.)
+- `app/apps.json` é o índice; o `target` de cada app é validado contra
+  `distribution` e recusa a combinação incoerente.
 
 ## E no celular?
 

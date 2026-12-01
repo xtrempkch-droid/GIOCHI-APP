@@ -24,8 +24,8 @@ set -uo pipefail
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PREFIXO="${GIOCHI_SDL2_PREFIX:-$HOME/.cache/giochi-sdl2/root}"
 LIBS="$PREFIXO/usr/lib/x86_64-linux-gnu"
-REAL="$RAIZ/app/launcher/target/debug/giochi-launcher"
-TESTE="$RAIZ/app/launcher-teste/target/debug/giochi-launcher-teste"
+REAL="$RAIZ/app/device/launcher/target/debug/giochi-launcher"
+TESTE="$RAIZ/app/device/launcher-teste/target/debug/giochi-launcher-teste"
 SAIDA="$RAIZ/dist/launcher-teste"
 TAMANHOS=("640x480" "800x600" "1280x720")
 TECLAS="${TECLAS:-}"

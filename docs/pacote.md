@@ -149,7 +149,7 @@ decidir se `graphics_api` entra no metadata ou se fica só no `forge.json`.
 ## Implementado em 06/11/2026
 
 ```bash
-node scripts/empacotar.mjs app/loja                  # gera + assina
+node scripts/empacotar.mjs app/pc/loja                  # gera + assina
 node scripts/verificar-pacote.mjs dist/pacotes/loja.giochi
 bash scripts/aparelho.sh instalar-pacote dist/pacotes/loja.giochi
 ```

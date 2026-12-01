@@ -18,7 +18,7 @@ import urllib.request
 from giochi_painel import servidor
 
 # Caminho absoluto de propósito: o painel resolve relativo ao cwd do processo, e
-# o cwd do teste é `app/painel/src`. Usar relativo aqui testaria a localização
+# o cwd do teste é `app/pc/painel/src`. Usar relativo aqui testaria a localização
 # do arquivo de teste, não o classificador.
 RAIZ = Path(__file__).resolve().parents[2]
 NATIVO = str(RAIZ / "tests" / "fixtures" / "app-nativo")

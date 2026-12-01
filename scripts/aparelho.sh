@@ -393,9 +393,9 @@ rotacao_do_aparelho() {
 gerar_referencia() {
   local destino="$1"
   local tamanho="${2:-}"
-  local bin="$RAIZ/app/launcher/target/debug/giochi-launcher"
+  local bin="$RAIZ/app/device/launcher/target/debug/giochi-launcher"
   # Mesmo prefixo que `compilar-launcher.sh` usa (`GIOCHI_SDL2_PREFIX`). Antes
-  # apontava para `app/launcher/vendor/sdl2/lib`, que não existe — o binário
+  # apontava para `app/device/launcher/vendor/sdl2/lib`, que não existe — o binário
   # então não achava `libSDL2` em runtime e a referência saía vazia, sem
   # mensagem que dissesse por quê.
   local libs="${GIOCHI_SDL2_PREFIX:-$HOME/.cache/giochi-sdl2/root}/usr/lib/x86_64-linux-gnu"
@@ -415,10 +415,10 @@ gerar_referencia() {
   # ~0,02 s quando nada mudou. Um aviso aqui seria lido por ninguém e a rodada
   # inteira sairia com o número errado.
   local fonte_nova
-  fonte_nova=$(find "$RAIZ/app/launcher/crates" -name '*.rs' -newer "$bin" -print -quit 2>/dev/null)
+  fonte_nova=$(find "$RAIZ/app/device/launcher/crates" -name '*.rs' -newer "$bin" -print -quit 2>/dev/null)
   if [ -n "$fonte_nova" ]; then
     printf '  referência: %s é mais novo que o binário — reconstruindo\n' "${fonte_nova#$RAIZ/}"
-    ( cd "$RAIZ/app/launcher" \
+    ( cd "$RAIZ/app/device/launcher" \
       && RUSTFLAGS="-L $libs${RUSTFLAGS:+ $RUSTFLAGS}" cargo build --workspace >/dev/null 2>&1 ) \
       || { printf '  ERRO: não consegui reconstruir %s\n' "$bin"; return 1; }
   fi
@@ -936,7 +936,7 @@ cmd_instalar() {
   titulo "conferindo integridade"
   local remoto local_h
   remoto=$(no_aparelho "sha256sum $DESTINO_BIN | cut -d' ' -f1")
-  local_h=$(sha256sum "$RAIZ/app/launcher/bin/giochi-launcher" | cut -d' ' -f1)
+  local_h=$(sha256sum "$RAIZ/app/device/launcher/bin/giochi-launcher" | cut -d' ' -f1)
   if [ "$remoto" = "$local_h" ]; then
     ok "sha256 idêntico ($(printf '%s' "$local_h" | cut -c1-16)…)"
   else
@@ -1567,7 +1567,7 @@ cmd_verificar() {
       # PC existir, comparar vale mais que as heurísticas de cor: é o que separa
       # "desenhou" de "desenhou de cabeça para baixo".
       local referencia rotacao
-      referencia="$RAIZ/app/launcher/target/debug/giochi-launcher"
+      referencia="$RAIZ/app/device/launcher/target/debug/giochi-launcher"
       rotacao=$(rotacao_do_aparelho)
       if [ -x "$referencia" ]; then
         local resolucao
@@ -1725,7 +1725,7 @@ cmd_verificar_teste() {
 
   exigir_aparelho
   local remoto="/opt/giochi/apps/launcher-teste/bin/giochi-launcher-teste"
-  local referencia="$RAIZ/app/launcher/target/debug/giochi-launcher"
+  local referencia="$RAIZ/app/device/launcher/target/debug/giochi-launcher"
 
   [ -x "$referencia" ] || morrer "sem launcher de produção compilado no PC — rode scripts/compilar-launcher.sh"
   if ! no_aparelho "[ -x $remoto ] && echo PRESENTE" | grep -q PRESENTE; then

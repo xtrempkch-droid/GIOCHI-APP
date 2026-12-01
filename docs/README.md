@@ -11,7 +11,7 @@
 - [Godot no aparelho](godot.md) — por que nenhum build oficial do motor tem KMSDRM, e o que isso faz com a classificação de um app `runtime: godot`.
 - [Apps no cartão SD](cartao-sd.md) — o X55 roda o sistema do próprio cartão; a p3 (`/user`) é a partição de dados, como o app a lê e o que muda em exFAT.
 - [Apps de PC](pc.md) — a loja e o forge nos três sistemas: um `.pyz` determinístico, matriz Windows/Linux/macOS e o que ainda não foi executado.
-- [Loja e multi-lojas](loja.md) — o que funciona, o que não existe e a decisão de stack: `app/loja` nativa, sem SPA, e o plano PC → aparelho.
+- [Loja e multi-lojas](loja.md) — o que funciona, o que não existe e a decisão de stack: `app/pc/loja` nativa, sem SPA, e o plano PC → aparelho.
 - [Relatório de alinhamento da loja](../relatorio-alinhamento-loja.md.md) — por que a issue #9 (Frontend Web) foi arquivada e qual é o plano alinhado em três etapas.
 - [Licenciamento](licenciamento.md) — o que pode ir na imagem, o que vai pela loja e o que pode ser vendido.
 - [Idiomas do launcher](idiomas.md) — os dez idiomas do site, a tela de boas-vindas da primeira abertura, a troca em Config › Aparência e a cadeia de fontes por escrita; o que **não** está pronto (shaping árabe) e por quê.
@@ -25,6 +25,7 @@
 - [Canal com o Giochi System](mensagem-giochi-system.md) — ponteiro para o arquivo de conversa (fora dos repos), a janela de contato (08:00–18:50) e os pontos abertos.
 - [Issues para os outros repositórios](issues-para-outros-repos.md) — os quatro corpos prontos (3 para o System, 1 para o OS). Repo alheio é somente leitura: aqui só se lê, o pedido de correção viaja como issue.
 - [Checklist de imagem nova](checklist-imagem.md) — o que validar quando o Giochi System entrega uma imagem: em que ordem, e de quem é o problema quando falha.
+- [Protótipo HTML do launcher (`launcher-circus`)](prototipos/launcher-circus.html) — layout de referência das quatro abas; **não** é código do app.
 - [Diagnóstico do protótipo do launcher](diagnostico-prototipo.md) — defeitos do HTML original e o plano em Rust.
 - [Integração](integracao.md) — o que o launcher lê do sistema, splash, NPU e por que foi descartado.
 - [Controles](controles.md) — entrada por evdev, múltiplos controles e o programa de gerenciamento.
@@ -41,9 +42,20 @@
 
 Um app é **uma pasta**. Se precisa de mais que isso, o desenho está errado.
 
-Cada pasta `app/<slug>/` é autossuficiente: contrato
-(`metadata.json`), requisitos (`forge.json`), o que instala (`bin/`) e a
-arte-fonte (`assets/`). Nada de configuração espalhada pela raiz do repositório.
+Cada pasta é autossuficiente: contrato (`metadata.json`), requisitos
+(`forge.json`), o que instala (`bin/`) e a arte-fonte (`assets/`). Nada de
+configuração espalhada pela raiz do repositório.
+
+E são **duas árvores**, porque são dois produtos:
+
+| Pasta | O que é | `target` | Como chega ao usuário |
+| --- | --- | --- | --- |
+| `app/device/<slug>/` | roda no **console** | `device` | imagem ou `.giochi` instalado |
+| `app/pc/<slug>/` | roda no **computador** | `pc` | `.pyz`/binário do PC |
+
+O `target` no `app/apps.json` é validado contra `distribution` — combinação
+incoerente reprova o CI. A tabela "o que roda onde", para quem entra sem
+contexto, está em [app/README.md](../app/README.md).
 
 ## O que este repositório NÃO faz
 

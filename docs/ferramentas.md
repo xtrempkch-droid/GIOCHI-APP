@@ -375,7 +375,7 @@ Três decisões que custaram medição:
 ### Pacote: `empacotar.mjs` → `instalar-pacote`
 
 ```bash
-node scripts/empacotar.mjs app/loja                    # → dist/pacotes/loja.giochi
+node scripts/empacotar.mjs app/pc/loja                    # → dist/pacotes/loja.giochi
 node scripts/verificar-pacote.mjs dist/pacotes/loja.giochi
 bash scripts/aparelho.sh instalar-pacote dist/pacotes/loja.giochi
 ```
@@ -651,7 +651,7 @@ de link em [compilar-launcher.md](./compilar-launcher.md).
 
 ```bash
 node scripts/validate-app.mjs --all
-node scripts/validate-app.mjs app/store
+node scripts/validate-app.mjs app/pc/store
 node scripts/validate-app.mjs --all --json
 node tests/run-all.mjs
 ```

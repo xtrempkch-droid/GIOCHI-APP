@@ -45,17 +45,17 @@ rodar() {
   ok "$n teste(s)"
 }
 
-PAINEL_EXTRAS="$RAIZ/app/forge/src:$RAIZ/app/store/src"
+PAINEL_EXTRAS="$RAIZ/app/pc/forge/src:$RAIZ/app/pc/store/src"
 
 case "$ALVO" in
-  --forge) rodar "giochi-forge" forge "$RAIZ/app/forge/src" ;;
-  --store) rodar "giochi-store" store "$RAIZ/app/store/src" ;;
-  --painel) rodar "giochi-painel" painel "$RAIZ/app/painel/src" "$PAINEL_EXTRAS" ;;
+  --forge) rodar "giochi-forge" forge "$RAIZ/app/pc/forge/src" ;;
+  --store) rodar "giochi-store" store "$RAIZ/app/pc/store/src" ;;
+  --painel) rodar "giochi-painel" painel "$RAIZ/app/pc/painel/src" "$PAINEL_EXTRAS" ;;
   *)
-    rodar "giochi-forge" forge "$RAIZ/app/forge/src"
-    if [ -d "$RAIZ/tests/store" ]; then rodar "giochi-store" store "$RAIZ/app/store/src"; fi
+    rodar "giochi-forge" forge "$RAIZ/app/pc/forge/src"
+    if [ -d "$RAIZ/tests/store" ]; then rodar "giochi-store" store "$RAIZ/app/pc/store/src"; fi
     if [ -d "$RAIZ/tests/painel" ]; then
-      rodar "giochi-painel" painel "$RAIZ/app/painel/src" "$PAINEL_EXTRAS"
+      rodar "giochi-painel" painel "$RAIZ/app/pc/painel/src" "$PAINEL_EXTRAS"
     fi
     ;;
 esac

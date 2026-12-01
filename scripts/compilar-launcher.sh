@@ -34,7 +34,7 @@ for arg in "$@"; do
 done
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-LAUNCHER="$RAIZ/app/launcher"
+LAUNCHER="$RAIZ/app/device/launcher"
 PREFIXO="${GIOCHI_SDL2_PREFIX:-$HOME/.cache/giochi-sdl2/root}"
 BASE_URL="${GIOCHI_SDL2_DEB_URL:-https://archive.ubuntu.com/ubuntu/pool/universe}"
 

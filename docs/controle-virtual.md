@@ -79,18 +79,18 @@ O leitor é **um arquivo só**, compartilhado por `#[path]`:
 
 | Consumidor | Onde chama |
 | --- | --- |
-| launcher | [main.rs](../app/launcher/crates/ui-sdl/src/main.rs) → `EvdevInput::open("/dev/input", mapa)` |
-| Star Dust | [main.rs](../app/launcher-star-dust/crates/ui-sdl/src/main.rs) → mesmo `open` |
-| launcher-teste | [main.rs](../app/launcher-teste/src/main.rs) → mesmo `open` |
-| `musica` | [entrada.rs](../app/musica/src/entrada.rs) → `Entrada::abrir()` → mesmo `open` |
+| launcher | [main.rs](../app/device/launcher/crates/ui-sdl/src/main.rs) → `EvdevInput::open("/dev/input", mapa)` |
+| Star Dust | [main.rs](../app/device/launcher-star-dust/crates/ui-sdl/src/main.rs) → mesmo `open` |
+| launcher-teste | [main.rs](../app/device/launcher-teste/src/main.rs) → mesmo `open` |
+| `musica` | [entrada.rs](../app/device/musica/src/entrada.rs) → `Entrada::abrir()` → mesmo `open` |
 
-Todos incluem [input_evdev.rs](../app/launcher/crates/ui-sdl/src/input_evdev.rs)
+Todos incluem [input_evdev.rs](../app/device/launcher/crates/ui-sdl/src/input_evdev.rs)
 por `#[path]`. **A mudança é uma só**, e por isso não pode ser feita pensando em
 um único app: o `musica` passa o mapa e o diretório pelo mesmo `open`.
 
 ### 3.2 O filtro por nome já é possível sem `libc`
 
-`EvdevInput::open` em [input_evdev.rs](../app/launcher/crates/ui-sdl/src/input_evdev.rs)
+`EvdevInput::open` em [input_evdev.rs](../app/device/launcher/crates/ui-sdl/src/input_evdev.rs)
 abre **todos** os `event*` e recusa filtrar de propósito: um teclado também é
 aberto, e código que não interessa nunca aparece no mapa. Para usar o virtual
 não é preciso `EVIOCGNAME`: `device_name` já lê
@@ -202,7 +202,7 @@ legível para diagnóstico (o daemon **não** faz `EVIOCGRAB`).
 ### 3.4 Volume e power exigem o físico aberto
 
 Abrir **só** o virtual perde `KEY_POWER` (dormir/menu de energia) e as teclas de
-volume. O aviso de [app.rs](../app/launcher/crates/ui-sdl/src/app.rs) — "nenhum
+volume. O aviso de [app.rs](../app/device/launcher/crates/ui-sdl/src/app.rs) — "nenhum
 `/dev/input` declara `KEY_POWER`" — continua correto justamente porque os nós
 físicos seguem abertos. Um app que "só abre o virtual" herda um launcher sem
 desligar.

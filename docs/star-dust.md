@@ -1,7 +1,7 @@
 # Star Dust — o launcher com a camada de efeitos
 
-`app/launcher-star-dust` é o **launcher de produção** com os oito efeitos que
-nasceram no [`launcher-teste`](../app/launcher-teste/README.md). Medido em
+`app/device/launcher-star-dust` é o **launcher de produção** com os oito efeitos que
+nasceram no [`launcher-teste`](../app/device/launcher-teste/README.md). Medido em
 10/11/2026.
 
 ```bash
@@ -31,7 +31,7 @@ Três motivos, e o primeiro é o que decide:
 
 ## O que é reusado, e o que é novo
 
-O app é uma **cópia** de `app/launcher` — mesmo `crates/core`, mesmas telas,
+O app é uma **cópia** de `app/device/launcher` — mesmo `crates/core`, mesmas telas,
 mesmo `catalogo.rs`, `semfio.rs`, `energia.rs`, `power.rs`, `volume.rs`. Copiar e
 não reusar por `#[path]` (como o `launcher-teste` faz) é deliberado: o Star Dust
 troca **o binário**, não a camada de desenho, e um app que compartilha arquivos
@@ -39,8 +39,8 @@ com o processo de boot não pode ser instalado sozinho no aparelho.
 
 | Peça | Origem |
 | --- | --- |
-| núcleo, telas, tema, ícones, catálogo, sistema | `app/launcher` (cópia) |
-| `crates/ui-sdl/src/efeitos.rs` | `app/launcher-teste/src/efeitos.rs`, sem mudança de lógica |
+| núcleo, telas, tema, ícones, catálogo, sistema | `app/device/launcher` (cópia) |
+| `crates/ui-sdl/src/efeitos.rs` | `app/device/launcher-teste/src/efeitos.rs`, sem mudança de lógica |
 | `fill_rects`, `fill_circles`, `line`, `desenhos()` | **novo** no `Painter` desta cópia |
 | cadência da animação no laço | **novo** no `App` desta cópia |
 

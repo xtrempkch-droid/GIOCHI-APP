@@ -35,7 +35,7 @@
 #     binário sem texto roda igual no aparelho que tem a biblioteca — só que sem
 #     rótulo nenhum, sem erro. `--com-texto` / `--sem-texto` sobrepõem.
 #  5. `libasound` **não** é copiada e não é exigida no link: o mixer é resolvido
-#     com `dlopen` (ver `app/launcher/crates/ui-sdl/src/volume.rs`), então o
+#     com `dlopen` (ver `app/device/launcher/crates/ui-sdl/src/volume.rs`), então o
 #     mesmo binário serve no aparelho com a biblioteca e no que não tem — lá o
 #     volume mostra `—` e o resto funciona. Copiá-la do aparelho só para linkar
 #     foi o que quebrou o R35S, que não a tem.
@@ -44,7 +44,7 @@
 set -euo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_RELATIVO="app/launcher"
+APP_RELATIVO="app/device/launcher"
 ALVO="aarch64-unknown-linux-gnu"
 RAIZ_CACHE="${GIOCHI_ARM64_CACHE:-$HOME/.cache/giochi-arm64}"
 SYSROOT="$RAIZ_CACHE/sysroot"
@@ -137,11 +137,18 @@ done
 # Aceita as três formas: absoluto, `app/<nome>` e o nome solto. O nome solto é
 # o que a documentação usa (`--app launcher-star-dust`), e obrigar a escrever
 # `app/` seria uma armadilha de digitação sem ganho nenhum.
+# Um launcher mora em `app/device/<slug>` desde a divisão de 01/12/2026. O nome
+# nu (`--app launcher-star-dust`) continua valendo e é resolvido nas duas
+# árvores: exigir `device/` na linha de comando seria digitação sem ganho.
 case "$APP_RELATIVO" in
   /*) LAUNCHER="$APP_RELATIVO" ;;
   *)
     if [ -d "$RAIZ/$APP_RELATIVO" ]; then
       LAUNCHER="$RAIZ/$APP_RELATIVO"
+    elif [ -d "$RAIZ/app/device/$APP_RELATIVO" ]; then
+      LAUNCHER="$RAIZ/app/device/$APP_RELATIVO"
+    elif [ -d "$RAIZ/app/pc/$APP_RELATIVO" ]; then
+      LAUNCHER="$RAIZ/app/pc/$APP_RELATIVO"
     else
       LAUNCHER="$RAIZ/app/$APP_RELATIVO"
     fi

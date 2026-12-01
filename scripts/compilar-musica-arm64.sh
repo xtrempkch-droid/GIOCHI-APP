@@ -28,7 +28,7 @@ set -euo pipefail
 trap 'printf "\033[31merro:\033[0m linha %s falhou: %s\n" "$LINENO" "$BASH_COMMAND" >&2' ERR
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP="$RAIZ/app/musica"
+APP="$RAIZ/app/device/musica"
 ALVO="aarch64-unknown-linux-gnu"
 CACHE="${GIOCHI_ARM64_CACHE:-$HOME/.cache/giochi-arm64}"
 SLUG="musica"

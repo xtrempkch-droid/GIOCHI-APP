@@ -1,20 +1,37 @@
 # Adicionar um app
 
+## 0. Decida onde ele roda
+
+A primeira pergunta não é técnica: **o app roda no computador ou no console?**
+
+| Roda em | Pasta | `target` | `distribution` |
+| --- | --- | --- | --- |
+| **computador** (usa mouse/teclado, envia para o aparelho) | `app/pc/<slug>/` | `pc` | `host` |
+| **console** (a pessoa usa o controle) | `app/device/<slug>/` | `device` | `image` (na imagem) ou `store` (instalada em `/user`) |
+
+O validador **recusa** a combinação incoerente: `target: pc` com
+`distribution: image` reprova com `indice_target_incoerente`. A tabela completa
+— com os oito apps que existem — está em [app/README.md](../app/README.md).
+
 ## 1. Copie o template
 
 ```bash
-cp -r app/_template app/meu-app
+# app de console:
+cp -r app/_template app/device/meu-app
+# app de computador:
+cp -r app/_template app/pc/meu-app
 ```
 
 O nome da pasta é o `id` do app: minúsculas, números e hífen. `Meu App` e
 `meu_app` são rejeitados pelo validador.
 
-**Onde criar:** solto em `app/<slug>`. A varredura também aceita um nível de
-grupo (`app/<grupo>/<slug>`) — o que faz da pasta um app é o `metadata.json`, não
-uma lista de grupos escrita à mão. Se usar grupo, registre com o mesmo caminho:
+**Registre com o mesmo caminho.** O `folder` do `apps.json` é relativo a `app/` e
+**inclui** a árvore; o validador reprova pasta sem registro
+(`app_nao_registrado`) e registro sem pasta (`pasta_registrada_ausente`):
 
 ```json
-{ "id": "meu-app", "folder": "ferramentas/meu-app", "runtime": "native", "status": "scaffold" }
+{ "id": "meu-app", "folder": "device/meu-app", "runtime": "native",
+  "status": "scaffold", "distribution": "image", "target": "device" }
 ```
 
 Grupo não precisa — e não deve — ter `metadata.json` próprio: pasta com o arquivo
@@ -71,8 +88,8 @@ estiver fora das quatro raízes (cartão montado noutro caminho) e é o que
 `entrypoint` precisa apontar para um arquivo que **existe** dentro de `bin/`.
 
 ```bash
-mkdir -p app/meu-app/bin
-chmod +x app/meu-app/bin/meu-app
+mkdir -p app/device/meu-app/bin
+chmod +x app/device/meu-app/bin/meu-app
 ```
 
 O validador confere que o arquivo existe. Ele **não** confere se o binário roda no
@@ -108,7 +125,7 @@ Corrija o tamanho antes de commitar:
 
 ```bash
 # ImageMagick
-magick logo-alta.png -resize 320x320! app/meu-app/capa.png
+magick logo-alta.png -resize 320x320! app/device/meu-app/capa.png
 ```
 
 O logo em alta resolução fica em `assets/`, que **não** entra no pacote.
@@ -121,7 +138,7 @@ como rodar e o que ainda falta.
 ## 7. Valide e commite
 
 ```bash
-node scripts/validate-app.mjs app/meu-app
+node scripts/validate-app.mjs app/device/meu-app
 node tests/run-all.mjs
 ```
 

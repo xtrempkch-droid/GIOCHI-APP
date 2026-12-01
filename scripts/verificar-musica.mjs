@@ -29,7 +29,7 @@ import path from "node:path";
 import { analisar, avaliarQuadro, comparar, desRotacionar, lerBmp } from "./verificar-frame.mjs";
 
 const RAIZ = path.resolve(import.meta.dirname, "..");
-const APP = path.join(RAIZ, "app", "musica");
+const APP = path.join(RAIZ, "app", "device", "musica");
 const CANDIDATOS = [
   path.join(APP, "target", "debug", "giochi-musica"),
   path.join(APP, "target", "release", "giochi-musica"),

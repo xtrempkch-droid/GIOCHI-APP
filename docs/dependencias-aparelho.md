@@ -40,7 +40,7 @@ está abaixo.
 > construída de qualquer forma.
 
 Evidência de que só falta o texto na imagem **antiga**: frames reais capturados
-do aparelho em [`app/launcher/README.md`](../app/launcher/README.md) e a saída
+do aparelho em [`app/device/launcher/README.md`](../app/device/launcher/README.md) e a saída
 
 ```text
 aviso: compilado sem a feature `texto`; nenhum texto será desenhado
@@ -120,7 +120,7 @@ Tamanho: ~757 KB. Opções para a imagem:
 
 O TTF **não está neste repositório** (arte de terceiro); copiar de
 `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf` para
-`app/launcher/assets/fonts/DejaVuSans.ttf`.
+`app/device/launcher/assets/fonts/DejaVuSans.ttf`.
 
 ### 3. (Opcional) Cabeçalhos de desenvolvimento
 
@@ -308,7 +308,7 @@ mesma família de erro que "não declarou, não entrega".
   desenha com primitivas e ícones vetoriais. `image` não é usada; `mixer` e `gfx`
   idem.
 
-  **Correção de 15/11/2026, para o app de música.** O `app/musica` toca pelo
+  **Correção de 15/11/2026, para o app de música.** O `app/device/musica` toca pelo
   mixer da engine e **pede `libSDL2_mixer` no carregamento** — biblioteca
   ausente ali é falha de carga, não degradação. Medido na imagem do R35S de
   15/11/2026 (`built_at_utc=2026-11-15T12:58:43Z`): `SDL2` 2.28.5,

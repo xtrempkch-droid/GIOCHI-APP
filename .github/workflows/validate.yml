@@ -47,7 +47,7 @@ jobs:
         run: rustup toolchain install stable --profile minimal --no-self-update
 
       - name: Test core
-        working-directory: app/launcher
+        working-directory: app/device/launcher
         run: cargo test -p giochi-launcher-core --locked
 
   # O núcleo do app de música, pela mesma razão do launcher-core: sem SDL, sem
@@ -68,11 +68,11 @@ jobs:
         run: rustup toolchain install stable --profile minimal --no-self-update
 
       - name: Test core
-        working-directory: app/musica/crates/core
+        working-directory: app/device/musica/crates/core
         run: cargo test --locked
 
       - name: Clippy do núcleo
-        working-directory: app/musica/crates/core
+        working-directory: app/device/musica/crates/core
         run: cargo clippy --all-targets --locked -- -D warnings
 
   # O `rustc` compila o `ui-sdl` sem SDL; quem falha é o link. Este job existe
@@ -91,7 +91,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libsdl2-dev libsdl2-ttf-dev
 
       - name: Build workspace
-        working-directory: app/launcher
+        working-directory: app/device/launcher
         run: cargo build --workspace --locked
 
       # O `launcher-core` testa o `Mapper`/gamepad; o ui-sdl é onde ficam a
@@ -103,7 +103,7 @@ jobs:
       # filtro `eixo` roda os testes de normalização sem depender de
       # `/sys/class/input`, que não existe num runner.
       - name: Testes de entrada do ui-sdl (eixos)
-        working-directory: app/launcher
+        working-directory: app/device/launcher
         env:
           RUSTFLAGS: -L /usr/lib/x86_64-linux-gnu
         run: cargo test -p giochi-launcher eixo --locked
@@ -121,7 +121,11 @@ jobs:
       - name: Clippy (avisos sao erro)
         run: |
           set -e
-          for app in launcher launcher-star-dust loja; do
+          # O caminho inclui a árvore (`device/` | `pc/`): um `app/$app` cru
+          # apontaria para pasta inexistente desde a divisão de 01/12/2026, e o
+          # erro seria "no such directory" em vez de lint — que passa despercebido
+          # porque o passo é vermelho por motivo errado.
+          for app in device/launcher device/launcher-star-dust pc/loja; do
             echo "::group::$app"
             ( cd "app/$app" && cargo clippy --all-targets --locked -- -D warnings )
             echo "::endgroup::"
@@ -145,7 +149,7 @@ jobs:
       # `--demo`. A asserção é por texto no log, não por contagem de cores, que
       # quebraria na primeira mudança de paleta.
       - name: Catalogo ausente nao inventa jogos
-        working-directory: app/launcher
+        working-directory: app/device/launcher
         run: |
           set -e
           printf '{"schemaVersion":1,"apps":[]}\n' > /tmp/vazio.json
@@ -177,10 +181,10 @@ jobs:
       # telas vem do próprio `--tela` (12 telas); uma tela nova que não entre
       # nela deixa o teste cego — e é o que o script documenta.
       - name: Telas em múltiplas resoluções
-        run: node scripts/verificar-telas.mjs --bin app/launcher/target/debug/giochi-launcher
+        run: node scripts/verificar-telas.mjs --bin app/device/launcher/target/debug/giochi-launcher
 
       - name: Build com e sem texto
-        working-directory: app/launcher/crates/ui-sdl
+        working-directory: app/device/launcher/crates/ui-sdl
         run: |
           set -e
           echo "::group::padrão (com texto)"

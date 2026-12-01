@@ -43,7 +43,7 @@ for arg in "$@"; do
 done
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP="$RAIZ/app/musica"
+APP="$RAIZ/app/device/musica"
 ENGINE="$RAIZ/../GIOCHI-ENGINE-3D/giochi-engine"
 
 log() { printf '\033[1m%s\033[0m\n' "$*"; }

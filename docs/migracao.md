@@ -12,8 +12,8 @@ máquina, onde o `git` existe.
 
 | Antecessor | Novo caminho | Situação |
 | --- | --- | --- |
-| `apps/forge/` | `app/forge/src/` | **migrado** |
-| `apps/store/` | `app/store/src/` | **migrado** |
+| `apps/forge/` | `app/pc/forge/src/` | **migrado** |
+| `apps/store/` | `app/pc/store/src/` | **migrado** |
 | `apps/launcher/` | — | **não vem**: será redesenhado por completo |
 | `Jogos/**` | — | **não vem**: os jogos saíram deste repositório em 14/11/2026 |
 
@@ -21,7 +21,7 @@ máquina, onde o `git` existe.
 
 Decisão do usuário (02/11/2026): o launcher será **redesenhado por completo**.
 Trazer o código atual só criaria trabalho de remoção depois. O que existe hoje é
-Rust + SDL2 escrito aqui, e está em `app/launcher/`.
+Rust + SDL2 escrito aqui, e está em `app/device/launcher/`.
 
 ### Por que os jogos não vêm
 

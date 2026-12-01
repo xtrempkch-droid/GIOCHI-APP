@@ -10,7 +10,7 @@
 > campos obrigatórios, a marca `.portmaster-port` é o que permite podar sem
 > tocar no que não é nosso, e o `--rodar` só funciona porque o launcher morre de
 > `SIGTERM` (§3b). O pedido 3 está feito **no aparelho** (§3c) e **no PC**
-> (`app/store`, §7): o PortMaster está declarado no manifesto de terceiro, com
+> (`app/pc/store`, §7): o PortMaster está declarado no manifesto de terceiro, com
 > URL e SHA-256 medidos do artefato publicado. O pedido 2 (`args` no `Alvo` e
 > aba "Ports" própria) foi recusado por ora, com o custo de cada caminho medido.
 >
@@ -66,7 +66,7 @@ instalado pela GUI ficaria **invisível**: existe no disco e em nenhum cartão.
 
 ## 2. O que foi implementado
 
-`app/launcher/crates/ui-sdl/src/portmaster.rs`, compartilhado por `#[path]` com
+`app/device/launcher/crates/ui-sdl/src/portmaster.rs`, compartilhado por `#[path]` com
 o Star Dust. Na abertura — e antes da detecção — o launcher:
 
 1. lista `/user/ports` (os dois layouts, ignora `PortMaster/` e nomes ocultos);
@@ -311,7 +311,7 @@ das quatro raízes (`colher_instalados`, a mesma de
 ```bash
 # no PC: exercita o módulo sem tocar no aparelho
 GIOCHI_PORTS=/tmp/p/ports GIOCHI_APPS=/tmp/p/apps \
-  ./app/launcher/target/debug/giochi-launcher --sincronizar-ports
+  ./app/device/launcher/target/debug/giochi-launcher --sincronizar-ports
 
 # no aparelho, sem abrir a interface (abrir custa uma volta do giochi-init)
 ssh root@<ip> '/opt/giochi/apps/launcher/bin/giochi-launcher --sincronizar-ports'
@@ -334,7 +334,7 @@ ssh root@<ip> 'SDL_VIDEODRIVER=dummy /opt/giochi/apps/launcher/bin/giochi-launch
 | formato do alvo sem mudar o launcher | **feito** — wrapper em `bin/`, sem `args` no `Alvo` |
 | aba "Ports" própria e `args` no `Alvo` | **não feito** — é UX; a aba Apps já mostra os ports, e `args` mexe no contrato do `Alvo` sem necessidade hoje |
 | a GUI do PortMaster na aba Apps | **feito** (§3c) — cartão próprio, com crédito, aberto por `giochi-ports --liberar-drm` |
-| PortMaster como item da **loja do PC** (`app/store`) | **feito** (01/12/2026) — `sideload.json` → chave `sideload` do `store.json`, separada de `itens`; `giochi-store instalar` recusa pacote sem `.sig` sem `--aceitar-sideload`; o painel mostra a coluna **origem**; e o PortMaster está declarado em `app/store/sideload.exemplo.json`, com URL e SHA-256 medidos (§7.1) |
+| PortMaster como item da **loja do PC** (`app/pc/store`) | **feito** (01/12/2026) — `sideload.json` → chave `sideload` do `store.json`, separada de `itens`; `giochi-store instalar` recusa pacote sem `.sig` sem `--aceitar-sideload`; o painel mostra a coluna **origem**; e o PortMaster está declarado em `app/pc/store/sideload.exemplo.json`, com URL e SHA-256 medidos (§7.1) |
 | assinatura dos ports | **não existe, de propósito** — port é código de terceiro; o que o sistema garante é o sandbox, não o conteúdo |
 
 Dois detalhes do sistema que quem for instalar por outro caminho precisa
@@ -349,7 +349,7 @@ repetir, medidos pela equipe do System:
 
 ## 7.1 O manifesto de sideload — o formato, e o PortMaster declarado
 
-O `app/store` ganhou a distinção que o pedido 3 da issue #2 exige, e ela é
+O `app/pc/store` ganhou a distinção que o pedido 3 da issue #2 exige, e ela é
 **mecânica**, não de disciplina:
 
 ```text
@@ -390,7 +390,7 @@ E o `instalar` fecha o outro lado: pacote sem `.sig` é pulado com
 `SIDELOAD ... sem .sig — nao instala sem --aceitar-sideload`, e só entra com a
 bandeira. Copiar em silêncio era o defeito, não o comportamento.
 
-**O PortMaster está declarado** em [`app/store/sideload.exemplo.json`][exemplo]
+**O PortMaster está declarado** em [`app/pc/store/sideload.exemplo.json`][exemplo]
 — copie o arquivo para `dist/pacotes/sideload.json` quando montar a pasta de
 pacotes. O teste `test_exemplo_do_portmaster_e_valido` passa o exemplo pelo
 **mesmo leitor** que o usuário usa: um manifesto inválido no repositório seria
@@ -413,4 +413,4 @@ porque o destino é `/user/ports`: um bootstrap exigiria rede no aparelho para
 buscar o que falta, e a loja promete entregar o pacote pronto (é a arquitetura
 do §0).
 
-[exemplo]: https://github.com/xtrempkch-droid/GIOCHI-APP/blob/main/app/store/sideload.exemplo.json
+[exemplo]: https://github.com/xtrempkch-droid/GIOCHI-APP/blob/main/app/pc/store/sideload.exemplo.json

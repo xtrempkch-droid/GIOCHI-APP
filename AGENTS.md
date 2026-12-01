@@ -120,19 +120,22 @@ resta é no GitHub. O corpo sai verbatim de
 
 ```text
 app/
-├── apps.json              # fonte da verdade: id, folder, runtime, status, distribution, license, role
+├── README.md              # a tabela "roda no PC" x "roda no console"
+├── apps.json              # fonte da verdade: id, folder, target, runtime, status, distribution, license, role
 ├── _template/             # modelo para app novo
-├── launcher/              # Rust + SDL2 — a interface do aparelho
-│   ├── Cargo.toml         # workspace: crates/core + crates/ui-sdl
-│   ├── crates/core/       # 10 módulos, 159 testes, sem SDL
-│   └── crates/ui-sdl/     # 16 módulos, 171 testes, KMSDRM + evdev + catálogo + ports
-├── launcher-teste/        # o mesmo launcher sobre a GIOCHI-ENGINE (scaffold)
-├── launcher-star-dust/    # o launcher + camada de efeitos (ready)
-├── forge/                 # empacotador/classificador (host, Python)
-├── store/                 # baixa/paga e envia ao aparelho (host, Python)
-├── painel/                # interface web local (host, Python)
-├── musica/                # tocador (imagem, app) — o primeiro `image` que não é tema
-└── loja/                  # loja gráfica (host, Rust + SDL2)
+├── device/                # o que roda no CONSOLE  (target: device)
+│   ├── launcher/          # Rust + SDL2 — a interface do aparelho
+│   │   ├── Cargo.toml     # workspace: crates/core + crates/ui-sdl
+│   │   ├── crates/core/   # 10 módulos, sem SDL
+│   │   └── crates/ui-sdl/ # KMSDRM + evdev + catálogo + ports
+│   ├── launcher-teste/    # o mesmo launcher sobre a GIOCHI-ENGINE (scaffold)
+│   ├── launcher-star-dust/ # o launcher + camada de efeitos (ready)
+│   └── musica/            # tocador (imagem, app) — o primeiro `image` que não é tema
+└── pc/                    # o que roda no COMPUTADOR (target: pc)
+    ├── forge/             # empacotador/classificador (host, Python)
+    ├── store/             # baixa e envia ao aparelho (host, Python)
+    ├── painel/            # interface web local (host, Python)
+    └── loja/              # loja gráfica (host, Rust + SDL2)
 schemas/                   # metadata.schema.json + forge.schema.json
 
 # no aparelho (convenção do Giochi System, não deste repo)
@@ -274,7 +277,7 @@ Detalhe de cada campo e o motivo:
 
 ```bash
 node scripts/validate-app.mjs --all         # valida todos
-node scripts/validate-app.mjs app/loja      # valida um
+node scripts/validate-app.mjs app/pc/loja      # valida um
 node tests/run-all.mjs                      # 237 testes JS (lista vem de readdir)
 bash scripts/testar-apps-pc.sh              # 111 testes Python (forge + store + painel)
 
@@ -287,14 +290,14 @@ bash scripts/compilar-musica.sh --verificar # determinismo, rotação e orçamen
 bash scripts/compilar-musica-arm64.sh --instalar   # aarch64 + instala no aparelho
 
 # Clippy faz parte da barra: `-D warnings` (é o que o CI roda)
-( cd app/launcher && cargo clippy --all-targets -- -D warnings )
-( cd app/launcher-star-dust && cargo clippy --all-targets -- -D warnings )
-( cd app/loja && cargo clippy --all-targets -- -D warnings )
+( cd app/device/launcher && cargo clippy --all-targets -- -D warnings )
+( cd app/device/launcher-star-dust && cargo clippy --all-targets -- -D warnings )
+( cd app/pc/loja && cargo clippy --all-targets -- -D warnings )
 
 bash scripts/compilar-launcher-arm64.sh                       # cross-compile aarch64
 bash scripts/compilar-launcher-arm64.sh --instalar            # e instala no aparelho
 bash scripts/compilar-launcher-teste-arm64.sh --instalar
-node scripts/empacotar.mjs app/launcher --saida dist/pacotes  # .giochi assinado
+node scripts/empacotar.mjs app/device/launcher --saida dist/pacotes  # .giochi assinado
 node scripts/verificar-pacote.mjs dist/pacotes/launcher.giochi
 
 # desempenho medido no aparelho (§14, docs/desempenho.md)
@@ -303,14 +306,14 @@ ssh root@10.55.0.2 'SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
 
 # ports do PortMaster (§6.11) — no PC, sem aparelho
 GIOCHI_PORTS=/tmp/p/ports GIOCHI_APPS=/tmp/p/apps \
-  ./app/launcher/target/debug/giochi-launcher --sincronizar-ports
+  ./app/device/launcher/target/debug/giochi-launcher --sincronizar-ports
 
 # pedido para outro repo: corpo pronto → URL do `issues/new` (§1.1)
 node scripts/abrir-issue.mjs --lista
 node scripts/abrir-issue.mjs 5 --abrir
 ```
 
-**Não rode `cargo test --workspace` direto em `app/launcher`.** O crate linka com
+**Não rode `cargo test --workspace` direto em `app/device/launcher`.** O crate linka com
 `rust-lld`, que ignora `LIBRARY_PATH`; sem
 `RUSTFLAGS=-L .../giochi-sdl2/root/usr/lib/x86_64-linux-gnu` o link falha com
 `unable to find library -lSDL2` **mesmo com o build passando**. Use `--testes`.
@@ -337,10 +340,14 @@ número errado (§13).
 - **Licença dos apps próprios: `Proprietary`.** O comprador não pode
   redistribuir; é o que dá base para cobrar pelo binário.
 - **A loja roda no PC do usuário**, não no aparelho.
+- **`app/device/` × `app/pc/` é a divisão física** (01/12/2026): o `folder` de
+  cada app no `apps.json` inclui o grupo, e o `target` é validado contra
+  `distribution`. Mover app entre as duas árvores exige mudar os dois — o
+  validador recusa pasta fora do índice (`app_nao_registrado`).
 - **A interface da loja no PC é nativa (Rust + SDL2), não uma SPA web** —
   decisão registrada no
   [`relatorio-alinhamento-loja.md.md`](relatorio-alinhamento-loja.md.md) e na
-  issue #9, arquivada em 01/12/2026. A CLI (`app/store`) e o forge servem script
+  issue #9, arquivada em 01/12/2026. A CLI (`app/pc/store`) e o forge servem script
   e CI; os dois lados falam `.giochi` assinado, nunca `.zip`/`.tar.gz` avulso.
 - **Migração por script, não por cópia manual** — projetos com assets binários
   copiados por API produzem árvore incompleta e sem histórico.
@@ -741,7 +748,7 @@ gravar `mtime` de origem).
 ```bash
 bash scripts/testar-apps-pc.sh            # 90 testes
 node scripts/empacotar-pc.mjs             # .pyz + .sh + .cmd + SHA256SUMS
-app/painel/bin/giochi-painel              # http://127.0.0.1:8710
+app/pc/painel/bin/giochi-painel              # http://127.0.0.1:8710
 ```
 
 Três regras de classificação que só existem porque a medição derrubou a crença
@@ -881,7 +888,7 @@ armadilha aqui; o caso completo em
 | build `--no-default-features` | grava **no mesmo caminho** o binário sem texto, e a comparação passa a medir um launcher mudo (95,6 %). Rebuild antes de comparar |
 | `--instalar <ip>` sem usuário | vira `charles@<ip>` e a mensagem manda procurar chave SSH |
 | dois significados para a mesma variável | `INSTALAR` bare + `HOST_SSH` com `root@` produziu `root@root@10.55.0.2`. Hoje **uma função** decide e todo `ssh`/`scp` a consulta |
-| a referência vinha de binário velho | `--testes` compila harness, o clippy só faz type-check: 92,4 % sem regressão nenhuma. Hoje o script reconstrói quando um `.rs` é mais novo |
+| a referência vinha de binário velho | `--testes` compila harness, o clippy só faz type-check: 92,4 % sem regressão nenhuma. Hoje o script reconstrói quando um `.rs` é mais novo — e `verificar-telas` escolhe o binário **por `mtime`**, não por release-antes-de-debug (01/12/2026: o release velho reprovou a tela `teste-controle`) |
 | `u16` de sentinela × `Option` | `None != Some(0)` é **sempre verdadeiro**: a linha de energia saía a cada 5 s num aparelho sem sensor |
 | flag de diagnóstico sobrescrita | `--idioma pt` era gravado e o `App::new` lia o arquivo por cima. A correção não foi reordenar: virou **parâmetro** (`idioma_forcado`) |
 | ferramenta que não alcança a tela | `--tela senha` empilhava o overlay sem `focus_on` e o `↓` caía no carrossel |
@@ -894,7 +901,7 @@ armadilha aqui; o caso completo em
 | `cfg` que nunca é compilado | `--no-default-features` ficou quebrado por semanas; o CI constrói as duas combinações |
 | CI: `cancelled` sem passos | é infraestrutura: `macos-14` foi aposentado. Verificação de CI não lê texto acentuado, e `$array -notmatch "x"` **filtra** em vez de testar |
 | `exit 0` no fim de um passo `pwsh` | não é redundância: o runner **anexa** `exit $LASTEXITCODE` e o passo fica vermelho por um sucesso que ele mesmo provocou |
-| filtro de `paths` faz parte do teste | `app/painel/**` fora do filtro = app sem CI, e o sintoma é silêncio |
+| filtro de `paths` faz parte do teste | `app/pc/painel/**` fora do filtro = app sem CI, e o sintoma é silêncio |
 | formulário de issue não é garantia | conferir antes do clique devolve o passado: nasceram três issues duplicadas de PortMaster (#3–#5). O caminho é a URL do `issues/new` |
 | o padrão embutido não é o aparelho | `default_map()` tem **13** nomes e só roda quando `/etc/giochi/buttons.map` não existe; concluir "o mapa não tem `thumbl`" por ele é medir o fallback — o mapa do R35S tem 19. Conferir com `grep`, no aparelho |
 
@@ -942,7 +949,7 @@ documentada não prova que o código a lê.
 `.idea/`, `target/` e `__pycache__/`.
 
 **`bin/` deve ser commitado** — é exatamente o que vai para o aparelho.
-**`app/launcher/Cargo.lock` também** — o launcher é binário e o lock fixa as
+**`app/device/launcher/Cargo.lock` também** — o launcher é binário e o lock fixa as
 versões que foram de fato compiladas; o CI usa `--locked`.
 
 ## 16. O que falta
@@ -952,7 +959,7 @@ versões que foram de fato compiladas; o CI usa `--locked`.
 | app `image` que não seja shell | **existe**: `musica` (§7) |
 | ports do PortMaster na aba Apps | **feito** (26/11/2026) — cartão por port, lançado por `giochi-ports` (§6.11) |
 | a GUI do PortMaster na aba Apps | **feito** (26/11/2026) — cartão `portmaster`, com crédito no título/metadata/script, aberto por `giochi-ports --liberar-drm` (§6.11) |
-| PortMaster como item da **loja do PC** (`app/store`), declarado **sideload** | **feito** (01/12/2026): `sideload.json` ao lado dos pacotes vira a chave `sideload` do `store.json`, separada de `itens`; `instalar` recusa pacote sem `.sig` sem `--aceitar-sideload`; e o PortMaster está **declarado** em `app/store/sideload.exemplo.json` (URL, SHA-256 e tamanho do pacote completo do `PortMaster-GUI` 2026.11.17-0700, 24.642.993 bytes) |
+| PortMaster como item da **loja do PC** (`app/pc/store`), declarado **sideload** | **feito** (01/12/2026): `sideload.json` ao lado dos pacotes vira a chave `sideload` do `store.json`, separada de `itens`; `instalar` recusa pacote sem `.sig` sem `--aceitar-sideload`; e o PortMaster está **declarado** em `app/pc/store/sideload.exemplo.json` (URL, SHA-256 e tamanho do pacote completo do `PortMaster-GUI` 2026.11.17-0700, 24.642.993 bytes) |
 | aba "Ports" própria e `args` no `Alvo` | **não feito** — é UX; a aba Apps já mostra os ports |
 | partição de dados (`/user` = p3 `GIOCHI_USER`) | **feita no Giochi System** (`S20userdata`, commit `43e52a5`) — a imagem medida em 27/11/2026 ainda é anterior; o app não monta `/user` e o diagnóstico diz qual dos dois mundos está no cartão (`docs/cartao-sd.md`) |
 | migrar jogos de `/user/apps` para `/user/games` | **manual** — feito no R35S em 15/11/2026; um `scripts/migrar-raizes.sh` evitaria repetir |

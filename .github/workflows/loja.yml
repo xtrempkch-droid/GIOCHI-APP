@@ -21,14 +21,14 @@ name: Loja (PC)
 on:
   pull_request:
     paths:
-      - "app/loja/**"
+      - "app/pc/loja/**"
       - "scripts/compilar-loja.sh"
       - "tests/loja/**"
       - ".github/workflows/loja.yml"
   push:
     branches: [main]
     paths:
-      - "app/loja/**"
+      - "app/pc/loja/**"
       - "scripts/compilar-loja.sh"
       - ".github/workflows/loja.yml"
   workflow_dispatch:
@@ -49,7 +49,7 @@ jobs:
 
       - name: Testes do núcleo
         run: |
-          cd app/loja
+          cd app/pc/loja
           cargo test -p giochi-loja-core
           # Contagem > 0: `cargo test` com zero testes sai com 0, e um verde que
           # não rodou nada é o falso positivo mais fácil de todos.
@@ -133,7 +133,7 @@ jobs:
         # A feature `texto` é o padrão. Sem `SDL2_ttf` o build falha no link, e
         # é melhor falhar aqui do que distribuir um app sem texto.
         run: |
-          cd app/loja
+          cd app/pc/loja
           if [ "$RUNNER_OS" = "macOS" ]; then
             export LIBRARY_PATH="$(brew --prefix)/lib"
             export PKG_CONFIG_PATH="$(brew --prefix)/lib/pkgconfig"
@@ -145,7 +145,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          cd app/loja
+          cd app/pc/loja
           cargo build --release
           Get-ChildItem target\release\
 
@@ -154,7 +154,7 @@ jobs:
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          cd app/loja
+          cd app/pc/loja
           if [ "$RUNNER_OS" = "macOS" ]; then export DYLD_LIBRARY_PATH="$(brew --prefix)/lib"; fi
           # `dummy` = sem tela. É o mesmo caminho que o launcher usa e o que
           # permite verificar desenho em runner sem display.
@@ -171,7 +171,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          cd app/loja
+          cd app/pc/loja
           $env:SDL_VIDEODRIVER = "dummy"
           # As DLLs do vcpkg precisam estar ao lado do .exe, senão o processo
           # morre antes de desenhar e o erro é "0xc0000135".
@@ -192,7 +192,7 @@ jobs:
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          cd app/loja
+          cd app/pc/loja
           if [ "$RUNNER_OS" = "macOS" ]; then export DYLD_LIBRARY_PATH="$(brew --prefix)/lib"; fi
           export SDL_VIDEODRIVER=dummy
           # `--json`: a saída de máquina é JSON ASCII, sem texto acentuado.
@@ -231,7 +231,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          cd app/loja
+          cd app/pc/loja
           $env:SDL_VIDEODRIVER = "dummy"
           # `--json` e nada de acento: `-match "seleção: 2"` sobre a saída de um
           # processo nativo falha aqui, porque o PowerShell 5.1 decodifica com a
@@ -266,20 +266,20 @@ jobs:
       - name: Assinatura ad-hoc (macOS)
         if: runner.os == 'macOS'
         run: |
-          codesign --force --sign - app/loja/target/release/giochi-loja
-          codesign --verify --verbose app/loja/target/release/giochi-loja
+          codesign --force --sign - app/pc/loja/target/release/giochi-loja
+          codesign --verify --verbose app/pc/loja/target/release/giochi-loja
 
       - name: Empacotar o artefato
         shell: bash
         run: |
           mkdir -p dist/loja
           if [ "$RUNNER_OS" = "Windows" ]; then
-            cp app/loja/target/release/giochi-loja.exe dist/loja/
-            cp app/loja/target/release/*.dll dist/loja/ 2>/dev/null || true
+            cp app/pc/loja/target/release/giochi-loja.exe dist/loja/
+            cp app/pc/loja/target/release/*.dll dist/loja/ 2>/dev/null || true
           else
-            cp app/loja/target/release/giochi-loja dist/loja/
+            cp app/pc/loja/target/release/giochi-loja dist/loja/
           fi
-          cp app/loja/README.md dist/loja/ 2>/dev/null || true
+          cp app/pc/loja/README.md dist/loja/ 2>/dev/null || true
           ls -la dist/loja/
 
       # O provedor de licença é o que substitui o nosso backend, então o
@@ -289,7 +289,7 @@ jobs:
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          cd app/loja
+          cd app/pc/loja
           if [ "$RUNNER_OS" = "macOS" ]; then export DYLD_LIBRARY_PATH="$(brew --prefix)/lib"; fi
           set -e
           export SDL_VIDEODRIVER=dummy
@@ -314,7 +314,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          cd app/loja
+          cd app/pc/loja
           $env:SDL_VIDEODRIVER = "dummy"
           $ok = .\target\release\giochi-loja.exe --ativar CHAVE-DE-TESTE-1 | ConvertFrom-Json
           $ok | ConvertTo-Json -Compress | Write-Host

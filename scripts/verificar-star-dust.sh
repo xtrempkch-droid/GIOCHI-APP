@@ -35,9 +35,9 @@
 set -uo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP="$RAIZ/app/launcher-star-dust"
+APP="$RAIZ/app/device/launcher-star-dust"
 BIN="$APP/target/release/giochi-launcher-star-dust"
-PRODUCAO="$RAIZ/app/launcher/target/release/giochi-launcher"
+PRODUCAO="$RAIZ/app/device/launcher/target/release/giochi-launcher"
 TAMANHO="640x480"
 ROTACAO=""
 
@@ -57,9 +57,9 @@ falha()  { FALHAS=$((FALHAS + 1)); printf '%sFALHA%s %s\n' "$VERMELHO" "$ZERA" "
 aviso()  { printf '%saviso%s %s\n'    "$AMARELO" "$ZERA" "$*"; }
 titulo() { printf '\n%s%s%s\n'         "$NEGRITO" "$*" "$ZERA"; }
 
-[ -x "$BIN" ] || { falha "sem binário em $BIN — rode (cd app/launcher-star-dust && cargo build --release)"; exit 1; }
+[ -x "$BIN" ] || { falha "sem binário em $BIN — rode (cd app/device/launcher-star-dust && cargo build --release)"; exit 1; }
 if [ ! -x "$PRODUCAO" ]; then
-  falha "sem o launcher de produção em $PRODUCAO — rode (cd app/launcher && cargo build --release)"
+  falha "sem o launcher de produção em $PRODUCAO — rode (cd app/device/launcher && cargo build --release)"
   exit 1
 fi
 

@@ -2,8 +2,8 @@
 // Empacota um app da pasta `app/` num `.giochi` assinado.
 //
 // Uso:
-//   node scripts/empacotar.mjs app/launcher
-//   node scripts/empacotar.mjs app/launcher --saida dist/pacotes
+//   node scripts/empacotar.mjs app/device/launcher
+//   node scripts/empacotar.mjs app/device/launcher --saida dist/pacotes
 //
 // Gera três arquivos, como o antecessor:
 //   <slug>.giochi               o pacote
@@ -72,7 +72,7 @@ function argumentos(argv) {
       throw new Error(`argumento desconhecido: ${a}`);
     }
   }
-  if (!opcoes.app) throw new Error("informe a pasta do app (ex.: app/launcher)");
+  if (!opcoes.app) throw new Error("informe a pasta do app (ex.: app/device/launcher)");
   if (!opcoes.saida) opcoes.saida = join(raiz, "dist/pacotes");
   return opcoes;
 }

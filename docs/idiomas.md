@@ -28,8 +28,8 @@ duas listas, e o idioma que ela escolheu na página não estaria no aparelho.
 
 | Camada | Arquivo | O que decide |
 | --- | --- | --- |
-| tabela de textos | `app/launcher/crates/core/src/idioma.rs` | uma linha por chave, dez colunas na ordem de `Idioma::TODOS` |
-| desenho | `app/launcher/crates/ui-sdl/src/views.rs` | `t(state, Chave::X)` / `tv(state, Chave::X, valor)` |
+| tabela de textos | `app/device/launcher/crates/core/src/idioma.rs` | uma linha por chave, dez colunas na ordem de `Idioma::TODOS` |
+| desenho | `app/device/launcher/crates/ui-sdl/src/views.rs` | `t(state, Chave::X)` / `tv(state, Chave::X, valor)` |
 | escolha e persistência | `ui-sdl/src/preferencias.rs` | `/user/.config/giochi/language`, com `GIOCHI_IDIOMA` de sobreposição |
 | fonte por escrita | `ui-sdl/src/draw.rs` | `cadeia_de_fontes`: a principal primeiro, as do idioma e das outras nove depois |
 

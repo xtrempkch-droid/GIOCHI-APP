@@ -121,7 +121,7 @@ do `copy_ex` apareceu (611 contra 1275):
 
 ```bash
 # referência no PC, 640x480
-SDL_VIDEODRIVER=dummy ./app/launcher/target/release/giochi-launcher \
+SDL_VIDEODRIVER=dummy ./app/device/launcher/target/release/giochi-launcher \
   --tamanho 640x480 --dump-frame /tmp/ref-640.bmp
 # e no aparelho
 bash scripts/aparelho.sh verificar     # salva dist/testes/<data>/frame.bmp

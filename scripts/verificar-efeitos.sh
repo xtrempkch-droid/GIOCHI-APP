@@ -39,7 +39,7 @@
 set -uo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP="$RAIZ/app/launcher-teste"
+APP="$RAIZ/app/device/launcher-teste"
 BIN="$APP/target/release/giochi-launcher-teste"
 TAMANHO="640x480"
 ROTACAO=""

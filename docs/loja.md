@@ -9,8 +9,8 @@ chamar de pronto o que não foi executado.
 > escrever sem uma credencial e uma rede para testar.
 
 > **Decisão sobre a issue #9 (Frontend Web):** a loja **não** vira uma SPA no
-> navegador com backend REST local. A stack única continua `app/loja` (Rust +
-> SDL2) no PC, com `app/store` e `app/forge` como CLIs. O registro completo da
+> navegador com backend REST local. A stack única continua `app/pc/loja` (Rust +
+> SDL2) no PC, com `app/pc/store` e `app/pc/forge` como CLIs. O registro completo da
 > comparação e do plano alinhado está em
 > [`relatorio-alinhamento-loja.md.md`](../relatorio-alinhamento-loja.md.md):
 > entrega no formato `.giochi`, detecção de cartão/MTP e validação de licença
@@ -35,9 +35,9 @@ loja ──▶ baixa ──▶ prepara ──▶ .giochi ──▶ /user/apps/<s
 
 | Peça | Onde roda | Estado |
 | --- | --- | --- |
-| `app/loja/` — a interface | **PC** (`distribution: host`) | **escrita**: Rust + SDL2, quatro telas, 116 testes |
-| `app/store/` — a CLI | **PC** (`distribution: host`) | **escrita**: catálogo, espaço, sideload e cópia; 19 testes Python |
-| `app/forge/` — empacotador | **PC** (`distribution: host`) | **escrito**: 58 testes Python |
+| `app/pc/loja/` — a interface | **PC** (`distribution: host`) | **escrita**: Rust + SDL2, quatro telas, 116 testes |
+| `app/pc/store/` — a CLI | **PC** (`distribution: host`) | **escrita**: catálogo, espaço, sideload e cópia; 19 testes Python |
+| `app/pc/forge/` — empacotador | **PC** (`distribution: host`) | **escrito**: 58 testes Python |
 | pacote `.giochi` assinado | PC → aparelho | **funciona** (`empacotar.mjs`) |
 | instalação no aparelho | PC → aparelho | **funciona** (`aparelho.sh instalar-pacote` e `giochi-store instalar`) |
 | execução | aparelho | **funciona** (launcher + catálogo) |
@@ -57,7 +57,7 @@ O relatório de alinhamento foi **adotado como registro da decisão**: a issue #
 foi arquivada como *not planned*, e o plano que vale é o de três etapas:
 
 1. **consolidar PC → aparelho**: `.giochi` assinado, detecção de cartão/MTP
-   (`app/store/destino.py`) e importação local convertida para `.giochi` antes de
+   (`app/pc/store/destino.py`) e importação local convertida para `.giochi` antes de
    enviar — um formato só no aparelho;
 2. **licença no aparelho**: verificação offline pelo launcher, com o carimbo do
    catálogo assinado como piso; a chave no PC deixa de ser só `--ativar`;
@@ -69,7 +69,7 @@ de pacotes, e o sideload continua declarado como sideload.
 ## 1. O que funciona hoje
 
 ```text
-app/loja ──empacotar──▶ loja.giochi ──instalar-pacote──▶ X55 ──▶ app
+app/pc/loja ──empacotar──▶ loja.giochi ──instalar-pacote──▶ X55 ──▶ app
                      + .sig
                      + .manifest.json
 ```
@@ -94,12 +94,12 @@ escrito à mão.
 | butler / butlerd | **decidido não usar** | pacotes de 81 KB; ver §4 decisão 2 |
 | Gerador de catálogo | **existe**: `scripts/gerar-catalogo-loja.mjs` |
 | Backend de pagamento | **não existe** | exige conta no provedor, CNPJ e servidor; ver §4.2 |
-| Interface gráfica da loja | **escrita** — `app/loja`, Rust + SDL2, 4 telas | decisão de stack em §4 |
-| Transferência para o console | **funciona na CLI**: `app/store/destino.py` acha cartão/MTP por assinatura de conteúdo e `instalar` copia; a **loja gráfica** ainda não tem o botão de um clique |
+| Interface gráfica da loja | **escrita** — `app/pc/loja`, Rust + SDL2, 4 telas | decisão de stack em §4 |
+| Transferência para o console | **funciona na CLI**: `app/pc/store/destino.py` acha cartão/MTP por assinatura de conteúdo e `instalar` copia; a **loja gráfica** ainda não tem o botão de um clique |
 | Compra/checkout | **modelo pronto, backend não** | `pagamento.rs` tem a máquina de estados; falta o servidor |
 
-`app/store/` (CLI) e `app/forge/` rodam no PC com `distribution: host`. A
-**interface gráfica** é `app/loja/`, um binário nativo por sistema, também
+`app/pc/store/` (CLI) e `app/pc/forge/` rodam no PC com `distribution: host`. A
+**interface gráfica** é `app/pc/loja/`, um binário nativo por sistema, também
 `host`. A separação é de propósito: a CLI serve script e CI, a loja serve pessoa.
 
 ---
@@ -590,8 +590,8 @@ baixada, e esta função passa a ser o *fallback* de item sem arte.
 | --- | --- |
 | Núcleo (catálogo, chave, licença, pedido, pacote, baixador, grade, http, provedor) | **100 testes**, sem SDL |
 | Interface (SDL2, quatro telas, capa procedural) | **16 testes** + prova de quadro |
-| `app/store` (CLI do PC) | **19 testes** Python: catálogo, espaço, sideload, cópia |
-| `app/forge` (empacotador) | **58 testes** Python |
+| `app/pc/store` (CLI do PC) | **19 testes** Python: catálogo, espaço, sideload, cópia |
+| `app/pc/forge` (empacotador) | **58 testes** Python |
 | Cliente da License API | **escrito**: HTTP real contra socket local, com os JSON da documentação |
 | `--ativar` | **executado**: chave válida → exit 0; inválida → exit 3; curta → exit 3 |
 | Gerador de catálogo assinado | **9 testes** JS, e o Rust **verifica** o que ele produz |

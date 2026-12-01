@@ -16,12 +16,12 @@ name: PC apps
 on:
   pull_request:
     paths:
-      - "app/store/**"
-      - "app/forge/**"
+      - "app/pc/store/**"
+      - "app/pc/forge/**"
       # O painel arrasta forge e store para dentro do próprio `.pyz`: mexer
       # nele pode quebrar o empacotamento dos três. Deixá-lo fora daqui fez a
       # correção do 3.9 não rodar — o workflow existe justamente para isto.
-      - "app/painel/**"
+      - "app/pc/painel/**"
       - "scripts/empacotar-pc.mjs"
       - "scripts/lib/zip.mjs"
       - "scripts/testar-apps-pc.sh"
@@ -34,9 +34,9 @@ on:
   push:
     branches: [main]
     paths:
-      - "app/store/**"
-      - "app/forge/**"
-      - "app/painel/**"
+      - "app/pc/store/**"
+      - "app/pc/forge/**"
+      - "app/pc/painel/**"
       - "scripts/empacotar-pc.mjs"
       - "scripts/lib/zip.mjs"
       - "scripts/testar-apps-pc.sh"

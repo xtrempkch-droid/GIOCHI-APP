@@ -2,7 +2,7 @@
 //
 // ## Por que o literal aparece duas vezes no projeto
 //
-// O verificador é o Rust (`app/loja/crates/core/src/catalogo.rs`); o assinador é
+// O verificador é o Rust (`app/pc/loja/crates/core/src/catalogo.rs`); o assinador é
 // este lado, em JavaScript. Os dois montam a mesma mensagem, e ela é o
 // **contrato**: bytes diferentes = catálogo que nunca verifica.
 //

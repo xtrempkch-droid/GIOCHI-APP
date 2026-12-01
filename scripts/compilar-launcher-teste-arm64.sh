@@ -28,7 +28,7 @@
 set -uo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP="$RAIZ/app/launcher-teste"
+APP="$RAIZ/app/device/launcher-teste"
 ENGINE="${GIOCHI_ENGINE_DIR:-$RAIZ/../GIOCHI-ENGINE-3D}"
 CACHE="${GIOCHI_ARM64_CACHE:-$HOME/.cache/giochi-arm64}"
 SYSROOT="$CACHE/sysroot"
@@ -152,7 +152,7 @@ fi
 mkdir -p "$APP/bin"
 cp "$BIN" "$APP/bin/giochi-launcher-teste"
 chmod +x "$APP/bin/giochi-launcher-teste"
-log "pronto: app/launcher-teste/bin/giochi-launcher-teste ($(du -h "$BIN" | cut -f1))"
+log "pronto: app/device/launcher-teste/bin/giochi-launcher-teste ($(du -h "$BIN" | cut -f1))"
 if command -v readelf >/dev/null; then
   # `LC_ALL=C` de novo: em pt_BR a linha é "Biblioteca Compartilhada", e o
   # script imprimia `NEEDED:` vazio — o silêncio que este repositório combate.

@@ -3,7 +3,7 @@
   "apps": [
     {
       "id": "forge",
-      "folder": "forge",
+      "folder": "pc/forge",
       "runtime": "native",
       "status": "ready",
       "distribution": "host",
@@ -14,7 +14,7 @@
     },
     {
       "id": "store",
-      "folder": "store",
+      "folder": "pc/store",
       "runtime": "native",
       "status": "ready",
       "distribution": "host",
@@ -25,7 +25,7 @@
     },
     {
       "id": "launcher",
-      "folder": "launcher",
+      "folder": "device/launcher",
       "runtime": "native",
       "status": "ready",
       "distribution": "image",
@@ -36,7 +36,7 @@
     },
     {
       "id": "launcher-teste",
-      "folder": "launcher-teste",
+      "folder": "device/launcher-teste",
       "runtime": "native",
       "status": "scaffold",
       "distribution": "image",
@@ -48,7 +48,7 @@
     },
     {
       "id": "launcher-star-dust",
-      "folder": "launcher-star-dust",
+      "folder": "device/launcher-star-dust",
       "slug": "launcher-star-dust",
       "runtime": "native",
       "status": "ready",
@@ -60,18 +60,18 @@
     },
     {
       "id": "musica",
-      "folder": "musica",
+      "folder": "device/musica",
       "slug": "musica",
       "runtime": "native",
       "status": "ready",
       "distribution": "image",
       "target": "device",
       "license": "Proprietary",
-      "note": "Tocador de musica sobre a GIOCHI-ENGINE: carrossel de capas geradas do nome do arquivo, transporte completo (tocar/pausar/parar/volume) e leitura de /user/musica. E o primeiro app de IMAGEM que nao e interface, entao o catalogo do aparelho deixa de sair vazio. Ver app/musica/README.md."
+      "note": "Tocador de musica sobre a GIOCHI-ENGINE: carrossel de capas geradas do nome do arquivo, transporte completo (tocar/pausar/parar/volume) e leitura de /user/musica. E o primeiro app de IMAGEM que nao e interface, entao o catalogo do aparelho deixa de sair vazio. Ver app/device/musica/README.md."
     },
     {
       "id": "painel",
-      "folder": "painel",
+      "folder": "pc/painel",
       "slug": "painel",
       "runtime": "native",
       "status": "ready",
@@ -82,7 +82,7 @@
     },
     {
       "id": "loja",
-      "folder": "loja",
+      "folder": "pc/loja",
       "slug": "loja",
       "runtime": "native",
       "status": "ready",

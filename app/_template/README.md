@@ -3,7 +3,7 @@
 Copie esta pasta para criar um app novo:
 
 ```bash
-cp -r app/_template app/meu-app
+cp -r app/_template app/device/meu-app   # ou app/pc/meu-app
 ```
 
 Depois edite o `README.md` para descrever o app de verdade.
@@ -47,5 +47,5 @@ fica vazio e o app não é instalável — e isso está correto: fonte não é a
 Valide com:
 
 ```bash
-node scripts/validate-app.mjs app/meu-app
+node scripts/validate-app.mjs app/device/meu-app
 ```

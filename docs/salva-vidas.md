@@ -143,7 +143,7 @@ Três truques que valem a pena lembrar:
    `.git/refs/remotes/origin/main` contêm o SHA em texto. Iguais = em sincronia.
 2. **Commit sem shell.** A API do GitHub escreve arquivo e cria commit no remoto.
    Serve para documento e código-fonte; **não serve para binário** (o conteúdo
-   passa por texto e corromperia `app/launcher/bin/giochi-launcher` — esse precisa
+   passa por texto e corromperia `app/device/launcher/bin/giochi-launcher` — esse precisa
    de `git push` de verdade).
 3. **A pasta de teste é o relógio.** Sem `date`, a última pasta em `dist/testes/`
    diz quando o aparelho foi tocado pela última vez.

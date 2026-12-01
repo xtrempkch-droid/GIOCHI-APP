@@ -132,7 +132,7 @@ async function principal() {
   const dirPacotes = path.isAbsolute(o.pacotes) ? o.pacotes : path.join(RAIZ, o.pacotes);
   if (!existsSync(dirPacotes)) {
     console.error(`ERRO pasta de pacotes não existe: ${dirPacotes}`);
-    console.error("  gere os pacotes antes:  node scripts/empacotar.mjs app/launcher");
+    console.error("  gere os pacotes antes:  node scripts/empacotar.mjs app/device/launcher");
     return 1;
   }
 
@@ -313,7 +313,7 @@ async function principal() {
   }
   console.log(`
   próximo passo: publicar ${path.basename(destino)} e os .giochi no CDN,
-  e usar a pública em app/loja (--chave-catalogo) e na imagem do aparelho.`);
+  e usar a pública em app/pc/loja (--chave-catalogo) e na imagem do aparelho.`);
   return deFora.length > 0 ? 1 : 0;
 }
 

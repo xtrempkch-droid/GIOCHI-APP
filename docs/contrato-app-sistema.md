@@ -197,7 +197,7 @@ for corrigido, os dois aplicam o mesmo valor.
 ## Verificação de que o app não regrediu para remenda
 
 ```bash
-grep -rn "x55\|X55\|rk3566" app/launcher/crates/ | grep -v "^.*//"
+grep -rn "x55\|X55\|rk3566" app/device/launcher/crates/ | grep -v "^.*//"
 ```
 
 Fora de comentário que **explica por que não hardcodar**, não deve haver

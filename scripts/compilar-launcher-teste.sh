@@ -8,7 +8,7 @@
 # ## Por que a engine é um repositório irmão
 #
 # A engine é o crate 2D do workspace GIOCHI-ENGINE-3D — o que tem 2D, 3D, ABI em
-# C e Lua. `app/launcher-teste/Cargo.toml` aponta para
+# C e Lua. `app/device/launcher-teste/Cargo.toml` aponta para
 # `../../../GIOCHI-ENGINE-3D/giochi-engine`. O repositório `GIOCHI-ENGINE`
 # separado é a versão 0.1.0 da mesma engine 2D e não é usado por este app.
 # Fixar isso é proposital — a engine é "de uso nosso" e evolui junto; uma
@@ -25,7 +25,7 @@
 set -uo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP="$RAIZ/app/launcher-teste"
+APP="$RAIZ/app/device/launcher-teste"
 ENGINE="${GIOCHI_ENGINE_DIR:-$RAIZ/../GIOCHI-ENGINE-3D}"
 PREFIXO="${GIOCHI_SDL2_PREFIX:-$HOME/.cache/giochi-sdl2/root}"
 BASE_URL="${GIOCHI_SDL2_DEB_URL:-https://archive.ubuntu.com/ubuntu/pool/universe}"

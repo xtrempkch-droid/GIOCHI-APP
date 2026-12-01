@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-//! Gera `app/musica/capa.png` — 320x320, a capa do app na loja.
+//! Gera `app/device/musica/capa.png` — 320x320, a capa do app na loja.
 //!
 //! Por que um gerador e não uma imagem solta: a capa mostra o **estilo de capa
 //! que o app desenha** (três cartões do carrossel, cores derivadas do nome com
@@ -13,7 +13,7 @@
 //! duplicada em três constantes visíveis, não espalhada em números mágicos.
 //!
 //! Uso:
-//!   node scripts/gerar-capa-musica.mjs            # regrava app/musica/capa.png
+//!   node scripts/gerar-capa-musica.mjs            # regrava app/device/musica/capa.png
 //!   node scripts/gerar-capa-musica.mjs --saida /tmp/x.png
 import { deflateSync } from "node:zlib";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -206,7 +206,7 @@ function principal() {
   const indice = argv.indexOf("--saida");
   const destino = indice >= 0 && argv[indice + 1]
     ? path.resolve(argv[indice + 1])
-    : path.join(RAIZ, "app", "musica", "capa.png");
+    : path.join(RAIZ, "app", "device", "musica", "capa.png");
   mkdirSync(path.dirname(destino), { recursive: true });
   const png = paraPng(desenharCapa());
   writeFileSync(destino, png);

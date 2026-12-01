@@ -2,7 +2,7 @@
 //
 // ## Por que a mensagem assinada é repetida aqui
 //
-// O verificador é o Rust, em `app/loja/crates/core/src/catalogo.rs`, e ele monta
+// O verificador é o Rust, em `app/pc/loja/crates/core/src/catalogo.rs`, e ele monta
 // a mensagem campo a campo. Aqui ela é montada de novo, em JavaScript, e **as
 // duas têm de produzir bytes idênticos**.
 //

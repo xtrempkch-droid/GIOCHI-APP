@@ -57,7 +57,7 @@ O launcher procura, nesta ordem:
 assets/fonts/DejaVuSans.ttf
 /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
 /usr/share/fonts/TTF/DejaVuSans.ttf
-app/launcher/assets/fonts/DejaVuSans.ttf
+app/device/launcher/assets/fonts/DejaVuSans.ttf
 ```
 
 `--font <arquivo>` força outro caminho. Sem fonte, o launcher **roda e desenha**,
@@ -82,7 +82,7 @@ bash scripts/compilar-launcher-arm64.sh                        # compila
 bash scripts/compilar-launcher-arm64.sh --instalar root@<ip>   # e instala
 ```
 
-O script põe o binário em `app/launcher/bin/giochi-launcher` (que é o
+O script põe o binário em `app/device/launcher/bin/giochi-launcher` (que é o
 `entrypoint` do `metadata.json`) e, com `--instalar`, em
 `/opt/giochi/apps/launcher/bin/` no aparelho — o caminho que o `giochi-init`
 espera para reiniciar o launcher quando um jogo termina.
@@ -102,7 +102,7 @@ O ponto do meio é o mais enganoso: `file` diz "ELF aarch64 válido" e o binári
 simplesmente morre sem mensagem. Conferir com:
 
 ```bash
-readelf -l app/launcher/bin/giochi-launcher | grep INTERP
+readelf -l app/device/launcher/bin/giochi-launcher | grep INTERP
 ```
 
 Tem que aparecer `INTERP` com `/lib/ld-linux-aarch64.so.1`.

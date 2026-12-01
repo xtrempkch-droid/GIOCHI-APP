@@ -245,7 +245,7 @@ aparelho** — é a mesma distinção que fez o letterbox passar despercebido an
 
 ```bash
 # no PC, com dados de exemplo — serve para olhar o desenho
-SDL_VIDEODRIVER=dummy app/launcher/bin/giochi-launcher \
+SDL_VIDEODRIVER=dummy app/device/launcher/bin/giochi-launcher \
   --tamanho 640x480 --tela wifi --dump-frame /tmp/wifi.bmp
 
 # navegação: onde o anel está, e para onde ele vai depois de uma tecla

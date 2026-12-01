@@ -25,7 +25,7 @@ import { readPngSize } from "../scripts/lib/png.mjs";
 import { desenharCapa, matizDe, paraPng } from "../scripts/gerar-capa-musica.mjs";
 
 const RAIZ = path.resolve(import.meta.dirname, "..");
-const APP = path.join(RAIZ, "app", "musica");
+const APP = path.join(RAIZ, "app", "device", "musica");
 
 test("o app de música entra no catálogo do aparelho", () => {
   const { catalogo } = gerarCatalogo(path.join(RAIZ, "app"));
@@ -108,7 +108,7 @@ test("o gerador regrava a capa no caminho do app", () => {
     // `node scripts/gerar-capa-musica.mjs` aparece como mudança sem motivo.
     assert.ok(
       readFileSync(destino).equals(readFileSync(path.join(APP, "capa.png"))),
-      "app/musica/capa.png está desatualizado — rode node scripts/gerar-capa-musica.mjs",
+      "app/device/musica/capa.png está desatualizado — rode node scripts/gerar-capa-musica.mjs",
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

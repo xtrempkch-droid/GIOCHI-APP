@@ -98,7 +98,7 @@ export function comparar(botoes, conhecidos) {
 function argumentos(argv) {
   const opcoes = {
     mapa: null,
-    bin: join(raiz, "app/launcher/target/release/giochi-launcher"),
+    bin: join(raiz, "app/device/launcher/target/release/giochi-launcher"),
     json: false,
   };
   for (let i = 0; i < argv.length; i++) {

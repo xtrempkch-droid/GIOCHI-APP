@@ -29,13 +29,13 @@
 //   node scripts/verificar-telas.mjs --tamanho 640x480
 //   node scripts/verificar-telas.mjs --tela home --tela busca
 //   node scripts/verificar-telas.mjs --sem-demo
-//   node scripts/verificar-telas.mjs --bin app/launcher/target/release/giochi-launcher
+//   node scripts/verificar-telas.mjs --bin app/device/launcher/target/release/giochi-launcher
 //
 // Saída: dist/telas/<LxA>/<tela>.bmp e .png, mais uma tabela no terminal.
 // Sai com 1 se alguma tela estourar a borda.
 
 import { spawnSync } from "node:child_process";
-import { mkdirSync, existsSync } from "node:fs";
+import { mkdirSync, existsSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
@@ -98,22 +98,73 @@ function argumentos(argv) {
   return opcoes;
 }
 
+/**
+ * O binário mais **novo**, não o primeiro que existe.
+ *
+ * ## O defeito que isto conserta, medido em 01/12/2026
+ *
+ * A ordem era release → debug, e o release tinha sido compilado **antes** da
+ * tela `teste-controle` existir. O script media o binário velho, recebia
+ * `tela desconhecida` (código 1) e reportava falha de layout numa tela que
+ * estava certa no debug. É a mesma classe do §13: *"a referência vinha de
+ * binário velho"* — a ferramenta mede o que existe, não o que se acabou de
+ * escrever.
+ *
+ * Escolher por `mtime` resolve sem obrigar a lembrar qual foi compilado; o
+ * aviso de fonte mais nova que o binário fica para `avisarDesatualizado`.
+ */
 function acharBinario(pedido) {
   if (pedido) {
     if (!existsSync(pedido)) throw new Error(`binário não encontrado: ${pedido}`);
     return pedido;
   }
   const candidatos = [
-    join(raiz, "app/launcher/target/release/giochi-launcher"),
-    join(raiz, "app/launcher/target/debug/giochi-launcher"),
-  ];
-  const achado = candidatos.find((c) => existsSync(c));
-  if (!achado) {
+    join(raiz, "app/device/launcher/target/release/giochi-launcher"),
+    join(raiz, "app/device/launcher/target/debug/giochi-launcher"),
+  ].filter((c) => existsSync(c));
+  if (candidatos.length === 0) {
     throw new Error(
       `nenhum binário do launcher. compile com:\n  bash scripts/compilar-launcher.sh`,
     );
   }
-  return achado;
+  const porData = candidatos
+    .map((c) => ({ c, mtime: statSync(c).mtimeMs }))
+    .sort((a, b) => b.mtime - a.mtime);
+  return porData[0].c;
+}
+
+/**
+ * Avisa quando um `.rs` é mais novo que o binário escolhido.
+ *
+ * Não falha: quem está no meio de uma edição sabe o que fez. Mas **diz**, porque
+ * medir um binário velho produz número errado com cara de número certo — e o
+ * silêncio é o que fez esta armadilha custar três rodadas (§13).
+ */
+function avisarDesatualizado(bin) {
+  const fontes = join(raiz, "app/device/launcher/crates");
+  if (!existsSync(fontes)) return;
+  const mtimeBin = statSync(bin).mtimeMs;
+  const maisNova = [];
+  const visitar = (dir) => {
+    for (const item of readdirSync(dir, { withFileTypes: true })) {
+      const completo = join(dir, item.name);
+      if (item.isDirectory()) {
+        if (item.name !== "target") visitar(completo);
+      } else if (item.name.endsWith(".rs") && statSync(completo).mtimeMs > mtimeBin) {
+        maisNova.push(completo);
+      }
+    }
+  };
+  visitar(fontes);
+  if (maisNova.length > 0) {
+    console.warn(
+      `\nATENÇÃO: ${maisNova.length} arquivo(s) .rs mais novo(s) que o binário.\n` +
+        `  ${bin}\n` +
+        `  O quadro medido pode não corresponder ao código. Recompile:\n` +
+        `    bash scripts/compilar-launcher.sh        (debug)\n` +
+        `    bash scripts/compilar-launcher.sh --release\n`,
+    );
+  }
 }
 
 // As bibliotecas do SDL vêm do prefixo local que o `compilar-launcher.sh`
@@ -179,6 +230,7 @@ function medir(img) {
 function main() {
   const opcoes = argumentos(process.argv.slice(2));
   const bin = acharBinario(opcoes.bin);
+  avisarDesatualizado(bin);
   console.log(`binário: ${bin}`);
   console.log(`saída:   ${opcoes.saida}\n`);
 

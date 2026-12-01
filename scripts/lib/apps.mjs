@@ -32,7 +32,7 @@ export const RUNTIME_VALUES = ["godot", "retroarch", "proton", "native"];
  * `none` existe porque uma ferramenta headless não desenha nada, e o
  * classificador assumia `gles3` quando a chave faltava — o que reprovava a
  * própria `forge` num RK3326 (que não tem GLES3). Era uma pendência anotada no
- * `app/forge/README.md` do antecessor e nunca resolvida.
+ * `app/pc/forge/README.md` do antecessor e nunca resolvida.
  *
  * O default continua `gles3` de propósito: omitir a chave num app gráfico tem
  * de ser conservador. Quem não desenha declara `none`.

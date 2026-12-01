@@ -36,7 +36,7 @@ continua intacto**.
 | estado, foco, reducer, grade, dicas | `giochi-launcher-core` — **o mesmo crate** |
 | `views.rs`, `theme.rs`, `icons.rs` | `launcher/crates/ui-sdl/src/*` — **os mesmos arquivos**, via `#[path]` |
 | janela, textura, apresentação, blend | **GIOCHI-ENGINE-3D**, crate `giochi-engine` |
-| `Painter` | novo: `app/launcher-teste/src/draw.rs` |
+| `Painter` | novo: `app/device/launcher-teste/src/draw.rs` |
 
 `#[path]` é a decisão central:
 

@@ -51,18 +51,18 @@ const RAIZ = path.resolve(import.meta.dirname, "..");
  * teria aprovado o pacote quebrado.
  */
 const ALVOS = {
-  store: { pasta: "app/store", pacote: "giochi_store", entrada: "giochi_store.cli", binario: "giochi-store" },
-  forge: { pasta: "app/forge", pacote: "giochi_forge", entrada: "giochi_forge.__main__", binario: "giochi-forge" },
+  store: { pasta: "app/pc/store", pacote: "giochi_store", entrada: "giochi_store.cli", binario: "giochi-store" },
+  forge: { pasta: "app/pc/forge", pacote: "giochi_forge", entrada: "giochi_forge.__main__", binario: "giochi-forge" },
   // O painel **chama** o forge e o store em vez de reimplementar a
   // classificação e o empacotamento. No PC do usuário isso resolve por
   // `PYTHONPATH`; num `.pyz` os três módulos têm de estar no mesmo zip, porque
   // não há diretório ao lado do executável. `extras` é o que diz isso.
   painel: {
-    pasta: "app/painel",
+    pasta: "app/pc/painel",
     pacote: "giochi_painel",
     entrada: "giochi_painel.__main__",
     binario: "giochi-painel",
-    extras: ["app/forge/src/giochi_forge", "app/store/src/giochi_store"],
+    extras: ["app/pc/forge/src/giochi_forge", "app/pc/store/src/giochi_store"],
   },
 };
 

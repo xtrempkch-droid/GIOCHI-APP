@@ -20,7 +20,7 @@
 set -euo pipefail
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-LOJA="$RAIZ/app/loja"
+LOJA="$RAIZ/app/pc/loja"
 PREFIXO="${GIOCHI_SDL2_PREFIX:-$HOME/.cache/giochi-sdl2/root}"
 MODO="build"
 PERFIL=""
@@ -92,4 +92,4 @@ else
 fi
 
 echo
-echo "  rode com: app/loja/bin/giochi-loja"
+echo "  rode com: app/pc/loja/bin/giochi-loja"

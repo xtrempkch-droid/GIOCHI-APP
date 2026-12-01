@@ -195,7 +195,7 @@ class TestManifestoSideload(unittest.TestCase):
         # O que esta' no repositorio tem de passar pelo mesmo leitor que o
         # usuario usa: um exemplo invalido so' seria descoberto na copia.
         raiz = Path(__file__).resolve().parents[2]
-        itens = sideload.ler(raiz / "app" / "store" / "sideload.exemplo.json")
+        itens = sideload.ler(raiz / "app" / "pc" / "store" / "sideload.exemplo.json")
         self.assertEqual([i["id"] for i in itens], ["portmaster"])
         self.assertEqual(itens[0]["destino"], "ports")
         self.assertEqual(itens[0]["origem"], sideload.ORIGEM)

@@ -5,9 +5,9 @@
 > Windows. Ver [o que está provado](#o-que-está-provado-e-o-que-não-está).
 
 Quatro apps com `distribution: "host"` rodam no computador do usuário, não no
-console. Três são Python (`.pyz`): a **loja CLI** (`app/store`), o **forge**
-(`app/forge`) e o **painel** (`app/painel`, interface web local). O quarto é
-nativo: a **loja gráfica** (`app/loja`, Rust + SDL2), com build próprio em
+console. Três são Python (`.pyz`): a **loja CLI** (`app/pc/store`), o **forge**
+(`app/pc/forge`) e o **painel** (`app/pc/painel`, interface web local). O quarto é
+nativo: a **loja gráfica** (`app/pc/loja`, Rust + SDL2), com build próprio em
 [`loja.yml`](../.github/workflows/loja.yml) — ver [`loja.md`](loja.md).
 
 A divisão entre `store` e `loja` é de público, não de função: a CLI serve script
@@ -35,7 +35,7 @@ $ node scripts/gerar-catalogo.mjs --lista
 | Peça | Onde | Estado |
 | --- | --- | --- |
 | `giochi-store` / `giochi-forge` | `app/*/bin/` | lançador POSIX: roda o módulo de `../src` |
-| `giochi-painel` | `app/painel/bin/` | idem; abre a interface web em `127.0.0.1:8710` |
+| `giochi-painel` | `app/pc/painel/bin/` | idem; abre a interface web em `127.0.0.1:8710` |
 | `.pyz` (um arquivo, três sistemas) | `dist/pc/` | gerado por `scripts/empacotar-pc.mjs` |
 | `.sh` e `.cmd` | `dist/pc/` | atalhos por sistema |
 | `SHA256SUMS` | `dist/pc/` | o que o usuário confere antes de rodar |
@@ -135,7 +135,7 @@ python3 giochi-forge.pyz --version
 Do repositório clonado, sem empacotar nada:
 
 ```bash
-app/forge/bin/giochi-forge --version
+app/pc/forge/bin/giochi-forge --version
 ```
 
 ### Windows
@@ -186,7 +186,7 @@ O manifesto de terceiro é um `sideload.json` ao lado dos pacotes, validado
 hex, `licenca` e `aviso` não vazios, e campo desconhecido é **erro** — `sha` no
 lugar de `sha256` seria ignorado em silêncio e o item passaria sem hash. O
 PortMaster já está declarado em
-[`app/store/sideload.exemplo.json`](../app/store/sideload.exemplo.json), com URL
+[`app/pc/store/sideload.exemplo.json`](../app/pc/store/sideload.exemplo.json), com URL
 e SHA-256 medidos; copie para `dist/pacotes/sideload.json`. O formato está em
 [portmaster.md](portmaster.md) §7.
 
@@ -249,8 +249,8 @@ com `--json`, lendo código de saída — não é o que um usuário faz. O paine
 página servida por `http.server`, sem framework e sem dependência de terceiro.
 
 ```bash
-app/painel/bin/giochi-painel            # http://127.0.0.1:8710
-app/painel/bin/giochi-painel --porta 9000 --sem-navegador
+app/pc/painel/bin/giochi-painel            # http://127.0.0.1:8710
+app/pc/painel/bin/giochi-painel --porta 9000 --sem-navegador
 python3 dist/pc/giochi-painel.pyz       # a versão empacotada, igual
 ```
 
@@ -293,7 +293,7 @@ Antes de procurar defeito no app, verifique se o label ainda existe.
 
 ### O filtro de `paths` faz parte do teste
 
-O workflow só roda quando um caminho listado muda. `app/painel/**` ficou de fora
+O workflow só roda quando um caminho listado muda. `app/pc/painel/**` ficou de fora
 na primeira versão e a correção do 3.9 **não rodou** — o workflow que existe para
 provar os apps de PC não era acionado por um deles. Um app fora do filtro é um
 app sem CI, e o sintoma é silêncio, não falha.

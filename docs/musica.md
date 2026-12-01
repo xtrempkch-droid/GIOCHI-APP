@@ -1,6 +1,6 @@
 # Música — o primeiro app de imagem que não é interface
 
-O `app/musica/` é o app que faltava para a aba de apps do launcher ter o que
+O `app/device/musica/` é o app que faltava para a aba de apps do launcher ter o que
 mostrar. Até ele, os sete apps do `apps.json` eram `host` (rodam no PC) ou
 **tema** do launcher (`role: shell` / prefixo `launcher-*`), e o catálogo do
 aparelho saía **vazio por construção** — correto pelas regras, e visível como
@@ -38,7 +38,7 @@ asset ausente. O que mudou, peça por peça, está no README do app.
 
 | Camada | Onde | Sabe o quê | Testes |
 | --- | --- | --- | --- |
-| decisão | `app/musica/crates/core` | ordem, foco, o que tocar, layout, rotação | **120**, sem SDL |
+| decisão | `app/device/musica/crates/core` | ordem, foco, o que tocar, layout, rotação | **120**, sem SDL |
 | desenho | `src/pintor.rs`, `src/tela.rs` | pixels, glifos, texturas | — |
 | mundo | `src/audio.rs`, `src/entrada.rs` | mixer e `/dev/input` | 40 (junto do resto do binário) |
 
@@ -54,7 +54,7 @@ foco troca de música" é testável sem placa de som.
 
 | Peça | Origem | Por quê |
 | --- | --- | --- |
-| `theme.rs` | `app/launcher/crates/ui-sdl` — **o mesmo arquivo**, `#[path]` | uma paleta só no sistema; uma segunda divergiria na primeira correção |
+| `theme.rs` | `app/device/launcher/crates/ui-sdl` — **o mesmo arquivo**, `#[path]` | uma paleta só no sistema; uma segunda divergiria na primeira correção |
 | `icons.rs` | idem | o traço de 2 px é o que dá a espessura; copiar coordenadas sem o traço produz dois pesos de linha |
 | `input_evdev.rs` | idem | o mapa é **do aparelho**; um segundo arquivo apontaria para outro botão |
 | `Mapper` | `giochi-launcher-core` | borda e repetição com a curva medida (230 ms / 100 ms) |
@@ -73,7 +73,7 @@ Três ícones novos entraram em `icons.rs` (`nota`, `pause`, `anterior`,
 | Medida | Resultado | Como |
 | --- | --- | --- |
 | núcleo | **120 testes** | `cargo test` em `crates/core` |
-| binário | **38 testes** | `cd app/musica && cargo test` |
+| binário | **38 testes** | `cd app/device/musica && cargo test` |
 | quadro 640×480 PC × R35S | **100,00% idênticos** | `--demo --sem-som --dump-frame`, comparação pixel a pixel |
 | retrato × paisagem | **99,96%** (o `verificar-musica.mjs` mede **99,97%**) | 720×1280 des-rotacionado contra 1280×720 |
 | determinismo | 2 quadros, bytes iguais | idem |

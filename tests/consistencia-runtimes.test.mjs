@@ -40,7 +40,7 @@ test("o schema e o validador concordam sobre os runtimes", () => {
 });
 
 test("ALLOWED_RUNTIMES do forge é igual ao schema", () => {
-  const fonte = ler("app/forge/src/giochi_forge/package.py");
+  const fonte = ler("app/pc/forge/src/giochi_forge/package.py");
   const m = fonte.match(/ALLOWED_RUNTIMES\s*=\s*\{([^}]*)\}/);
   assert.ok(m, "ALLOWED_RUNTIMES não encontrado em package.py");
   assert.deepEqual(
@@ -51,7 +51,7 @@ test("ALLOWED_RUNTIMES do forge é igual ao schema", () => {
 });
 
 test("RUNTIMES_OK do store é igual ao schema", () => {
-  const fonte = ler("app/store/src/giochi_store/catalogo.py");
+  const fonte = ler("app/pc/store/src/giochi_store/catalogo.py");
   const m = fonte.match(/RUNTIMES_OK\s*=\s*\(([^)]*)\)/);
   assert.ok(m, "RUNTIMES_OK não encontrado em catalogo.py");
   assert.deepEqual(
@@ -64,10 +64,10 @@ test("RUNTIMES_OK do store é igual ao schema", () => {
 // Um dos dois apps é o que o outro consome: o forge empacota, o store lê. Se
 // concordarem com o schema mas não entre si, o defeito é o mesmo.
 test("as duas listas de runtime são idênticas entre si", () => {
-  const forge = ler("app/forge/src/giochi_forge/package.py").match(
+  const forge = ler("app/pc/forge/src/giochi_forge/package.py").match(
     /ALLOWED_RUNTIMES\s*=\s*\{([^}]*)\}/,
   )[1];
-  const store = ler("app/store/src/giochi_store/catalogo.py").match(
+  const store = ler("app/pc/store/src/giochi_store/catalogo.py").match(
     /RUNTIMES_OK\s*=\s*\(([^)]*)\)/,
   )[1];
   assert.deepEqual(literais(forge), literais(store));
