@@ -442,6 +442,34 @@ function validateBin(appDir, errors, warnings) {
 export const STATUS_VALUES = ["scaffold", "ready"];
 
 /**
+ * Onde o app roda — a pergunta que `distribution` só responde de lado.
+ *
+ * `distribution` mistura dois eixos: **onde roda** (`host` = PC) e **como
+ * chega** (`image` = na imagem, `store` = instalado pela loja). Para quem lê a
+ * árvore, `store` sugere "loja" (PC) quando significa **aparelho** — é o valor
+ * mais fácil de ler ao contrário.
+ *
+ * `target` é o eixo que interessa a quem organiza e a quem valida, e é
+ * **derivado**: `pc` <-> `host`, `device` <-> `image|store`. A validação recusa
+ * a combinação incoerente, então `target` e `distribution` não divergem em
+ * silêncio — que é o defeito que o `releaseYear` já pagou caro neste repo.
+ */
+export const TARGET_VALUES = ["device", "pc"];
+
+/** `distribution` aceita para cada `target`. */
+export const DISTRIBUICAO_DO_TARGET = {
+  device: ["image", "store"],
+  pc: ["host"],
+};
+
+/** Deriva o `target` de uma entrada (compatibilidade com índices antigos). */
+export function targetDe(entrada) {
+  if (entrada && TARGET_VALUES.includes(entrada.target)) return entrada.target;
+  return (entrada && entrada.distribution) === "host" ? "pc" : "device";
+}
+
+
+/**
  * O que o pacote **é**: jogo ou app.
  *
  * Existe porque a aba Apps do launcher passou a detectar de verdade, e as duas
@@ -518,7 +546,7 @@ export function papelDeApp(id, declarado) {
  * Lê app/apps.json, a fonte da verdade da lista.
  * Devolve { entries: Map<slug, entry>, errors }.
  */
-export function readIndex(appRoot) {
+export function readIndex(appRoot, { exigirTarget = false } = {}) {
   const indexPath = path.join(appRoot, "apps.json");
   const errors = [];
 
@@ -569,6 +597,37 @@ export function readIndex(appRoot) {
         code: "indice_distribuicao_invalida",
         path: `app/apps.json:${item.id}`,
         message: `distribution precisa ser ${DISTRIBUTION_VALUES.join(" ou ")}; recebido "${item.distribution}"`,
+      });
+    }
+    // `target` é o eixo "onde roda". Sem ele, 24 scripts inferem
+    // `host => PC` e quem lê a árvore precisa decorar que `store` significa
+    // **aparelho**. É obrigatório no índice real (`exigirTarget`), e a
+    // coerência com `distribution` é recusada aqui.
+    if (item.target !== undefined && !TARGET_VALUES.includes(item.target)) {
+      errors.push({
+        code: "indice_target_invalido",
+        path: `app/apps.json:${item.id}`,
+        message: `target precisa ser ${TARGET_VALUES.join(" ou ")}; recebido "${item.target}"`,
+      });
+    } else if (item.target !== undefined) {
+      const distribuicao = item.distribution || "image";
+      const aceitas = DISTRIBUICAO_DO_TARGET[item.target];
+      if (!aceitas.includes(distribuicao)) {
+        errors.push({
+          code: "indice_target_incoerente",
+          path: `app/apps.json:${item.id}`,
+          message:
+            `target "${item.target}" só aceita distribution ${aceitas.join(" ou ")}; ` +
+            `recebido "${distribuicao}" (${item.target === "pc" ? "roda no PC" : "vai para o aparelho"})`,
+        });
+      }
+    } else if (exigirTarget) {
+      errors.push({
+        code: "indice_target_ausente",
+        path: `app/apps.json:${item.id}`,
+        message:
+          `falta 'target' (${TARGET_VALUES.join(" ou ")}): ` +
+          `distribution "${item.distribution || "image"}" implica "${targetDe(item)}"`,
       });
     }
     // `role` aceitava qualquer texto, e o valor desconhecido era descartado em

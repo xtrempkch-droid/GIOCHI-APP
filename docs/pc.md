@@ -62,6 +62,45 @@ quem não tem precisa do binário nativo.** Se a loja for distribuída para um
 público sem Python, o passo seguinte é PyInstaller — o workflow já tem a matriz
 pronta, e é uma etapa a mais no job `empacotar`.
 
+## Multiplataforma: até onde vai, e onde para
+
+"Multiplataforma" aqui tem de ser medido, não prometido. O que existe:
+
+| Plataforma | `forge`/`store`/`painel` (`.pyz`) | `loja` (Rust+SDL2) | Interface web (HTML) |
+| --- | --- | --- | --- |
+| Windows | **provado** no CI (`windows-2022`) | **provado** (`loja.yml`) | sim |
+| macOS (arm64) | **provado** (`macos-15`) | **provado**, com `codesign` | sim |
+| Linux (x86-64) | **provado**, inclusive **Python 3.9** (o piso) | **provado** | sim |
+| Android | **não** | **não** (SDL2 existe; falta o empacotamento APK + NDK) | **sim** — é só abrir a página |
+| iOS | **não** | **não** (exige Xcode, assinatura e revisão da App Store) | **sim**, em Safari |
+
+Por que o `.pyz` não vai para o celular: ele **não é** um binário — é código
+Python que precisa de um interpretador. Em Android daria para embarcar um
+(Chaquopy/BeeWare) ao custo de um APK grande e de um segundo caminho de build;
+em iOS o interpretador embarcado é permitido, mas a loja da Apple restringe o que
+ele pode executar e a conta de desenvolvedor é obrigatória.
+
+### O que isso significa para a decisão da loja
+
+**A interface web é a única forma barata de estar nos cinco sistemas.** O mesmo
+HTML/CSS/JS do `painel` abre em Windows, macOS, Linux, Android e iOS sem build
+por plataforma. O que muda é o que ele **consegue** fazer:
+
+| Onde | Consulta catálogo | Empacota | Instala no console |
+| --- | --- | --- | --- |
+| desktop, com o painel rodando | sim | sim | sim (via `aparelho.sh instalar-pacote`) |
+| celular, sem backend local | sim (catálogo estático) | **não** | **não** |
+
+Escrever num cartão SD a partir do navegador do celular não é possível; e em iOS
+não há acesso a sistema de arquivos. Então o celular é **companheiro de
+consulta**, não estação de instalação. Declarar o contrário seria a promessa que
+este repositório evita.
+
+O caminho nativo em cada plataforma (Rust com SDL2 no Android via NDK; iOS com
+Xcode e assinatura) é possível e está fora de escopo: cada um é um projeto com
+seu próprio CI, e nenhum dos dois resolve "instalar no console" — que é trabalho
+de sistema de arquivos, onde o desktop já ganha.
+
 ## Como gerar
 
 ```bash

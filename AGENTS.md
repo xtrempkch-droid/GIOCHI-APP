@@ -23,7 +23,7 @@
 | --- | --- |
 | apps em `app/apps.json` | **8**: `launcher`, `launcher-teste`, `launcher-star-dust` (imagem, tema) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
 | `validate-app.mjs --all` | **8 válidos** (1 em scaffold: `launcher-teste`) |
-| `tests/run-all.mjs` | **233/233** JS |
+| `tests/run-all.mjs` | **237/237** JS |
 | `compilar-launcher.sh --testes` | **351** Rust (185 ui-sdl + 166 core) |
 | Star Dust / launcher-teste | **189** / **95** Rust |
 | `compilar-musica.sh --testes` | **166** Rust (120 núcleo sem SDL + 46 binário) |
@@ -148,7 +148,7 @@ schemas/                   # metadata.schema.json + forge.schema.json
 # `aparelho.sh diagnostico` diz na linha `user/dados:` qual dos dois mundos é.
 
 scripts/                   # validador, empacotadores, ferramentas do aparelho e de issue
-tests/                     # 233 testes JS + suites Python de forge e painel
+tests/                     # 237 testes JS + suites Python de forge e painel
 docs/                      # 29+ páginas (inclui idiomas.md, portmaster.md, historico/)
 .github/workflows/         # validate.yml, pc-apps.yml, loja.yml
 ```
@@ -180,7 +180,7 @@ máxima: 2.
 
 ```json
 { "id": "launcher", "folder": "launcher", "runtime": "native",
-  "status": "ready", "distribution": "image",
+  "status": "ready", "distribution": "image", "target": "device",
   "license": "Proprietary", "role": "shell" }
 ```
 
@@ -191,8 +191,25 @@ máxima: 2.
 | `runtime` | `godot`, `retroarch`, `proton`, `native` | `native` cobre Rust, C++, Python |
 | `status` | `scaffold`, `ready` | `scaffold` rebaixa `entrypoint` ausente a **aviso** |
 | `distribution` | `image`, `store`, `host` | decide destino **e** licença |
+| `target` | `device`, `pc` | **onde roda**; obrigatório, e derivado de `distribution` |
 | `license` | SPDX ou `Proprietary` | precisa bater com o `metadata.json` |
 | `role` | `shell` | opcional; fica fora do catálogo |
+
+**`target` existe porque `distribution` mistura dois eixos**: *onde roda*
+(`host` = PC) e *como chega* (`image` na imagem, `store` instalada em `/user`).
+Para quem lê a árvore, `store` sugere "loja" (PC) quando significa **aparelho** —
+é o valor mais fácil de ler ao contrário. O `target` é **derivado** e o validador
+recusa a combinação incoerente (`indice_target_incoerente`), então o campo e a
+distribuição não podem divergir em silêncio:
+
+| `target` | `distribution` aceito | `arch` |
+| --- | --- | --- |
+| `pc` | `host` | `x86_64`, `arm64`, `any` |
+| `device` | `image` ou `store` | `aarch64` |
+
+A tabela "o que roda onde", para quem entra no repositório sem contexto, está em
+[`app/README.md`](app/README.md). A matriz de plataformas — incluindo o que
+**não** existe em Android e iOS — está em [`docs/pc.md`](docs/pc.md).
 
 **O prefixo `launcher` é tema** (decisão do dono, 15/11/2026): as duas condições
 **somam**.
@@ -258,7 +275,7 @@ Detalhe de cada campo e o motivo:
 ```bash
 node scripts/validate-app.mjs --all         # valida todos
 node scripts/validate-app.mjs app/loja      # valida um
-node tests/run-all.mjs                      # 233 testes JS (lista vem de readdir)
+node tests/run-all.mjs                      # 237 testes JS (lista vem de readdir)
 bash scripts/testar-apps-pc.sh              # 111 testes Python (forge + store + painel)
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2

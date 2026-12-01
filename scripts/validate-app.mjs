@@ -29,7 +29,7 @@ if (!all && targets.length === 0) {
   process.exit(2);
 }
 
-const index = readIndex(APP_ROOT);
+const index = readIndex(APP_ROOT, { exigirTarget: true });
 const results = [];
 
 for (const error of index.errors) {

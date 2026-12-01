@@ -7,6 +7,7 @@
       "runtime": "native",
       "status": "ready",
       "distribution": "host",
+      "target": "pc",
       "license": "Proprietary",
       "note": "Roda no PC do usuario: classifica e empacota apps em .giochi. Nao vai para o aparelho. Mesmo empacotamento do store (bin/ POSIX + .pyz/.cmd na release).",
       "slug": "forge"
@@ -17,6 +18,7 @@
       "runtime": "native",
       "status": "ready",
       "distribution": "host",
+      "target": "pc",
       "license": "Proprietary",
       "note": "Roda no PC do usuario: baixa/paga o pacote e envia pronto para o aparelho. Nao vai para o aparelho. Python puro (sem dependencia de terceiro): bin/giochi-store no Linux/macOS, .pyz e .cmd na release para os tres sistemas.",
       "slug": "store"
@@ -27,6 +29,7 @@
       "runtime": "native",
       "status": "ready",
       "distribution": "image",
+      "target": "device",
       "license": "Proprietary",
       "note": "Rust + SDL2. Compila para x86-64 e aarch64, roda no aparelho via KMSDRM com rotação para painel retrato.",
       "role": "shell"
@@ -37,6 +40,7 @@
       "runtime": "native",
       "status": "scaffold",
       "distribution": "image",
+      "target": "device",
       "license": "Proprietary",
       "note": "O MESMO launcher desenhado sobre a GIOCHI-ENGINE, em app separado para nao arriscar o de producao. Reusa o crate core e as telas reais por #[path]; compara 100% pixel a pixel com o launcher em 640x480, 800x600, 1280x720 e 720x1280 girado. Ver docs/launcher-teste.md.",
       "role": "shell",
@@ -49,6 +53,7 @@
       "runtime": "native",
       "status": "ready",
       "distribution": "image",
+      "target": "device",
       "license": "Proprietary",
       "note": "O launcher de producao MAIS a camada de efeitos do launcher-teste: brasas, brilho, varredura, vinheta, scanlines, halo do foco, rastro e borda pulsante. Efeito ligado por padrao (--sem-efeitos desliga) e, desligado, o quadro e identico byte a byte ao do launcher. Ver docs/star-dust.md.",
       "role": "shell"
@@ -60,6 +65,7 @@
       "runtime": "native",
       "status": "ready",
       "distribution": "image",
+      "target": "device",
       "license": "Proprietary",
       "note": "Tocador de musica sobre a GIOCHI-ENGINE: carrossel de capas geradas do nome do arquivo, transporte completo (tocar/pausar/parar/volume) e leitura de /user/musica. E o primeiro app de IMAGEM que nao e interface, entao o catalogo do aparelho deixa de sair vazio. Ver app/musica/README.md."
     },
@@ -70,6 +76,7 @@
       "runtime": "native",
       "status": "ready",
       "distribution": "host",
+      "target": "pc",
       "license": "Proprietary",
       "note": "Interface web local do PC: classifica apps pelos aparelhos reais, empacota e assina .giochi. Chama o forge e o store em vez de reimplementar; o .pyz leva os tres modulos. 127.0.0.1 apenas."
     },
@@ -80,6 +87,7 @@
       "runtime": "native",
       "status": "ready",
       "distribution": "host",
+      "target": "pc",
       "license": "Proprietary",
       "note": "Loja do PC: executavel nativo Rust+SDL2 para Linux, Windows e macOS. Separa autenticidade (assinatura do pacote) de licenca (por aparelho). Nao manipula dado de cartao: PIX copia-e-cola ou checkout hospedado. Ver docs/loja.md."
     }

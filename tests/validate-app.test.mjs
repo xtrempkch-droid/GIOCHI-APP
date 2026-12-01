@@ -5,8 +5,18 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { ehTema, listApps, readIndex, validateApp } from "../scripts/lib/apps.mjs";
+import { fileURLToPath } from "node:url";
+import {
+  TARGET_VALUES,
+  ehTema,
+  listApps,
+  readIndex,
+  targetDe,
+  validateApp,
+} from "../scripts/lib/apps.mjs";
 import { readPngSize } from "../scripts/lib/png.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
@@ -632,5 +642,81 @@ test("listApps ignora _template e pastas ocultas", () => {
 
     const achados = listApps(dir).map((p) => path.basename(p));
     assert.deepEqual(achados, ["launcher"]);
+  });
+});
+
+// ── target: onde o app roda ─────────────────────────────────
+//
+// `distribution` mistura dois eixos — onde roda (`host`) e como chega
+// (`image`/`store`) — e o valor `store` é o mais fácil de ler ao contrário:
+// sugere "loja" (PC) quando significa **aparelho**. `target` separa o eixo, e a
+// coerência é recusada para os dois não divergirem em silêncio.
+
+test("o índice real declara target em todo app", () => {
+  // `exigirTarget` só vale para o `app/apps.json` do repositório: os fixtures
+  // dos outros testes montam índices mínimos, e exigir ali só duplicaria setup.
+  const { entries, errors } = readIndex(path.join(ROOT, "app"), { exigirTarget: true });
+  assert.deepEqual(errors, []);
+  assert.ok(entries.size >= 8);
+  for (const [id, entry] of entries) {
+    assert.ok(TARGET_VALUES.includes(entry.target), `${id} sem target válido`);
+    assert.deepEqual(
+      entry.target,
+      targetDe(entry),
+      `${id}: target declarado diverge do derivado de distribution`,
+    );
+  }
+});
+
+test("target incoerente com distribution é recusado", () => {
+  const casos = [
+    { target: "pc", distribution: "image" },
+    { target: "pc", distribution: "store" },
+    { target: "device", distribution: "host" },
+  ];
+  for (const caso of casos) {
+    withTempDir((dir) => {
+      writeFileSync(
+        path.join(dir, "apps.json"),
+        JSON.stringify({ apps: [{ id: "a", status: "ready", ...caso }] }),
+        "utf8",
+      );
+      const { errors } = readIndex(dir);
+      const erro = errors.find((item) => item.code === "indice_target_incoerente");
+      assert.ok(erro, `${caso.target}/${caso.distribution} deveria reprovar`);
+      // A mensagem tem de dizer qual dos dois lados está errado.
+      assert.match(erro.message, new RegExp(caso.target === "pc" ? "roda no PC" : "aparelho"));
+    });
+  }
+});
+
+test("target desconhecido é recusado", () => {
+  withTempDir((dir) => {
+    writeFileSync(
+      path.join(dir, "apps.json"),
+      JSON.stringify({ apps: [{ id: "a", status: "ready", target: "console" }] }),
+      "utf8",
+    );
+    const { errors } = readIndex(dir);
+    assert.ok(errors.some((item) => item.code === "indice_target_invalido"));
+  });
+});
+
+test("exigirTarget reprova o app sem o campo", () => {
+  withTempDir((dir) => {
+    writeFileSync(
+      path.join(dir, "apps.json"),
+      JSON.stringify({ apps: [{ id: "a", status: "ready", distribution: "host" }] }),
+      "utf8",
+    );
+    // Sem a opção, o índice antigo continua legível (compatibilidade).
+    const legado = readIndex(dir);
+    assert.equal(legado.errors.length, 0);
+
+    const { errors } = readIndex(dir, { exigirTarget: true });
+    const erro = errors.find((item) => item.code === "indice_target_ausente");
+    assert.ok(erro);
+    // A mensagem oferece a resposta derivada em vez de só recusar.
+    assert.match(erro.message, /"pc"/);
   });
 });
