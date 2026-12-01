@@ -541,6 +541,43 @@ O caso de teste que falta em `tests/pipeline.test.mjs`: um app `kind: "app"` e u
 `opt/giochi/apps/<app>` **e** `opt/giochi/games/<jogo>`, com o `index.json`
 declarando o `dir` e o `kind` de cada um.
 
+### Medido no X55 em 01/12/2026, build `main-2459559` — ainda acontece
+
+Continua tal e qual: os **quatro** jogos da imagem estão em `/opt/giochi/apps`,
+e o índice do sistema os anuncia lá.
+
+```console
+$ for d in /opt/giochi/apps/*/; do
+    printf '%s ' "$(basename $d)"; grep -o '"kind"[^,]*' $d/metadata.json; done
+cobrinha         (sem kind → default "game")
+giochi-defender  (sem kind → default "game")
+giochi-tower     (sem kind → default "game")
+neon-drift       "kind": "game"
+launcher         (tema)
+launcher-star-dust (tema)
+musica           "kind": "app"
+
+$ cat /opt/giochi/apps/index.json | grep -c '"/opt/giochi/apps/'
+5     # os quatro jogos + o musica, todos na mesma raiz
+```
+
+O efeito visível hoje não é cartão morto — é o **catálogo de nós** reclamando em
+todo `aparelho.sh catalogo`, com quatro linhas por execução:
+
+```text
+aviso: cobrinha — está na raiz do outro tipo (kind declarado não bate com a
+       pasta): /opt/giochi/apps/cobrinha — o lugar de um jogo é /user/games
+```
+
+Isso é o gerador do app honrando a regra de 15/11/2026; a raiz é que está errada
+na origem. Enquanto os dois lados discordarem, o aviso é o preço — e é melhor
+que o silêncio que existia antes.
+
+**Observação para o pedido, não para a correção:** `cobrinha`, `giochi-defender`
+e `giochi-tower` não declaram `kind` no `metadata.json` (vêm do repositório de
+jogos, que não é deste). O default `"game"` acerta hoje; declarar é o que impede
+o erro no dia em que um deles virar app. Não é bloqueio deste pedido.
+
 ---
 
 ## 5. `GIOCHI-SYSTEM` — fontes para chinês, hindi e bengali (o launcher fala 10 idiomas)

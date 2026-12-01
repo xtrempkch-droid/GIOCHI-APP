@@ -1044,7 +1044,7 @@ com medição, arquivo e linha, consequência e como conferir:
 | 1 | System | `CONFIG_UHID=y` (BLE) + `hidp` no boot | **atendido**: `CONFIG_UHID=y` e `CONFIG_BT_HIDP=m` no fragmento da x55, e as três issues fechadas. **Não reenviar** |
 | 2 | System | `update_config` no **caminho de provisionamento** do Wi-Fi | **aberto** — `update_config` tem 0 ocorrências no repo remoto; é o mais grave |
 | 3 | System | raízes `/opt|/user/games` e `giochi-selftest` contando o binário | **aberto** — `giochi-selftest:1128-1131` inalterado |
-| 4 | OS | `runAppsPhase` escolher a raiz por `kind` e gravar `kind` no índice | **aberto** — `pipeline.mjs` põe todo `embedded` em `opt/giochi/apps`, sem `kind` |
+| 4 | OS | `runAppsPhase` escolher a raiz por `kind` e gravar `kind` no índice | **aberto** — `pipeline.mjs` põe todo `embedded` em `opt/giochi/apps`, sem `kind`. **Remeçado no X55 em 01/12/2026** (`main-2459559`): os 4 jogos da imagem continuam lá, e o `aparelho.sh catalogo` emite 4 avisos por execução |
 | 5 | System | fontes de CJK/devanágari/bengali | **já é a issue `GIOCHI-SYSTEM#5`**, aberta. Não reenviar |
 | 6 | System | `giochi-ports` sem `PYSDL2_DLL_PATH` e sem limpar o `.pugwash-reboot`: a GUI do PortMaster não abre | **atendido** (medido 27/11/2026 na imagem `main-37e08b19`: as duas estão em `/usr/bin/giochi-ports`). **Não reenviar** |
 
