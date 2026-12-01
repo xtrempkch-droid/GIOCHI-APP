@@ -1439,6 +1439,88 @@ def instalados_no_console(host: str | None = None, senha: str = "") -> dict[str,
     }
 
 
+def portmaster_no_console(
+    host: str | None = None, senha: str = ""
+) -> dict[str, Any]:
+    """Baixa o PortMaster.zip e o instala no console — o artefato de terceiro.
+
+    ## Por que o painel tem isto
+
+    O PortMaster não é conteúdo da loja: o `.zip` dele vem de um repositório
+    público, **sem assinatura**, com GPL-2.0/LGPL-2.1 dentro. Ele entra em
+    `sideload`, não em `itens` (§7.1 do `docs/portmaster.md`).
+
+    E o runtime que ele precisa — `python3` + `bubblewrap` — **não se baixa**:
+    é pacote do Buildroot, presente só quando a imagem é construída com
+    `GIOCHI_WITH_PORTMASTER=1` (22,7 MiB, medido). Quem procura um arquivo
+    "python3 + bubblewrap" para copiar não vai achar, e a tela precisa dizer
+    isso em vez de falhar com "command not found" no meio da extração.
+
+    Medido em 01/12/2026, respondendo exatamente essa pergunta: o `/roms` do
+    aparelho é **symlink** para `/user`, então não há pasta a povoar no PC.
+
+    A implementação fica no `aparelho.sh portmaster` (uma só, como no `enviar`):
+    o `.pyz` não leva o script e o modo cai na mensagem que ensina o caminho.
+    """
+    raiz = raiz_do_repo()
+    if raiz is None:
+        raise ErroDeAcao(
+            "instalar o PortMaster precisa do repositório (scripts/aparelho.sh e "
+            "app/pc/store não acompanham o .pyz); rode a partir do clone"
+        )
+
+    # O runtime é conferido **antes** do download: sem ele não há sandbox, e
+    # baixar 24 MB para reprovar na extração é o tipo de espera que parece
+    # travamento. `None` de `_ssh_correr` é "não respondeu", não "não tem".
+    for candidato in _candidatos_de_host(host):
+        r = _ssh_correr(
+            candidato,
+            "command -v python3 >/dev/null && command -v bwrap >/dev/null "
+            "&& echo RUNTIME_OK || echo RUNTIME_FALTA",
+            senha=senha,
+            tempo=6,
+        )
+        if r is None or r.returncode != 0:
+            continue
+        if "RUNTIME_FALTA" in (r.stdout or ""):
+            raise ErroDeAcao(
+                "este console não tem python3 + bubblewrap, e eles **não se "
+                "instalam por aqui**: são pacotes do Buildroot. A imagem precisa "
+                "ser construída com GIOCHI_WITH_PORTMASTER=1 "
+                "(fragmento GIOCHI-SYSTEM/config/portmaster.fragment, ~22,7 MiB). "
+                "Sem os dois não existe sandbox para conteúdo de terceiro."
+            )
+        break
+
+    comando = ["bash", str(raiz / "scripts" / "aparelho.sh"), "portmaster"]
+    ambiente = dict(os.environ)
+    if host:
+        ambiente["GIOCHI_DEVICE"] = host
+    if senha:
+        ambiente["GIOCHI_SENHA"] = senha
+    return _executar(comando, ambiente, modo="portmaster", tamanho_bytes=24642993)
+
+
+def estado_portmaster(host: str | None = None, senha: str = "") -> dict[str, Any]:
+    """O `giochi-ports --status` do console, para a tela mostrar o estado real."""
+    for candidato in _candidatos_de_host(host):
+        r = _ssh_correr(candidato, "giochi-ports --status 2>&1", senha=senha, tempo=8)
+        if r is None or r.returncode != 0:
+            continue
+        texto = r.stdout or ""
+        return {
+            "host": candidato,
+            "instalado": "PortMaster:" in texto,
+            "pronto": "pronto" in texto,
+            "versao": next(
+                (linha.split(":", 1)[1].strip() for linha in texto.splitlines()
+                 if linha.strip().startswith("versao:")), ""),
+            "saida": texto.strip(),
+        }
+    return {"host": "", "instalado": False, "pronto": False, "versao": "",
+            "saida": "", "erro": "nenhum console respondeu"}
+
+
 def _estado_do_cabo() -> dict[str, Any]:
     """Se o PC tem endereço na faixa do `usb0` — o cabo do console.
 

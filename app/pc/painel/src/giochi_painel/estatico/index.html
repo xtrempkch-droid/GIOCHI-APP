@@ -99,6 +99,26 @@
       <button id="btn-preparar" class="secundario">Instalar minha chave</button>
     </div>
     <div id="destinos" class="saida"></div>
+
+    <!-- Terceiro, e por isso fora da lista de destinos: o PortMaster nao tem
+         assinatura da Giochi e nao entra em `itens`. `python3` + `bubblewrap`
+         NAO se baixam — sao pacotes do Buildroot (GIOCHI_WITH_PORTMASTER=1), e
+         a tela diz isso em vez de mandar procurar um arquivo que nao existe. -->
+    <div class="terceiro">
+      <div>
+        <strong>PortMaster</strong>
+        <span class="dica">loja de ports da comunidade · 24,6 MB · <em>sem
+        assinatura</em>, roda no sandbox do sistema</span>
+      </div>
+      <div class="linha">
+        <button id="btn-portmaster" class="secundario">Instalar no console</button>
+        <span id="portmaster-estado" class="dica"></span>
+      </div>
+      <p class="dica">O runtime (<code>python3</code> + <code>bubblewrap</code>)
+      vem na <strong>imagem</strong>, não se baixa: precisa de build com
+      <code>GIOCHI_WITH_PORTMASTER=1</code>. E <code>/roms</code> no console é
+      symlink para <code>/user</code> — não há pasta a povoar no PC.</p>
+    </div>
   </section>
 
   <!-- itch.io: a compra acontece lá; aqui o jogo vira `.giochi`.

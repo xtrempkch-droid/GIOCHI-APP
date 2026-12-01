@@ -502,6 +502,77 @@ class TestEsperaDoEnvio(unittest.TestCase):
         self.assertEqual(executar.call_args.kwargs.get("tamanho_bytes"), 1024)
 
 
+class TestPortMaster(unittest.TestCase):
+    """O runtime **nao** se baixa, e a tela tem de dizer isso.
+
+    A pergunta que gerou o botao (01/12/2026): "como consigo esse arquivo
+    python3 + bubblewrap para por no /roms?". Nao existe arquivo — sao pacotes
+    do Buildroot, e `/roms` no console e' symlink para `/user`. Se o painel
+    tentasse baixar 24 MB para reprovar na extracao, a espera pareceria
+    travamento e a causa continuaria invisivel.
+    """
+
+    def test_sem_runtime_recusa_antes_de_baixar_e_explica_o_build(self):
+        with mock.patch.object(acoes, "raiz_do_repo", return_value=Path("/repo")):
+            with mock.patch.object(
+                acoes.subprocess, "run",
+                return_value=mock.Mock(returncode=0, stdout="RUNTIME_FALTA\n", stderr=""),
+            ) as run:
+                with self.assertRaises(acoes.ErroDeAcao) as ctx:
+                    acoes.portmaster_no_console("10.55.0.2")
+        texto = str(ctx.exception)
+        self.assertIn("GIOCHI_WITH_PORTMASTER", texto)
+        self.assertIn("Buildroot", texto)
+        # Nada foi baixado: o `subprocess.run` só rodou a sonda.
+        self.assertEqual(run.call_count, 1)
+        self.assertNotIn("aparelho.sh", " ".join(map(str, run.call_args[0][0])))
+
+    def test_com_runtime_chama_o_aparelho_com_a_senha(self):
+        def falso(comando, **kw):
+            if "RUNTIME_OK" in " ".join(map(str, comando)):
+                return mock.Mock(returncode=0, stdout="RUNTIME_OK\n", stderr="")
+            return mock.Mock(returncode=0, stdout="instalado\n", stderr="")
+
+        with mock.patch.object(acoes, "raiz_do_repo", return_value=Path("/repo")):
+            with mock.patch.object(acoes.subprocess, "run", side_effect=falso) as run:
+                r = acoes.portmaster_no_console("10.55.0.2", senha="segredo")
+        self.assertTrue(r["ok"])
+        comando = run.call_args[0][0]
+        self.assertIn("aparelho.sh", " ".join(map(str, comando)))
+        self.assertIn("portmaster", comando)
+        # A senha vai por ambiente, nunca como argumento: `ps` é público no PC.
+        self.assertNotIn("segredo", comando)
+
+    def test_sem_repositorio_diz_por_que_nao_da(self):
+        with mock.patch.object(acoes, "raiz_do_repo", return_value=None):
+            with self.assertRaises(acoes.ErroDeAcao) as ctx:
+                acoes.portmaster_no_console("10.55.0.2")
+        self.assertIn(".pyz", str(ctx.exception))
+
+    def test_estado_le_o_status_e_nao_inventa(self):
+        saida = ("  PortMaster:  /user/ports/PortMaster\n"
+                 "  sandbox:     /usr/bin/bwrap\n"
+                 "  versao:      2026.11.17-0700\n"
+                 "  estado:      pronto (com sandbox)\n")
+        with mock.patch.object(
+            acoes.subprocess, "run",
+            return_value=mock.Mock(returncode=0, stdout=saida, stderr=""),
+        ):
+            r = acoes.estado_portmaster("10.55.0.2")
+        self.assertTrue(r["instalado"])
+        self.assertTrue(r["pronto"])
+        self.assertEqual(r["versao"], "2026.11.17-0700")
+
+    def test_console_mudo_nao_vira_instalado(self):
+        with mock.patch.object(
+            acoes.subprocess, "run",
+            return_value=mock.Mock(returncode=255, stdout="", stderr="denied"),
+        ):
+            r = acoes.estado_portmaster("10.55.0.2")
+        self.assertFalse(r["instalado"])
+        self.assertIn("erro", r)
+
+
 class TestAcessoPorSenha(unittest.TestCase):
     """Imagem recém-gravada não tem a chave — e `BatchMode=yes` proíbe pedir senha.
 

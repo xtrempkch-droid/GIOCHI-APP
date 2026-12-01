@@ -190,6 +190,20 @@ class Handler(BaseHTTPRequestHandler):
                     host=(dados.get("host") or None),
                     senha=str(dados.get("senha", "")),
                 ))
+            elif url.path == "/api/console/portmaster":
+                # O artefato de terceiro. `estado_portmaster` só lê; a ação
+                # baixa, confere o sha256 e instala. Separados porque a tela
+                # mostra o estado ao abrir a página e só age no clique.
+                if dados.get("apenas_estado"):
+                    self._json(200, acoes.estado_portmaster(
+                        host=(dados.get("host") or None),
+                        senha=str(dados.get("senha", "")),
+                    ))
+                else:
+                    self._json(200, acoes.portmaster_no_console(
+                        host=(dados.get("host") or None),
+                        senha=str(dados.get("senha", "")),
+                    ))
             elif url.path == "/api/itch/colecoes":
                 # A descoberta de jogo ARM64 passa por coleção: a API só
                 # enumera coleções, não compras (medido em 01/12/2026).

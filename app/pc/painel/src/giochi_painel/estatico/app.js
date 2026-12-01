@@ -504,6 +504,68 @@ async function prepararAcesso() {
   }
 }
 
+// ── PortMaster (terceiro, sem assinatura) ─────────────────
+//
+// A pergunta que gerou este botão (01/12/2026): "como consigo esse arquivo
+// python3 + bubblewrap para pôr no /roms?". Não existe arquivo: `python3` e
+// `bubblewrap` são pacotes do Buildroot que entram na imagem no build, e `/roms`
+// no console é symlink para `/user`. O que se instala é o `PortMaster.zip`.
+// A tela diz as três coisas porque a confusão entre elas custou uma rodada.
+async function estadoPortmaster() {
+  const alvo = $("portmaster-estado");
+  try {
+    const r = await api("/api/console/portmaster", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...cabecalhoSenha() },
+      body: JSON.stringify({ apenas_estado: true }),
+    });
+    if (r.erro) return (alvo.textContent = "console não respondeu");
+    alvo.textContent = r.instalado
+      ? `instalado${r.versao ? " · " + r.versao : ""}${r.pronto ? "" : " (incompleto)"}`
+      : "não instalado";
+  } catch {
+    alvo.textContent = "";
+  }
+}
+
+async function instalarPortmaster() {
+  const botao = $("btn-portmaster");
+  botao.disabled = true;
+  status("baixando e instalando o PortMaster…");
+  $("portmaster-estado").textContent = "baixando 24,6 MB…";
+  try {
+    const r = await api("/api/console/portmaster", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...cabecalhoSenha() },
+      body: JSON.stringify({ senha: $("senha").value, host: $("host").value.trim() }),
+    });
+    const detalhe = [r.saida, r.erro].filter(Boolean).join("\n");
+    $("portmaster-estado").innerHTML = r.ok
+      ? `<span class="ok-min">instalado</span>`
+      : `<span class="erro-min">falhou</span>`;
+    if (!r.ok) {
+      $("destinos").innerHTML = `<div class="veredito erro">
+        <strong>não instalei o PortMaster</strong>
+        <pre class="saida">${escapar(detalhe.slice(-2000))}</pre></div>`;
+      return status("falhou", "erro-min");
+    }
+    $("senha").value = "";
+    $("destinos").innerHTML = `<div class="veredito ok">
+      <strong>PortMaster instalado</strong>
+      <pre class="saida">${escapar(detalhe.slice(-2000))}</pre>
+      <div class="dica" style="margin-top:6px">o cartão aparece na aba Apps do
+      launcher na próxima revisão do catálogo (2 s)</div></div>`;
+    status("PortMaster instalado");
+    await estadoPortmaster();
+  } catch (e) {
+    $("destinos").innerHTML = `<div class="veredito erro"><strong>erro</strong>
+      <div class="dica" style="margin-top:6px">${escapar(e.message)}</div></div>`;
+    status("erro", "erro-min");
+  } finally {
+    botao.disabled = false;
+  }
+}
+
 // ── itch.io ───────────────────────────────────────────────
 //
 // A lista mostra também o que **não** dá para importar, com o nome do jogo.
@@ -664,6 +726,7 @@ $("btn-empacotar").addEventListener("click", empacotar);
 $("btn-pacotes").addEventListener("click", listarPacotes);
 $("btn-consoles").addEventListener("click", procurarConsoles);
 $("btn-preparar").addEventListener("click", prepararAcesso);
+$("btn-portmaster").addEventListener("click", instalarPortmaster);
 $("btn-itch").addEventListener("click", lerItch);
 $("btn-itch-colecoes").addEventListener("click", lerColecoes);
 // Enter no campo do projeto classifica: é o uso mais frequente.

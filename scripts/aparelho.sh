@@ -31,6 +31,9 @@
 #                                       (pacote SEM assinatura, ex.: itch.io)
 #   bash scripts/aparelho.sh instalar-do-cartao
 #                                       (instala os .giochi da partição do cartão)
+#   bash scripts/aparelho.sh portmaster [--zip arquivo]
+#                                       (baixa o PortMaster.zip de terceiro,
+#                                        confere o sha256, extrai em /user/ports)
 #   bash scripts/aparelho.sh verificar-teste [tela...]
 #                                       (launcher da engine × launcher de produção)
 #   bash scripts/aparelho.sh verificar-efeitos
@@ -1338,6 +1341,121 @@ cmd_instalar_pacote() {
 #
 # Montagem **somente leitura**: o app não tem o que escrever no cartão, e um
 # `rw` num FAT32 com o sistema rodando do mesmo cartão é risco sem retorno.
+cmd_portmaster() {
+  # O que **é** e o que **não é** este comando.
+  #
+  # A pergunta que o gerou (01/12/2026): "como consigo esse arquivo python3 +
+  # bubblewrap para pôr no /roms?". A resposta é que não existe arquivo a
+  # buscar: `python3` e `bubblewrap` são pacotes do Buildroot, entram na imagem
+  # com `GIOCHI_WITH_PORTMASTER=1` (fragmento
+  # `GIOCHI-SYSTEM/config/portmaster.fragment`, 22,7 MiB medidos), e já estão
+  # na imagem atual — medido `python3` 3.12.9 e `bwrap` 0.11.0.
+  #
+  # E `/roms` **não** é uma pasta a preencher: é symlink para `/user`
+  # (`GIOCHI-SYSTEM/scripts/post-build.sh:325`), re-conferido pelo
+  # `S20userdata:823`. Tudo em `/roms` *é* `/user`; criar `/roms/alguma-coisa`
+  # no PC não chega ao aparelho, porque o caminho do aparelho é outro.
+  #
+  # O que de fato se instala à mão é o **PortMaster.zip** deles: 24.642.993
+  # bytes, sem assinatura, em `/user/ports/PortMaster`. É isso que este
+  # subcomando faz — baixa no PC, confere o sha256 do manifesto, envia e
+  # extrai no aparelho. O launcher cria o cartão da loja sozinho depois.
+  exigir_aparelho
+  # `--zip <arquivo>`: usar um zip já baixado (cache, ou PC sem rede).
+  local zip=""
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --zip)
+        shift
+        if [ "$#" -eq 0 ]; then
+          falha "--zip pede um arquivo: aparelho.sh portmaster --zip PortMaster.zip"
+          return 1
+        fi
+        zip="$1" ;;
+      -*) falha "opção desconhecida: $1" ; return 1 ;;
+      *) zip="$1" ;;
+    esac
+    shift
+  done
+  if [ -n "$zip" ] && [ ! -f "$zip" ]; then
+    falha "não existe: $zip"
+    return 1
+  fi
+
+  titulo "PortMaster (terceiro, sem assinatura)"
+
+  no_aparelho 'command -v python3 >/dev/null && command -v bwrap >/dev/null && echo OK' \
+    | grep -q OK || {
+      falha "o aparelho não tem python3 + bubblewrap"
+      printf '  isso não se instala aqui: são pacotes do Buildroot.\n'
+      printf '  a imagem precisa ser construída com GIOCHI_WITH_PORTMASTER=1\n'
+      printf '  (fragmento: GIOCHI-SYSTEM/config/portmaster.fragment, ~22,7 MiB)\n'
+      printf '  sem eles o sandbox não existe e o port rodaria como root sem bwrap\n'
+      return 1
+    }
+  ok "runtime presente: python3 + bubblewrap (é da imagem, não se baixa)"
+
+  local tmp
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' RETURN
+
+  if [ -z "$zip" ]; then
+    titulo "baixando o PortMaster.zip"
+    # O download e a conferência ficam no `giochi-store terceiros`: uma segunda
+    # implementação de "baixa e confere sha256" aqui envelheceria diferente da
+    # primeira. `--ponto` aponta para o temporário, e o que interessa é o
+    # `ports/PortMaster/` que sai lá dentro.
+    # `-m giochi_store` (o pacote), não `-m giochi_store.cli`: o segundo
+    # importava o módulo e não chamava `main`, e o `if !` do shell via sucesso.
+    if ! PYTHONPATH="$RAIZ/app/pc/store/src" python3 -m giochi_store terceiros \
+         --sideload "$RAIZ/app/pc/store/sideload.exemplo.json" \
+         --ponto "$tmp" 2>&1 | sed 's/^/  /'; then
+      falha "não baixei o PortMaster"
+      return 1
+    fi
+    zip="$tmp/ports/PortMaster.zip"
+    if [ ! -d "$tmp/ports/PortMaster" ]; then
+      falha "o manifesto declara outro destino; use --zip com o arquivo baixado"
+      return 1
+    fi
+  fi
+
+  # O zip vem montado aqui, não no aparelho: o `tar` do PC é previsível, e o
+  # `unzip` do aparelho pode não estar numa imagem enxuta. Um `.tar` de 41 MB
+  # descompactados atravessa o `scp` do mesmo jeito e extrai com o que já existe.
+  titulo "enviando para $HOST:/user/ports"
+  if [ -d "$tmp/ports/PortMaster" ]; then
+    tar -C "$tmp/ports" -czf "$tmp/pm.tgz" PortMaster
+    zip="$tmp/pm.tgz"
+  else
+    falha "não tenho a árvore extraída para enviar"
+    return 1
+  fi
+  no_aparelho 'mkdir -p /user/ports' >/dev/null
+  if ! "${SCP_BIN[@]}" "${SCP_OPTS[@]}" -q "$zip" "root@$HOST:/user/.portmaster.tgz" 2>/dev/null; then
+    falha "não consegui enviar o pacote"
+    return 1
+  fi
+  # O payload fica na **partição de dados**, ao lado do destino — `/tmp` do
+  # aparelho é tmpfs de 983 MB (§13), e 41 MB de árvore mais a extração cabem,
+  # mas o hábito é o que evita o próximo arquivo grande truncar.
+  if ! no_aparelho 'tar -C /user/ports -xzf /user/.portmaster.tgz && rm -f /user/.portmaster.tgz && test -f /user/ports/PortMaster/pugwash && echo OK' \
+       | grep -q OK; then
+    falha "a extração no aparelho falhou"
+    return 1
+  fi
+  ok "instalado em /user/ports/PortMaster"
+
+  titulo "conferindo"
+  no_aparelho 'giochi-ports --status 2>&1' | sed 's/^/  /'
+
+  # O cartão da loja na aba Apps é criado pelo launcher (`portmaster::sincronizar`)
+  # na revisão de catálogo seguinte — não é preciso reiniciar a interface, e
+  # criá-lo aqui à mão duplicaria a regra de layout num terceiro lugar.
+  aviso "o cartão «PortMaster» aparece na aba Apps na próxima revisão do launcher (2 s)"
+  aviso "conteúdo de terceiro: roda no bwrap, rootfs somente-leitura, sem assinatura da Giochi"
+}
+
 cmd_instalar_do_cartao() {
   exigir_aparelho
   titulo "instalando do cartão"
@@ -2170,6 +2288,9 @@ case "${1:-ajuda}" in
     shift
     cmd_instalar_pacote "$@" ;;
   instalar-do-cartao|cartao) cmd_instalar_do_cartao ;;
+  portmaster)
+    shift
+    cmd_portmaster "$@" ;;
   verificar-teste|teste)
     shift
     cmd_verificar_teste "$@" ;;
@@ -2181,7 +2302,7 @@ case "${1:-ajuda}" in
     ;;
   *)
     falha "subcomando desconhecido: $1"
-    printf 'use: procurar | diagnostico | bluetooth | parear <MAC> | instalar | subir | parar | verificar | log | boot-log | catalogo | instalar-pacote [--aceitar-sideload]\n'
+    printf 'use: procurar | diagnostico | bluetooth | parear <MAC> | instalar | subir | parar | verificar | log | boot-log | catalogo | instalar-pacote [--aceitar-sideload] | portmaster [--zip arquivo]\n'
     exit 1
     ;;
 esac

@@ -28,7 +28,7 @@
 | Star Dust / launcher-teste | **193** / **95** Rust |
 | `compilar-musica.sh --testes` | **166** Rust (120 núcleo sem SDL + 46 binário) |
 | `compilar-loja.sh --testes` | **147** Rust (100 núcleo + 47 interface) |
-| `testar-apps-pc.sh` | **180** Python (58 forge + 28 store + **94 painel**) |
+| `testar-apps-pc.sh` | **189** Python (58 forge + 32 store + **99 painel**) |
 | apps no catálogo do aparelho | **4** — 3 jogos (`/user/games`) + `musica` (`/opt/giochi/apps`), detectados do disco (§8) — **mais um cartão por port do PortMaster** (§6.11) |
 | `/user` no X55 (p3) | **115 GiB desde a imagem `main-64b7d0d6`** (01/12/2026) — partição e filesystem com o mesmo tamanho, medido; antes eram 702 MiB de exFAT numa partição de 115 GiB (§17 pedido 7) |
 | idiomas da interface | **10** (os do site), padrão **inglês**, escolhidos na primeira abertura e em Config › Aparência (§6.10) |
@@ -354,6 +354,11 @@ bash scripts/compilar-musica-arm64.sh --instalar   # aarch64 + instala no aparel
 bash scripts/compilar-launcher-arm64.sh                       # cross-compile aarch64
 bash scripts/compilar-launcher-arm64.sh --instalar            # e instala no aparelho
 bash scripts/compilar-launcher-teste-arm64.sh --instalar
+# artefato de terceiro (o PortMaster.zip): baixa, confere o sha256 e extrai
+giochi-store terceiros --listar --src dist/pacotes
+giochi-store terceiros --src dist/pacotes --ponto /media/$USER/GIOCHI_USER
+bash scripts/aparelho.sh portmaster             # o mesmo, por SSH, no aparelho
+
 node scripts/empacotar.mjs app/device/launcher --saida dist/pacotes  # .giochi assinado
 node scripts/verificar-pacote.mjs dist/pacotes/launcher.giochi
 
@@ -1039,6 +1044,8 @@ armadilha aqui; o caso completo em
 | GPU que estoura timeout leva o fence junto | `panfrost` 6.12 no X55: job timeout → `Panfrost Dump: BO has no sgt` → Oops em `panfrost_gpu_soft_reset`, e o app fica em `dma_fence_default_wait` para sempre (0 % de CPU, não é lentidão). `dmesg` é a única fonte — o jogo não escreve erro |
 | `BatchMode` e a imagem recém-gravada | regravar apaga `authorized_keys`, e `BatchMode=yes` proíbe o ssh de pedir senha: o painel dizia "nenhum console respondeu" com o aparelho a 0,5 s, mandando conferir o cabo. Senha no cabeçalho, `SSH_ASKPASS` temporário apagado no `finally`, e um botão que instala a chave |
 | gravar e supor que funcionou | o "instalar chave" confere **pela chave**, não pela senha: reautenticar com a senha que acabou de funcionar provaria que a senha funciona, não que a chave foi instalada |
+| comando que aceita argumentos e não faz nada | `python3 -m giochi_store.cli` importava o módulo e não chamava `main`: saía com `0` e o `if !` do shell viu sucesso. A mensagem culpou o manifesto do sideload, que estava certo. `-m <módulo>` só executa com guarda de `__main__` |
+| manifesto que declara e nada baixa | o `sideload.json` tinha `url`, `sha256` e `tamanho_bytes` desde 26/11, e a instrução era `instalar --aceitar-sideload`, que só lê `.giochi` e responde `nenhum .giochi` — verdade e inútil. Agora `giochi-store terceiros` baixa e confere |
 | o padrão embutido não é o aparelho | `default_map()` tem **13** nomes e só roda quando `/etc/giochi/buttons.map` não existe; concluir "o mapa não tem `thumbl`" por ele é medir o fallback — o mapa do R35S tem 19. Conferir com `grep`, no aparelho |
 
 ## 14. O que está provado e o que é afirmação
@@ -1101,7 +1108,7 @@ versões que foram de fato compiladas; o CI usa `--locked`.
 | app `image` que não seja shell | **existe**: `musica` (§7) |
 | ports do PortMaster na aba Apps | **feito** (26/11/2026) — cartão por port, lançado por `giochi-ports` (§6.11) |
 | a GUI do PortMaster na aba Apps | **feito** (26/11/2026) — cartão `portmaster`, com crédito no título/metadata/script, aberto por `giochi-ports --liberar-drm` (§6.11) |
-| PortMaster como item da **loja do PC** (`app/pc/store`), declarado **sideload** | **feito** (01/12/2026): `sideload.json` ao lado dos pacotes vira a chave `sideload` do `store.json`, separada de `itens`; `instalar` recusa pacote sem `.sig` sem `--aceitar-sideload`; e o PortMaster está **declarado** em `app/pc/store/sideload.exemplo.json` (URL, SHA-256 e tamanho do pacote completo do `PortMaster-GUI` 2026.11.17-0700, 24.642.993 bytes) |
+| PortMaster como item da **loja do PC** (`app/pc/store`), declarado **sideload** | **feito** (01/12/2026): `sideload.json` ao lado dos pacotes vira a chave `sideload` do `store.json`, separada de `itens`; `instalar` recusa pacote sem `.sig` sem `--aceitar-sideload`; o PortMaster está **declarado** em `app/pc/store/sideload.exemplo.json` (URL, SHA-256 e tamanho do pacote completo do `PortMaster-GUI` 2026.11.17-0700, 24.642.993 bytes); e **`giochi-store terceiros` baixa** o artefato (tamanho + sha256 conferidos, `.zip`/`.tar.*` extraídos no `destino` declarado) — antes o manifesto declarava e nada baixava. `bash scripts/aparelho.sh portmaster` faz o mesmo por SSH, com o runtime conferido no aparelho antes de mover um byte (`docs/portmaster.md` §7.2) |
 | aba "Ports" própria e `args` no `Alvo` | **não feito** — é UX; a aba Apps já mostra os ports |
 | **interface do PC** (catálogo, ficha, enviar) | **feita** (01/12/2026) no `app/pc/painel`: `POST /api/enviar` com SSH (instala) e cartão (copia e avisa), `GET /api/ficha` com manifesto e membros. Copiar não é instalar — a tela diz qual modo instala |
 | **itch.io como fonte** | **feito** (01/12/2026): `giochi_store.itch` lê `/my-games` e `/games/:id/uploads`, filtra `linux+arm64`; `itch_importar` converte o zip em `.giochi` **sem `.sig`** (terceiro não leva a chave da Giochi) |

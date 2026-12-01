@@ -414,3 +414,118 @@ buscar o que falta, e a loja promete entregar o pacote pronto (é a arquitetura
 do §0).
 
 [exemplo]: https://github.com/xtrempkch-droid/GIOCHI-APP/blob/main/app/pc/store/sideload.exemplo.json
+
+## 7.2 Como se obtém o PortMaster — e o que **não** se obtém
+
+Esta seção existe por causa de uma pergunta concreta, feita em 01/12/2026 lendo
+o §5.6 do [`GIOCHI-OS/docs/guia-uso.md`][guia-uso]:
+
+> *"como conseguir esse arquivo python3 + bubblewrap para por no /roms e onde
+> fica exatamente roms"*
+
+São **três** coisas diferentes, e confundi-las manda procurar um arquivo que
+não existe:
+
+| O que se pensou | O que é |
+| --- | --- |
+| "um arquivo `python3 + bubblewrap` para baixar" | **não existe arquivo**: são pacotes do Buildroot, e entram na imagem no build |
+| "uma pasta `/roms` para povoar" | **não é pasta**: é symlink para `/user` |
+| "o PortMaster" | **isto sim** se instala avulso — mas é o `PortMaster.zip` (24,6 MB), em `/user/ports` |
+
+### 1. O runtime (`python3` + `bubblewrap`) é da **imagem**, não do usuário
+
+Nada se baixa, nada se copia. Ele é opcional **no build**, porque custa espaço:
+
+```bash
+GIOCHI_WITH_PORTMASTER=1 bash scripts/build-device.sh x55
+```
+
+O fragmento é [`GIOCHI-SYSTEM/config/portmaster.fragment`][fragmento] e o custo
+medido é **22,7 MiB** (`usr/lib/python3.12/` 15,4 · `libpython3.12.so.1.0` 7,1 ·
+`bwrap` 88 KiB · `libcap` 56 KiB). Medido na imagem `main-6831a69`
+(01/12/2026): `python3` 3.12.9 em `/usr/bin/python3.12`, `bwrap` 0.11.0 em
+`/usr/bin/bwrap`, `giochi-ports` em `/usr/bin/giochi-ports`.
+
+Sem o fragmento, o cartão do PortMaster **não tem onde rodar**: o sandbox é o
+`bwrap` e o `pugwash` é Python. O `aparelho.sh portmaster` confere os dois antes
+de mover um byte, e diz que o problema é de build — não manda instalar um
+arquivo.
+
+### 2. `/roms` é um **symlink para `/user`**
+
+Criado como link dentro do rootfs por [`GIOCHI-SYSTEM/scripts/post-build.sh:325`][postbuild]
+e re-conferido pelo `S20userdata:823`. No aparelho medido:
+
+```text
+/roms -> /user
+```
+
+Ou seja: `/roms/ports/PortMaster` **é** `/user/ports/PortMaster`. Não há nada a
+criar no PC: uma pasta `/roms` na máquina do usuário não é a do aparelho, e o
+caminho que o `giochi-ports` procura é o do console.
+
+### 3. O que se instala é o `PortMaster.zip`
+
+```bash
+# no PC, com o console no cabo USB (10.55.0.2) ou por Wi-Fi
+bash scripts/aparelho.sh portmaster
+
+# com um zip já baixado (PC sem rede, ou cache)
+bash scripts/aparelho.sh portmaster --zip ~/Downloads/PortMaster.zip
+```
+
+O comando, medido de ponta a ponta em 01/12/2026:
+
+1. confere `python3` + `bwrap` **no aparelho** (e recusa, explicando o build);
+2. baixa o `PortMaster.zip` pelo `giochi-store terceiros`, que compara
+   **tamanho e sha256** com o manifesto — se não bate, não instala;
+3. envia e extrai em `/user/ports/PortMaster`;
+4. mostra o `giochi-ports --status`.
+
+Saída real:
+
+```text
+  ok   runtime presente: python3 + bubblewrap (é da imagem, não se baixa)
+  baixando PortMaster (23.5 MiB)
+  ok       portmaster       extraido em /tmp/tmp.zopqnslyiD/ports
+           sha256 conferido: d96a921ed3110f3c...
+  ok   instalado em /user/ports/PortMaster
+  PortMaster:  /user/ports/PortMaster (procurei em /user/ports/PortMaster, /roms/ports, /opt/tools, /PortMaster)
+  python3:     /usr/bin/python3
+  sandbox:     /usr/bin/bwrap
+  versao:      2026.11.17-0700
+  estado:      pronto (com sandbox)
+```
+
+O cartão **não** é criado pelo comando: quem faz isso é o
+`portmaster::sincronizar` do launcher, na revisão de catálogo seguinte (2 s,
+§6.9 do `AGENTS.md`). Criar o cartão num terceiro lugar duplicaria a regra de
+layout.
+
+### Sem cabo: o mesmo artefato pelo cartão
+
+```bash
+giochi-store terceiros --listar --src dist/pacotes        # o que ele declara
+giochi-store terceiros --src dist/pacotes --ponto /media/$USER/GIOCHI_USER
+```
+
+O `--ponto` é a raiz que contém `ports/`, `apps/` e `games/` — no cartão montado,
+`<cartão>`. Sem `--ponto`, o store descobre cartão ou MTP como no `instalar`.
+
+### O buraco que existia, e como ele se disfarçava
+
+O manifesto declarava `url` e `sha256` desde 26/11/2026 e **nada baixava**. O
+§5.6 do guia mandava copiar o `sideload.json` e rodar `instalar
+--aceitar-sideload`, que respondia `nenhum .giochi` — o que é literalmente
+verdade, porque um item de terceiro é uma URL, e o `instalar` só lê `.giochi`.
+A instrução funcionava no papel e a única saída real era `curl` + `scp`.
+
+Junto veio um segundo defeito, encontrado ao ligar os dois: `python3 -m
+giochi_store.cli` **importava o módulo e não chamava `main`** — o processo saía
+com `0` sem fazer nada. O `if !` do shell viu sucesso, tentou usar um arquivo
+nunca baixado, e a mensagem culpou o manifesto. Hoje o `cli.py` tem guarda de
+`__main__` e o `aparelho.sh` chama `-m giochi_store` (o pacote).
+
+[guia-uso]: https://github.com/xtrempkch-droid/GIOCHI-OS/blob/main/docs/guia-uso.md
+[fragmento]: https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/blob/main/config/portmaster.fragment
+[postbuild]: https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/blob/main/scripts/post-build.sh
