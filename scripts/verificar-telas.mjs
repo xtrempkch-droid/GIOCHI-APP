@@ -61,6 +61,7 @@ const TELAS = [
   "wifi",
   "senha",
   "bluetooth",
+  "teste-controle",
 ];
 
 function argumentos(argv) {

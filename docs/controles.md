@@ -301,6 +301,24 @@ usa a faixa fixa `-32767..32767` do contrato. Ver
 > O valor de `abs-flat` é declarado pelo DTS. Se a imagem mudar o nó, muda junto —
 > por isso ele é lido do mapa, e não fixado no código.
 
+## 2.1 Testador ao vivo (01/12/2026)
+
+Config › Controle › **Testar controle** (a última linha) abre um diagnóstico
+passivo: os 13 botões que o `GamepadFrame` carrega e as barras de X/Y, com o
+**mesmo** quadro que alimenta a navegação — não uma segunda leitura do evdev.
+`B` fecha; `A` e as setas não fazem nada dentro dele.
+
+```bash
+# fotografa a tela sem hardware; o verificar-telas a inclui nas 13 telas
+app/launcher/target/debug/giochi-launcher \
+  --tela teste-controle --dump-frame /tmp/teste.bmp --tamanho 640x480
+```
+
+O que ele **não** mostra: códigos evdev crus nem os eixos RX/RY. O
+`GamepadFrame` só carrega X/Y porque são os únicos com consumidor (navegação);
+exibir o resto seria um número sem ação — o mesmo motivo pelo qual o `musica`
+não tem barra de progresso.
+
 ## 3. Teclas de volume
 
 `gpio-keys-vol` (event4) emite `KEY_VOLUMEDOWN` (114) e `KEY_VOLUMEUP` (115).

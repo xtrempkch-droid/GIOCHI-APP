@@ -447,6 +447,13 @@ fn from_locked_screen(state: State, cmd: Cmd) -> State {
 }
 
 fn nav(state: State, dir: Dir) -> State {
+    // O testador ao vivo não navega: o foco fica onde estava e o B fecha.
+    // Sem esta guarda, a seta moveria o foco atrás do overlay e o usuário
+    // voltaria para uma linha diferente da que abriu.
+    if state.top_overlay() == Some(Overlay::TesteControle) {
+        return state;
+    }
+
     // Ajustes rápidos: horizontal ajusta, não move.
     if state.focus.zone == Zone::QuickSettings && matches!(dir, Dir::Left | Dir::Right) {
         let delta: i16 = if dir == Dir::Right { 5 } else { -5 };
@@ -673,6 +680,12 @@ fn trocar_categoria(state: State, delta: isize) -> State {
 // ── confirmação ──────────────────────────────────────────────
 
 fn confirm(state: State) -> State {
+    // `A` dentro do testador não reabre nem confirma nada: o diagnóstico é
+    // passivo, e a única saída é `B`.
+    if state.top_overlay() == Some(Overlay::TesteControle) {
+        return state;
+    }
+
     let zone = state.focus.zone;
     let index = state.focus.index;
 
@@ -800,6 +813,9 @@ fn confirm(state: State) -> State {
                 ("appearance", _) => {
                     toast_chave(state, crate::idioma::Chave::ToastScaleFollows)
                 }
+                // Controle: a última linha é a única que abre tela; as sete
+                // anteriores são a legenda do mapa.
+                ("controller", 7) => push(state, Overlay::TesteControle),
                 ("system", 0) => toast(state, "launcher 0.1.0"),
                 _ => toast_chave(state, crate::idioma::Chave::ToastUseArrows),
             }
@@ -2809,5 +2825,44 @@ mod tests {
         let after = reduce(s, Cmd::Confirm);
         assert!(after.overlays.is_empty());
         assert_eq!(after.selected_game, None);
+    }
+
+    /// A oitava linha de "Controle" é a única que abre tela; as sete anteriores
+    /// são legenda. O B fecha e devolve o foco de onde veio.
+    #[test]
+    fn testador_de_controle_abre_na_ultima_linha_e_fecha_com_b() {
+        let mut s = demo();
+        s.tab = Tab::Settings;
+        s.settings_category = 3; // controller
+        s.focus = Focus::at(Zone::SettingsContent, 7);
+
+        let aberto = reduce(s, Cmd::Confirm);
+        assert_eq!(aberto.top_overlay(), Some(Overlay::TesteControle));
+        assert_eq!(aberto.focus.zone, Zone::SettingsContent);
+
+        let fechado = reduce(aberto, Cmd::Back);
+        assert_eq!(fechado.top_overlay(), None);
+    }
+
+    /// O testador é passivo: `A` não reabre e as setas não movem o foco atrás
+    /// do overlay, que faria o usuário voltar numa linha diferente.
+    #[test]
+    fn testador_nao_reabre_nem_move_o_foco() {
+        let mut s = demo();
+        s.tab = Tab::Settings;
+        s.settings_category = 3;
+        s.overlays.push(Overlay::TesteControle);
+        s.focus = Focus::at(Zone::SettingsContent, 7);
+
+        let depois_de_a = reduce(s.clone(), Cmd::Confirm);
+        assert_eq!(depois_de_a.overlays, vec![Overlay::TesteControle]);
+
+        let depois_de_seta = reduce(s, Cmd::Nav(Dir::Down));
+        assert_eq!(depois_de_seta.focus, Focus::at(Zone::SettingsContent, 7));
+    }
+
+    #[test]
+    fn categoria_controle_tem_a_linha_do_testador() {
+        assert_eq!(crate::state::settings_rows(3), 8);
     }
 }

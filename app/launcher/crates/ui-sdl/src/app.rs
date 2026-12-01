@@ -28,6 +28,8 @@ const BOOT_FRAMES: u32 = 60;
 pub struct App {
     pub state: State,
     mapper: Mapper,
+    /// Último quadro do controle, para o testador ao vivo.
+    ultimo_frame: GamepadFrame,
     painter: Painter,
     layout: Layout,
     /// Entrada por evdev. O SDL é usado só para desenhar — ver `input_evdev`.
@@ -254,6 +256,7 @@ impl App {
         Self {
             state,
             mapper: Mapper::new(),
+            ultimo_frame: GamepadFrame::default(),
             painter,
             layout: Layout::default(),
             evdev,
@@ -933,6 +936,9 @@ impl App {
         // `frame()` devolve valor, então o empréstimo de `evdev` termina antes de
         // `mapper` e `dispatch` precisarem de `&mut self`.
         let frame: GamepadFrame = self.evdev.frame();
+        // O testador ao vivo desenha exatamente este quadro; guardar evita uma
+        // segunda leitura que poderia discordar da navegação.
+        self.ultimo_frame = frame;
 
         // `update` roda mesmo com a tela dormindo: se ficasse de fora, a borda e
         // a repetição internas envelheceriam e o primeiro quadro depois de
@@ -1070,7 +1076,12 @@ impl App {
         if let Some(msg) = self.aviso_sistema.clone() {
             views::aviso_sistema(&mut self.painter, &msg, self.state.settings.idioma);
         }
-        views::overlays(&mut self.painter, &self.state, &mut self.layout);
+        views::overlays(
+            &mut self.painter,
+            &self.state,
+            &mut self.layout,
+            &self.ultimo_frame,
+        );
         views::toast(&mut self.painter, &self.state);
         views::hud(&mut self.painter, &self.state);
 

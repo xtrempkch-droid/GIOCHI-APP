@@ -24,7 +24,7 @@
 | apps em `app/apps.json` | **8**: `launcher`, `launcher-teste`, `launcher-star-dust` (imagem, tema) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
 | `validate-app.mjs --all` | **8 válidos** (1 em scaffold: `launcher-teste`) |
 | `tests/run-all.mjs` | **233/233** JS |
-| `compilar-launcher.sh --testes` | **348** Rust (185 ui-sdl + 163 core) |
+| `compilar-launcher.sh --testes` | **351** Rust (185 ui-sdl + 166 core) |
 | Star Dust / launcher-teste | **189** / **95** Rust |
 | `compilar-musica.sh --testes` | **158** Rust (120 núcleo sem SDL + 38 binário) |
 | `compilar-loja.sh --testes` | **116** Rust (100 núcleo + 16 interface) |
@@ -262,7 +262,7 @@ node tests/run-all.mjs                      # 233 testes JS (lista vem de readdi
 bash scripts/testar-apps-pc.sh              # 111 testes Python (forge + store + painel)
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
-bash scripts/compilar-launcher.sh --testes  # 348 testes
+bash scripts/compilar-launcher.sh --testes  # 351 testes
 bash scripts/compilar-loja.sh --testes      # 116 testes
 bash scripts/compilar-musica.sh --testes    # 158 testes (120 núcleo + 38 binário)
 bash scripts/compilar-musica.sh --clippy    # -D warnings nos dois crates
@@ -422,7 +422,9 @@ invertido e o sinal da meia-faixa já desinverte. `frame()` preenche
 `stick_x/stick_y` e o `Mapper` do núcleo — que já existia, com `AXIS_DEADZONE` e
 repetição — passou a ser o consumidor. Unidade e integração cobertas por teste;
 **a leitura no aparelho ainda não foi medida** (§R10). Detalhe em
-[`docs/controle-virtual.md`](docs/controle-virtual.md) §3.5.
+[`docs/controle-virtual.md`](docs/controle-virtual.md) §3.5. A categoria
+**Controle** abre um testador ao vivo (13 botões + X/Y); `--tela teste-controle`
+fotografa sem hardware.
 
 ### 6.4 O que o kernel promete × o que ele entrega
 

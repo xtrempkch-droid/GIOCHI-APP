@@ -1306,11 +1306,23 @@ fn abrir_tela(state: &mut State, nome: &str) -> Result<(), String> {
             state.sem_fio = exemplo_redes();
             state.overlays.push(Overlay::BtList);
         }
+        // Diagnóstico ao vivo. O quadro é o padrão (nada pressionado, eixos no
+        // centro): o que se mede aqui é o layout, não a entrada — entrada tem
+        // teste próprio no ui-sdl.
+        "teste-controle" | "controle" => {
+            state.tab = giochi_launcher_core::Tab::Settings;
+            state.settings_category = 3;
+            state.focus = giochi_launcher_core::focus::Focus::at(
+                giochi_launcher_core::Zone::SettingsContent,
+                7,
+            );
+            state.overlays.push(Overlay::TesteControle);
+        }
         outro => {
             return Err(format!(
                 "tela desconhecida: {outro}\n\
                  use: home, biblioteca, apps, ajustes, busca, rapido, detalhe, \
-                 energia, sono, idiomas, wifi, senha, bluetooth"
+                 energia, sono, idiomas, wifi, senha, bluetooth, teste-controle"
             ))
         }
     }

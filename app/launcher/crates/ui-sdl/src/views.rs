@@ -427,6 +427,8 @@ pub fn dicas(state: &State) -> Vec<(&'static str, &'static str)> {
             ("B", t(Chave::HintBack)),
             ("↑↓", t(Chave::HintDevice)),
         ],
+        // O testador é passivo: não há o que confirmar, só o que observar.
+        Some(Overlay::TesteControle) => vec![("B", t(Chave::HintBack))],
         // Configurações: as dicas mudam com a coluna em foco.
         //
         // Antes havia uma dica só para a aba inteira, e ela não dizia que ← →
@@ -1214,6 +1216,8 @@ fn linhas_da_categoria(category: &str, state: &State) -> Vec<(String, String)> {
             ("LB / RB".into(), t(state, Chave::CtrlSwitchTab).into()),
             ("Select".into(), t(state, Chave::CtrlQuick).into()),
             ("Start".into(), t(state, Chave::CtrlPower).into()),
+            // A oitava linha não é legenda: abre o diagnóstico ao vivo.
+            (t(state, Chave::CtrlTest).into(), "A".into()),
         ],
         "system" => vec![
             (t(state, Chave::SetVersion).into(), "launcher 0.1.0".into()),
@@ -1297,7 +1301,12 @@ pub fn aviso_sistema(p: &mut Painter, mensagem: &str, idioma: Idioma) {
     );
 }
 
-pub fn overlays(p: &mut Painter, state: &State, layout: &mut Layout) {
+pub fn overlays(
+    p: &mut Painter,
+    state: &State,
+    layout: &mut Layout,
+    frame: &giochi_launcher_core::GamepadFrame,
+) {
     let m = Moldura::de(p);
     if state.overlays.is_empty() && state.screen == giochi_launcher_core::Screen::Running {
         return;
@@ -1315,6 +1324,7 @@ pub fn overlays(p: &mut Painter, state: &State, layout: &mut Layout) {
             Overlay::WifiList => wifi_list(p, state, layout),
             Overlay::WifiPassword => wifi_password(p, state, layout),
             Overlay::BtList => bt_list(p, state, layout),
+            Overlay::TesteControle => teste_controle(p, state, frame),
             Overlay::BoasVindas => boas_vindas(p, state, layout),
         }
     }
@@ -2207,6 +2217,99 @@ fn bt_list(p: &mut Painter, state: &State, layout: &mut Layout) {
         },
         Zone::BtDevices,
     );
+}
+
+/// Diagnóstico ao vivo do controle: botões e os dois eixos.
+///
+/// Não altera nada e não tem foco — a única saída é `B`. O quadro vem do mesmo
+/// `EvdevInput` que alimenta a navegação, então o que aparece aqui é exatamente
+/// o que o launcher está lendo, não uma segunda leitura que poderia discordar.
+fn teste_controle(
+    p: &mut Painter,
+    state: &State,
+    frame: &giochi_launcher_core::GamepadFrame,
+) {
+    let m = Moldura::de(p);
+    let w = m.safe_w.min(m.e(460).max(300));
+    let h = m.main_h.min(m.e(380).max(250));
+    let x = m.centro(w);
+    let y = (m.top + (m.main_h - h) / 2).max(m.top);
+    let borda = m.e(14).max(6);
+    let raio = m.e(theme::RADIUS_PANEL).max(4);
+
+    p.fill_round_rect(x, y, w, h, raio, theme::panel());
+    p.stroke_round_rect(x, y, w, h, raio, theme::line2());
+    p.text_center(
+        x + w / 2,
+        y + m.e(12).max(6),
+        t(state, Chave::CtrlTest),
+        theme::F_BODY,
+        theme::text(),
+    );
+
+    let botoes = [
+        ("A", frame.confirm),
+        ("B", frame.back),
+        ("X", frame.options),
+        ("Y", frame.search),
+        ("L1", frame.tab_prev),
+        ("R1", frame.tab_next),
+        ("L2", frame.sub_prev),
+        ("R2", frame.sub_next),
+        ("Select", frame.quick_settings),
+        ("↑", frame.dpad_up),
+        ("↓", frame.dpad_down),
+        ("←", frame.dpad_left),
+        ("→", frame.dpad_right),
+    ];
+
+    let topo = y + m.e(44).max(24);
+    let reservado = m.e(96).max(54);
+    let linha_h = ((h - (topo - y) - reservado) / 7).max(16);
+    let col_w = (w - borda * 3) / 2;
+    for (i, (nome, ativo)) in botoes.iter().enumerate() {
+        let col = i % 2;
+        let lin = i / 2;
+        let bx = x + borda + col as i32 * (col_w + borda);
+        let by = topo + lin as i32 * linha_h;
+        let altura = linha_h - m.e(3).max(2);
+        p.fill_round_rect(
+            bx,
+            by,
+            col_w,
+            altura,
+            m.e(5).max(2),
+            if *ativo { theme::accent() } else { theme::panel2() },
+        );
+        let ty = by + (altura - p.text_size(nome, theme::F_TINY).1) / 2;
+        p.text_left(
+            bx + m.e(8).max(4),
+            ty,
+            nome,
+            theme::F_TINY,
+            if *ativo { theme::BLACK } else { theme::text() },
+        );
+    }
+
+    // Eixos: barra centrada, marcador na posição normalizada.
+    let base = y + h - m.e(74).max(44);
+    let label_w = m.e(16).max(8);
+    let bar_w = (w - borda * 2 - label_w).max(20);
+    let bar_x = x + borda + label_w;
+    for (i, (nome, valor)) in [("X", frame.stick_x), ("Y", frame.stick_y)]
+        .iter()
+        .enumerate()
+    {
+        let ey = base + i as i32 * m.e(30).max(18);
+        let bar_h = m.e(6).max(4);
+        p.text_left(x + borda, ey, nome, theme::F_TINY, theme::dim());
+        p.fill_round_rect(bar_x, ey + m.e(6).max(3), bar_w, bar_h, bar_h / 2, theme::panel2());
+        let centro = bar_x + bar_w / 2;
+        p.fill_rect(centro - 1, ey + m.e(3).max(2), 2, m.e(12).max(6), theme::line2());
+        let pos = (valor.clamp(-1.0, 1.0) * 0.5 + 0.5) * bar_w as f32;
+        let mx = (bar_x as f32 + pos).round() as i32;
+        p.fill_circle(mx, ey + m.e(9).max(5), m.e(7).max(4), theme::accent());
+    }
 }
 
 /// Teclado de senha.

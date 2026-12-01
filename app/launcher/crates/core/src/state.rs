@@ -85,6 +85,12 @@ pub enum Overlay {
     WifiPassword,
     /// Dispositivos Bluetooth descobertos.
     BtList,
+    /// Diagnóstico ao vivo de botões e eixos do controle.
+    ///
+    /// A categoria "Controle" só mostrava a legenda do mapa: não havia como
+    /// responder "este botão chega?" sem abrir um app de terceiro. O quadro vem
+    /// do `EvdevInput`, que já é lido todo quadro.
+    TesteControle,
     /// Escolha do idioma na primeira abertura.
     ///
     /// Existe porque um aparelho que sai da caixa em inglês sem perguntar nada
@@ -105,6 +111,9 @@ impl Overlay {
             Overlay::WifiList => Zone::WifiNetworks,
             Overlay::WifiPassword => Zone::PasswordKeys,
             Overlay::BtList => Zone::BtDevices,
+            // O testador não tem alvo de foco: lê o controle e fecha com B.
+            // Reusar `SettingsContent` mantém o foco de onde o usuário veio.
+            Overlay::TesteControle => Zone::SettingsContent,
             Overlay::BoasVindas => Zone::IdiomaLista,
         }
     }
@@ -583,7 +592,8 @@ pub fn settings_rows(category: usize) -> usize {
         "appearance" => 3,
         "sound" => 2,
         "network" => 2,
-        "controller" => 7,
+        // Sete linhas de legenda + a linha que abre o testador ao vivo.
+        "controller" => 8,
         "system" => 2,
         _ => 0,
     }
