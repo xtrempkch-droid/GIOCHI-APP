@@ -121,6 +121,20 @@ sistemas.
   aberta num monitor e clicada à mão.
 - Os quadros de referência do CI são os de **1180×760**; 1600×900 e 900×620
   foram conferidos só quanto ao número de colunas (6 e 2).
+- O foco por **TAB** e o texto digitado foram exercitados por teste unitário;
+  o `TextInput` do SDL só roda com janela real e **não foi visto na tela**.
+
+### O defeito que o CI pegou no primeiro envio
+
+Com a grade em 4 colunas e o catálogo de demonstração com **4 itens**, a
+asserção `selecao == colunas` deixou de ter sentido: `↓` da primeira linha não
+tem para onde ir, e o CI aceitou `0` como "desceu uma linha". A regra estava
+certa nos dois lados — o **dado de teste** é que não a exercitava. O catálogo de
+demonstração passou a ter 12 itens, que dão três linhas.
+
+É a mesma família do "teste que nunca falhou" (§13 do `AGENTS.md`): um teste
+que passa por falta de dado não prova nada.
+
 
 ### 0.1 A issue #9 e o relatório de alinhamento
 

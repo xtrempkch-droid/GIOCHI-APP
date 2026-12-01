@@ -867,6 +867,7 @@ armadilha aqui; o caso completo em
 | --- | --- |
 | ferramenta que mede a intenção | contador contava chamadas dentro do módulo; `--teclas` aplicava antes de `Screen::Running`; `--tamanho` não conferia o drawable; `verificar-efeitos.sh` imprimia "ok" depois de FALHA |
 | teste que nunca falhou | não provou nada: **todo teste novo é conferido revertendo a correção** |
+| regra que o dado de teste não exercita | com 4 itens numa grade de 4 colunas, `↓` não tem para onde ir: o CI aceitava "não moveu" como "desceu uma linha". O catálogo de demonstração da loja passou a ter 12 |
 | processo que procura a si mesmo | `case "$c" in *giochi-init*)` casa com o próprio `sh -c`; comparar por caminho exato ou `readlink -f /proc/PID/exe`. E `pkill -f giochi-launcher` **mata a sessão SSH** — `pidof` + `kill` |
 | `ps` mente nesta imagem | listou 2 de 94 processos, entre eles `init`, `sshd` e o launcher. Leia `/proc/*/cmdline`; `pidof` não acha script `sh` |
 | "vivo" ≠ "desenhando" | um launcher pode estar vivo **sem** os descritores de `card0`/`renderD`. A pergunta é "quem segura o DRM" |
