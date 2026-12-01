@@ -24,11 +24,17 @@ qualquer código:
 | [`painel`](pc/painel/) | interface local: classifica, empacota e **envia** para o console | `giochi-painel.pyz` |
 | [`forge`](pc/forge/) | classifica e empacota apps em `.giochi` | `giochi-forge.pyz` |
 | [`store`](pc/store/) | baixa, confere e copia `.giochi` para o cartão/MTP | `giochi-store.pyz` |
-| [`loja`](pc/loja/) | loja nativa (Rust + SDL2) | binário por sistema |
+| [`loja`](pc/loja/) | loja nativa (Rust + SDL2): compra e entrega jogo **de console** | binário por sistema |
 
 Os três primeiros são **Python puro, sem dependência de terceiro**, e saem como
 **um** `.pyz` + `.sh` + `.cmd`: o mesmo arquivo em Windows, macOS e Linux. O CI
 **executa** os três em cada sistema, não só empacota.
+
+> **Estes programas rodam no PC, mas não vendem nem executam jogo de PC.** O
+> Giochi é um sistema de console portátil: o PC é a bancada onde se compra,
+> empacota e envia para o aparelho. A loja de `pc/loja` vende jogo de **console**
+> e entrega em `/user/apps`. A regra completa está no
+> [`AGENTS.md`](../AGENTS.md) §1.0.
 
 ## Programas do aparelho (`target: device`)
 

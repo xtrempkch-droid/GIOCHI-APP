@@ -27,7 +27,7 @@
 | `compilar-launcher.sh --testes` | **351** Rust (185 ui-sdl + 166 core) |
 | Star Dust / launcher-teste | **189** / **95** Rust |
 | `compilar-musica.sh --testes` | **166** Rust (120 núcleo sem SDL + 46 binário) |
-| `compilar-loja.sh --testes` | **142** Rust (100 núcleo + 42 interface) |
+| `compilar-loja.sh --testes` | **143** Rust (100 núcleo + 43 interface) |
 | `testar-apps-pc.sh` | **133** Python (58 forge + **24 store** + **51 painel**) |
 | apps no catálogo do aparelho | **4** — 3 jogos (`/user/games`) + `musica` (`/opt/giochi/apps`), detectados do disco (§8) — **mais um cartão por port do PortMaster** (§6.11) |
 | idiomas da interface | **10** (os do site), padrão **inglês**, escolhidos na primeira abertura e em Config › Aparência (§6.10) |
@@ -308,7 +308,7 @@ bash scripts/testar-apps-pc.sh              # 133 testes Python (forge + store +
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
 bash scripts/compilar-launcher.sh --testes  # 351 testes
-bash scripts/compilar-loja.sh --testes      # 142 testes
+bash scripts/compilar-loja.sh --testes      # 143 testes
 bash scripts/compilar-musica.sh --testes    # 166 testes (120 núcleo + 46 binário)
 bash scripts/compilar-musica.sh --clippy    # -D warnings nos dois crates
 bash scripts/compilar-musica.sh --verificar # determinismo, rotação e orçamento

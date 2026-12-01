@@ -168,9 +168,9 @@ crates/ui-sdl/   # janela, desenho, 3 seções + 2 modais, mouse e teclado
   ui.rs          # estado, telas e ligação entre desenho e clique
 ```
 
-`cargo test` roda 134 testes. Os 100 do núcleo **não precisam de tela** — é a
+`cargo test` roda 143 testes. Os 100 do núcleo **não precisam de tela** — é a
 mesma separação do launcher, pelo mesmo motivo: teste que precisa de GPU falha no
-lugar errado. Dos 34 da interface, a maioria roda sem SDL: a geometria é função
+lugar errado. Dos 43 da interface, a maioria roda sem SDL: a geometria é função
 pura sobre números (`pc.rs`).
 
 ## Por que SDL2 e não egui

@@ -35,7 +35,7 @@ loja ──▶ baixa ──▶ prepara ──▶ .giochi ──▶ /user/apps/<s
 
 | Peça | Onde roda | Estado |
 | --- | --- | --- |
-| `app/pc/loja/` — a interface | **PC** (`distribution: host`) | **escrita**: Rust + SDL2, 3 seções + modal, 142 testes |
+| `app/pc/loja/` — a interface | **PC** (`distribution: host`) | **escrita**: Rust + SDL2, 3 seções + modal, 143 testes |
 | `app/pc/store/` — a CLI | **PC** (`distribution: host`) | **escrita**: catálogo, espaço, sideload e cópia; 19 testes Python |
 | `app/pc/forge/` — empacotador | **PC** (`distribution: host`) | **escrito**: 58 testes Python |
 | pacote `.giochi` assinado | PC → aparelho | **funciona** (`empacotar.mjs`) |
@@ -205,7 +205,7 @@ escrito à mão.
 | butler / butlerd | **decidido não usar** | pacotes de 81 KB; ver §4 decisão 2 |
 | Gerador de catálogo | **existe**: `scripts/gerar-catalogo-loja.mjs` |
 | Backend de pagamento | **não existe** | exige conta no provedor, CNPJ e servidor; ver §4.2 |
-| Interface gráfica da loja | **escrita** — `app/pc/loja`, Rust + SDL2, 4 telas | decisão de stack em §4 |
+| Interface gráfica da loja | **escrita** — `app/pc/loja`, Rust + SDL2, 3 seções + modal | decisão de stack em §4 |
 | Transferência para o console | **funciona na CLI**: `app/pc/store/destino.py` acha cartão/MTP por assinatura de conteúdo e `instalar` copia; a **loja gráfica** ainda não tem o botão de um clique |
 | Compra/checkout | **modelo pronto, backend não** | `pagamento.rs` tem a máquina de estados; falta o servidor |
 
@@ -700,7 +700,7 @@ baixada, e esta função passa a ser o *fallback* de item sem arte.
 | Peça | Estado |
 | --- | --- |
 | Núcleo (catálogo, chave, licença, pedido, pacote, baixador, grade, http, provedor) | **100 testes**, sem SDL |
-| Interface (SDL2, quatro telas, capa procedural) | **16 testes** + prova de quadro |
+| Interface (SDL2, 3 seções, capa procedural) | **43 testes** + prova de quadro |
 | `app/pc/store` (CLI do PC) | **19 testes** Python: catálogo, espaço, sideload, cópia |
 | `app/pc/forge` (empacotador) | **58 testes** Python |
 | Cliente da License API | **escrito**: HTTP real contra socket local, com os JSON da documentação |
