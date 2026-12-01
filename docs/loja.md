@@ -54,17 +54,17 @@ duplicaria a loja nativa, quebraria o formato `.giochi` assinado e prometeria
 integrações que o próprio desenho já tinha descartado.
 
 O relatório de alinhamento foi **adotado como registro da decisão**: a issue #9
-foi arquivada como *not planned*, e o plano que vale é o de três etapas:
+foi arquivada como *not planned*, e o plano que vale é o de fases abaixo.
 
-1. **consolidar PC → aparelho**: `.giochi` assinado, detecção de cartão/MTP
-   (`app/pc/store/destino.py`) e importação local convertida para `.giochi` antes de
-   enviar — um formato só no aparelho;
-2. **licença no aparelho**: verificação offline pelo launcher, com o carimbo do
-   catálogo assinado como piso; a chave no PC deixa de ser só `--ativar`;
-3. **adiar** conectores externos e monetização até o ciclo básico estar fluido.
+| Fase | Estado (01/12/2026) |
+| --- | --- |
+| **1. painel vira a interface do PC** — catálogo, ficha, console e **enviar** | **feito**: `POST /api/enviar` com dois modos (SSH instala; cartão copia e diz que falta extrair) e `/api/ficha` com o manifesto e os membros na ordem do contrato |
+| **2. itch.io como fonte** — biblioteca do usuário, filtro ARM64, `.giochi` | **feito**: `giochi_store.itch` (biblioteca/uploads/URL assinada) e `itch_importar` (zip → `.giochi` **sem `.sig`**), com teste contra servidor local |
+| **3. `app/loja` nativo** | **mantido** como cliente offline mínimo; o caminho principal passou a ser o painel, que é a única superfície que roda nos cinco sistemas |
+| **4. árvore `app/device` × `app/pc`** | **feito** em `abe342f`, com `target` validado no `apps.json` |
 
-O que **não** muda: a loja no PC continua nativa, o aparelho continua reprodutor
-de pacotes, e o sideload continua declarado como sideload.
+O que **não** muda: o aparelho continua reprodutor de pacotes, o `.giochi` é o
+único formato que ele instala, e o sideload continua declarado como sideload.
 
 ### 0.2 itch.io como fonte, e por que ele não vira revenda
 

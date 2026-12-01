@@ -29,6 +29,12 @@ on:
       - "tests/empacotar-pc.test.mjs"
       - "tests/consistencia-runtimes.test.mjs"
       - "tests/painel/**"
+      # `tests/store` e `tests/forge` rodam dentro de `testar-apps-pc.sh`, que
+      # este workflow chama. Ficaram de fora da lista e um teste novo nos dois
+      # não acionava nada — o sintoma é silêncio, não falha (a lição do §13:
+      # o filtro de `paths` faz parte do teste).
+      - "tests/store/**"
+      - "tests/forge/**"
       - "tests/fixtures/**"
       - ".github/workflows/pc-apps.yml"
   push:
@@ -41,6 +47,8 @@ on:
       - "scripts/lib/zip.mjs"
       - "scripts/testar-apps-pc.sh"
       - "tests/painel/**"
+      - "tests/store/**"
+      - "tests/forge/**"
       - "tests/fixtures/**"
       - ".github/workflows/pc-apps.yml"
   workflow_dispatch:
