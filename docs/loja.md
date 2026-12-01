@@ -35,7 +35,7 @@ loja ──▶ baixa ──▶ prepara ──▶ .giochi ──▶ /user/apps/<s
 
 | Peça | Onde roda | Estado |
 | --- | --- | --- |
-| `app/pc/loja/` — a interface | **PC** (`distribution: host`) | **escrita**: Rust + SDL2, 3 seções + modal, 143 testes |
+| `app/pc/loja/` — a interface | **PC** (`distribution: host`) | **escrita**: Rust + SDL2, 3 seções + modal, 147 testes |
 | `app/pc/store/` — a CLI | **PC** (`distribution: host`) | **escrita**: catálogo, espaço, sideload e cópia; 19 testes Python |
 | `app/pc/forge/` — empacotador | **PC** (`distribution: host`) | **escrito**: 58 testes Python |
 | pacote `.giochi` assinado | PC → aparelho | **funciona** (`empacotar.mjs`) |
@@ -114,6 +114,26 @@ As áreas vêm de funções puras em [`pc.rs`](../app/pc/loja/crates/ui-sdl/src/
 consumidas pelo desenho **e** pelos testes; `--clique x,y` no binário exercita o
 caminho real (desenhar → acertar → agir), e é o que o CI verifica nos três
 sistemas.
+
+### Onde o número do espaço foi medido
+
+O painel de "Minha Conta" mostra o espaço do cartão. O número vem de `df -kP`
+sobre o caminho que `--cartao` aponta — e é por isso que ele **também** carrega
+o ponto de montagem.
+
+Medido em 01/12/2026, apontando `--cartao` para uma **cópia** do `/user` do X55:
+os apps instalados vieram certos (`musica`), e o espaço veio do `tmpfs` do
+`/tmp` — o disco do PC, não o cartão. O rótulo diria "Cartão do console" com o
+número do computador, que é a mesma família de mentira do `0 %` num aparelho sem
+sensor.
+
+Hoje o rótulo diz onde mediu: `Cartão do console (/user)` em cinza quando é o
+cartão, `Sistema de arquivos <ponto>` em âmbar quando é outra coisa. E o JSON de
+verificação leva `espaco_montagem`, então isso é afirmável em teste, não só
+visível.
+
+O parser do `df` é função pura (`interpretar_df`), com teste — inclusive para
+ponto de montagem com espaço no nome, que `split_whitespace` a seco perderia.
 
 ### O que não foi medido
 

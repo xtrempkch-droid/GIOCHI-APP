@@ -27,7 +27,7 @@
 | `compilar-launcher.sh --testes` | **351** Rust (185 ui-sdl + 166 core) |
 | Star Dust / launcher-teste | **189** / **95** Rust |
 | `compilar-musica.sh --testes` | **166** Rust (120 núcleo sem SDL + 46 binário) |
-| `compilar-loja.sh --testes` | **143** Rust (100 núcleo + 43 interface) |
+| `compilar-loja.sh --testes` | **147** Rust (100 núcleo + 47 interface) |
 | `testar-apps-pc.sh` | **140** Python (58 forge + **28 store** + 54 painel) |
 | apps no catálogo do aparelho | **4** — 3 jogos (`/user/games`) + `musica` (`/opt/giochi/apps`), detectados do disco (§8) — **mais um cartão por port do PortMaster** (§6.11) |
 | idiomas da interface | **10** (os do site), padrão **inglês**, escolhidos na primeira abertura e em Config › Aparência (§6.10) |
@@ -308,7 +308,7 @@ bash scripts/testar-apps-pc.sh              # 140 testes Python (forge + store +
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
 bash scripts/compilar-launcher.sh --testes  # 351 testes
-bash scripts/compilar-loja.sh --testes      # 143 testes
+bash scripts/compilar-loja.sh --testes      # 147 testes
 bash scripts/compilar-musica.sh --testes    # 166 testes (120 núcleo + 46 binário)
 bash scripts/compilar-musica.sh --clippy    # -D warnings nos dois crates
 bash scripts/compilar-musica.sh --verificar # determinismo, rotação e orçamento
@@ -918,6 +918,7 @@ armadilha aqui; o caso completo em
 | servidor de teste que imita os nossos caminhos | o cliente do itch.io chamava `api.itch.io` e `games`/`uploads` no plural: **três 404** e os testes verdes, porque o servidor fake respondia os caminhos que nós inventamos. Ele agora imita o contrato medido com `curl` |
 | API que não informa o campo que a regra usa | a API v1 do itch.io não devolve arquitetura; o filtro "traits contém arm64" nunca casaria e todo jogo virava "sem build ARM64". O critério virou o que existe (`p_linux`), e a arquitetura é anotada como **pista** do nome |
 | campo de metadado preenchido por suposição | o importador escrevia `arch: aarch64` fixo; o primeiro import real embrulhou um ELF **x86-64** num pacote que se dizia aarch64. A arquitetura agora é **lida do ELF** |
+| medir o sistema de arquivos de uma **cópia** | `--cartao` numa cópia do `/user` devolve `instalados` certos e o **espaço do PC** — o `df` responde o sistema que contém o caminho. A tela agora mostra o ponto de montagem, e ele vai no JSON |
 | a referência vinha de binário velho | `--testes` compila harness, o clippy só faz type-check: 92,4 % sem regressão nenhuma. Hoje o script reconstrói quando um `.rs` é mais novo — e `verificar-telas` escolhe o binário **por `mtime`**, não por release-antes-de-debug (01/12/2026: o release velho reprovou a tela `teste-controle`) |
 | `u16` de sentinela × `Option` | `None != Some(0)` é **sempre verdadeiro**: a linha de energia saía a cada 5 s num aparelho sem sensor |
 | flag de diagnóstico sobrescrita | `--idioma pt` era gravado e o `App::new` lia o arquivo por cima. A correção não foi reordenar: virou **parâmetro** (`idioma_forcado`) |

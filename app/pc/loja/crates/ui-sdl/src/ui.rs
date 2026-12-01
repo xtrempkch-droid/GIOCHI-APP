@@ -99,6 +99,10 @@ pub struct Estado {
     hover: Option<Alvo>,
     /// Espaço do console: `(usado, total)`. `None` é "não medido".
     pub espaco: (Option<u64>, Option<u64>),
+    /// Onde o espaço foi medido. `None` = não medido. Serve para a tela não
+    /// chamar de "cartão do console" o disco do PC quando `--cartao` aponta
+    /// para uma cópia.
+    pub montagem: Option<String>,
     /// Slugs que já estão no console — do disco, um diretório por app.
     pub instalados: Vec<String>,
     pub catalogo: Option<Catalogo>,
@@ -135,6 +139,7 @@ impl Estado {
             areas: Vec::new(),
             hover: None,
             espaco: (None, None),
+            montagem: None,
             instalados: Vec::new(),
             catalogo: None,
             pedido: None,
@@ -160,6 +165,20 @@ impl Estado {
     /// Informa o espaço do console, quando medido.
     pub fn com_espaco(mut self, usado: Option<u64>, total: Option<u64>) -> Self {
         self.espaco = (usado, total);
+        self
+    }
+
+    /// O espaço medido, para a verificação poder afirmar "não medido".
+    pub fn espaco(&self) -> (Option<u64>, Option<u64>) {
+        self.espaco
+    }
+
+    pub fn montagem(&self) -> Option<String> {
+        self.montagem.clone()
+    }
+
+    pub fn com_montagem(mut self, ponto: Option<String>) -> Self {
+        self.montagem = ponto;
         self
     }
 
@@ -1041,7 +1060,16 @@ impl Estado {
         let sx = x + util - 400;
         p.arredondado(sx, y + 16, 236, 60, 10, BG);
         p.contorno(sx, y + 16, 236, 60, LINE);
-        p.texto(sx + 14, y + 24, "Cartão do console (/user)", 10, DIM, Alinhamento::Esquerda);
+        // O rótulo diz **onde** o número foi medido. Sem isso, apontar
+        // `--cartao` para uma cópia faria a tela mostrar o disco do PC com o
+        // nome do cartão do console — um número verdadeiro sobre outra coisa.
+        let rotulo = match self.montagem.as_deref() {
+            Some("/user") => "Cartão do console (/user)".to_string(),
+            Some(ponto) => format!("Sistema de arquivos {ponto}"),
+            None => "Cartão do console".to_string(),
+        };
+        let do_cartao = self.montagem.as_deref() == Some("/user");
+        p.texto(sx + 14, y + 24, &rotulo, 10, if do_cartao { DIM } else { WARN }, Alinhamento::Esquerda);
         match (usado, total) {
             (Some(u), Some(t)) if t > 0 => {
                 p.texto(sx + 14, y + 42, &format!("{} de {}", pc::bytes_legiveis(u), pc::bytes_legiveis(t)), 12, TEXT, Alinhamento::Esquerda);

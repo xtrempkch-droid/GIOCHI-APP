@@ -206,35 +206,57 @@ fn instalados_em(raiz: &str) -> Vec<String> {
     slugs
 }
 
-/// Espaço usado e total do sistema de arquivos que contém `caminho`.
+/// Interpreta a saída do `df -kP`. Pura, para poder ser testada.
+///
+/// O formato do `-P` é POSIX: seis campos, e o **sexto** é o ponto de
+/// montagem — mas ele pode conter espaço, então o recorte é por contagem a
+/// partir da esquerda, e o resto da linha é o ponto.
+///
+/// Devolve `None` quando a linha não serve. Zero não é resposta: um total de
+/// zero significa "não mediu", e a tela tem de poder dizer "—".
+fn interpretar_df(texto: &str) -> (Option<u64>, Option<u64>, Option<String>) {
+    // Linha 1 é o cabeçalho; a 2 é a do caminho pedido.
+    let Some(linha) = texto.lines().nth(1) else { return (None, None, None) };
+    let campos: Vec<&str> = linha.split_whitespace().collect();
+    // filesystem, total, usado, disponível, capacidade, ponto
+    if campos.len() < 6 {
+        return (None, None, None);
+    }
+    let total_k: u64 = campos[1].parse().unwrap_or(0);
+    let usado_k: u64 = campos[2].parse().unwrap_or(0);
+    if total_k == 0 {
+        return (None, None, None);
+    }
+    // Do sexto campo em diante, junto: o ponto de montagem pode ter espaço.
+    let ponto = campos[5..].join(" ");
+    (Some(usado_k * 1024), Some(total_k * 1024), Some(ponto))
+}
+
+/// Espaço usado, total e **ponto de montagem** do sistema de arquivos que
+/// contém `caminho`.
 ///
 /// `std` não tem `statvfs`, e acrescentar uma dependência para ler dois números
 /// custa mais do que vale (o `Cargo.lock` é commitado e o CI usa `--locked`).
 /// No Unix, `df -kP` responde. **No Windows devolve `None`** — e a tela diz "—",
 /// que é a verdade: não medimos. Zero seria mentira.
-fn espaco_em(caminho: &str) -> (Option<u64>, Option<u64>) {
+///
+/// # Por que o ponto de montagem também volta
+///
+/// Porque sem ele o número pode ser de outra coisa. `--cartao /tmp/copia` mede
+/// o disco do **PC**, não o cartão do console — e a tela mostraria "Cartão do
+/// console (/user)" com o espaço do computador. Medido: apontei para uma cópia
+/// do `/user` do X55 e o `df` respondeu o `tmpfs` do `/tmp`.
+fn espaco_em(caminho: &str) -> (Option<u64>, Option<u64>, Option<String>) {
     if !cfg!(unix) {
-        return (None, None);
+        return (None, None, None);
     }
     let Ok(saida) = std::process::Command::new("df").arg("-kP").arg(caminho).output() else {
-        return (None, None);
+        return (None, None, None);
     };
     if !saida.status.success() {
-        return (None, None);
+        return (None, None, None);
     }
-    // Linha 2: Filesystem 1024-blocks Used Available Capacity Mounted-on
-    let texto = String::from_utf8_lossy(&saida.stdout);
-    let Some(linha) = texto.lines().nth(1) else { return (None, None) };
-    let campos: Vec<&str> = linha.split_whitespace().collect();
-    if campos.len() < 4 {
-        return (None, None);
-    }
-    let total_k: u64 = campos[1].parse().unwrap_or(0);
-    let usado_k: u64 = campos[2].parse().unwrap_or(0);
-    if total_k == 0 {
-        return (None, None);
-    }
-    (Some(usado_k * 1024), Some(total_k * 1024))
+    interpretar_df(&String::from_utf8_lossy(&saida.stdout))
 }
 
 fn main() -> Result<(), String> {
@@ -452,8 +474,11 @@ fn main() -> Result<(), String> {
     // usa como destino). Só com ele o painel mostra números; sem ele, "—".
     if let Some(raiz) = &cartao {
         let instalados = instalados_em(raiz);
-        let (usado, total) = espaco_em(raiz);
-        estado = estado.com_instalados(instalados).com_espaco(usado, total);
+        let (usado, total, montagem) = espaco_em(raiz);
+        estado = estado
+            .com_instalados(instalados)
+            .com_espaco(usado, total)
+            .com_montagem(montagem);
     }
 
     // Carrega a fonte antes de abrir a janela: `ttf::init()` não pode ser
@@ -535,6 +560,16 @@ fn main() -> Result<(), String> {
                 "busca": estado.busca,
                 "cursor": estado.cursor(),
                 "subaba": format!("{:?}", estado.subaba),
+                // O que veio do disco. Sem isto no JSON, "não medido" e "medi
+                // zero" ficam indistinguíveis para a verificação — e a regra
+                // da tela é justamente que eles não são a mesma coisa.
+                "instalados": estado.instalados.clone(),
+                "espaco_usado": estado.espaco().0,
+                "espaco_total": estado.espaco().1,
+                // Onde o número foi medido. `null` = não medido; `/home` ou `/`
+                // = o valor é do PC, não do cartão.
+                "espaco_montagem": estado.montagem(),
+                "incompat_oculto": estado.incompat_oculto,
                 "filtro": format!("{:?}", estado.filtro),
                 "rolagem": estado.rolagem,
                 "selecao": estado.selecao,
@@ -667,4 +702,43 @@ fn main() -> Result<(), String> {
         std::thread::sleep(std::time::Duration::from_millis(16));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod testes_disco {
+    use super::*;
+
+    #[test]
+    fn le_a_linha_do_df_posix() {
+        let saida = "Filesystem 1024-blocks Used Available Capacity Mounted on\n\
+                     /dev/sdb1  32450486272 288571392 32161914880       1% /media/GIOCHI_USER\n";
+        let (usado, total, ponto) = interpretar_df(saida);
+        assert_eq!(usado, Some(288571392 * 1024));
+        assert_eq!(total, Some(32450486272 * 1024));
+        assert_eq!(ponto.as_deref(), Some("/media/GIOCHI_USER"));
+    }
+
+    #[test]
+    fn o_ponto_de_montagem_pode_ter_espaco() {
+        // O recorte por `split_whitespace` a seco perderia "Meu Cartao".
+        let saida = "Filesystem 1024-blocks Used Available Capacity Mounted on\n\
+                     /dev/sdc1  100 40 60 40% /media/Meu Cartao SD\n";
+        let (_, total, ponto) = interpretar_df(saida);
+        assert_eq!(total, Some(100 * 1024));
+        assert_eq!(ponto.as_deref(), Some("/media/Meu Cartao SD"));
+    }
+
+    #[test]
+    fn total_zero_nao_e_medida() {
+        // "0 de 0" seria informação falsa: um cartão cheio apareceria vazio.
+        let saida = "Filesystem 1024-blocks Used Available Capacity Mounted on\n\
+                     x  0 0 0 0% /mnt\n";
+        assert_eq!(interpretar_df(saida), (None, None, None));
+    }
+
+    #[test]
+    fn linha_truncada_nao_vira_numero_inventado() {
+        assert_eq!(interpretar_df(""), (None, None, None));
+        assert_eq!(interpretar_df("Filesystem 1024-blocks Used\n/dev/x 10 5\n"), (None, None, None));
+    }
 }
