@@ -35,7 +35,7 @@ loja ──▶ baixa ──▶ prepara ──▶ .giochi ──▶ /user/apps/<s
 
 | Peça | Onde roda | Estado |
 | --- | --- | --- |
-| `app/pc/loja/` — a interface | **PC** (`distribution: host`) | **escrita**: Rust + SDL2, quatro telas, 116 testes |
+| `app/pc/loja/` — a interface | **PC** (`distribution: host`) | **escrita**: Rust + SDL2, layout de desktop, 134 testes |
 | `app/pc/store/` — a CLI | **PC** (`distribution: host`) | **escrita**: catálogo, espaço, sideload e cópia; 19 testes Python |
 | `app/pc/forge/` — empacotador | **PC** (`distribution: host`) | **escrito**: 58 testes Python |
 | pacote `.giochi` assinado | PC → aparelho | **funciona** (`empacotar.mjs`) |
@@ -44,6 +44,83 @@ loja ──▶ baixa ──▶ prepara ──▶ .giochi ──▶ /user/apps/<s
 
 O aparelho **não baixa nada** e **não compila nada**: ele extrai e executa. É o
 que mantém o rootfs pequeno e o sistema substituível.
+
+## 0.0 O layout é de PC, e isso é um requisito
+
+A loja foi desenhada, até 27/11/2026, com as medidas de um **handheld**: barra
+lateral de 208 px, cartão de 218 px, dica de 20 px no rodapé e nenhum tratamento
+de mouse. Numa janela de monitor isso lê como app de console rodando no PC —
+cabe pouca informação por tela, e o ponteiro não faz nada.
+
+O pedido foi explícito: **usar a interface web de referência como inspiração de
+layout, mantendo o app em Rust**, e sem transformá-lo num app de handheld.
+
+### O que foi adotado da referência
+
+| Peça | Por quê |
+| --- | --- |
+| barra **superior** com três seções | devolve 208 px de largura ao conteúdo; é o desenho de app de desktop |
+| faixa de busca com filtros | `Todos · Grátis · Pagos · Instalados`, com contagem "N de M" |
+| grade densa (cartão ~200 px) | mais itens por tela; a arte é 3:4, proporção de capa |
+| painel de estado à direita | espaço do aparelho, instalados e licenças: é o que se confere **antes** de comprar |
+| biblioteca como **tabela** | é o que um usuário de PC espera de "meus itens" |
+| modal sobre a grade | o contexto continua visível atrás |
+
+### O que **não** foi adotado, e por quê
+
+A referência é uma propaganda de um app fictício. Nada dela é promessa deste
+repositório:
+
+- **"owned por clique"**, **"instalar em 650 ms"**, **"feed comunitário"**,
+  **"Steam"** — não existem e não foram implementados. `owned` só aparece com
+  `LicencaAssinada` na mão; a loja não se declara dona de nada.
+- **banner de destaque**: seria conteúdo inventado. A loja não tem editor, então
+  não há promoção para mostrar.
+- **Tailwind, Google Fonts, webview**: a pilha é Rust + SDL2, com desenho
+  primitivo. Um webview traria um motor de browser para dentro do app.
+
+### As três seções
+
+```text
+Loja          grade + filtros + busca + painel do aparelho
+Biblioteca    tabela de licenças (slug · estado · ação)
+Integrações   itch.io (não conectado) e sideload (declarado)
+```
+
+`Integrações` diz o estado **real**, inclusive quando é "não conectado". A
+importação do itch roda no painel (`app/pc/painel`), que guarda a chave de API;
+a loja nativa não pede credencial.
+
+### O que o hardware de PC exige, e o código passou a fazer
+
+| Recurso | Onde |
+| --- | --- |
+| mouse (mover, clicar, roda) | `Estado::{mouse, clique, roda}` em [`ui.rs`](../app/pc/loja/crates/ui-sdl/src/ui.rs) |
+| teclado de texto (busca, Backspace, Tab) | `Estado::{digitar, apagar}`, `Tecla::Busca` |
+| rolagem com clip e indicador | `Pintor::clip`, `pc::limitar_rolagem` |
+| janela redimensionável, layout recalculado por quadro | `builder.resizable()`, `pc::colunas` |
+| alvo de clique coerente com o desenho | `pc::areas_*` — **uma** geometria para os dois |
+
+### A regra que impede repetir o erro
+
+**A mesma lista de áreas que o desenho publica é a que o clique consulta.**
+Duas geometrias separadas é o defeito que já dessincronizou o carrossel do
+launcher: a tela mostrava uma coisa e o foco estava em outra.
+
+As áreas vêm de funções puras em [`pc.rs`](../app/pc/loja/crates/ui-sdl/src/pc.rs)
+(`areas_das_abas`, `areas_dos_filtros`, `areas_da_grade`, `areas_da_biblioteca`),
+consumidas pelo desenho **e** pelos testes. E `--clique x,y` no binário exercita o
+caminho real (desenhar → acertar → agir), que é o que o CI verifica nos três
+sistemas.
+
+### O que não foi medido
+
+- **Nada disto foi rodado com janela de verdade**, só com
+  `SDL_VIDEODRIVER=dummy` e `--dump-frame`. O caminho de eventos do SDL (mouse,
+  roda, texto) é o mesmo que o launcher usa no aparelho, mas a loja ainda não foi
+  aberta num monitor e clicada à mão.
+- Os quadros de referência do CI são os de **1180×760**; 1600×900 e 900×620
+  foram conferidos só quanto ao número de colunas (6 e 2).
 
 ### 0.1 A issue #9 e o relatório de alinhamento
 

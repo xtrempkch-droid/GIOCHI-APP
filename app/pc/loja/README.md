@@ -10,7 +10,46 @@ app/pc/loja/bin/giochi-loja               # abre a janela
 app/pc/loja/bin/giochi-loja --demo        # fluxo de pagamento de teste
 app/pc/loja/bin/giochi-loja --dump-frame /tmp/q.bmp   # desenha sem tela
 app/pc/loja/bin/giochi-loja --teclas down,down --dump-frame /tmp/q.bmp
+app/pc/loja/bin/giochi-loja --clique 250,28 --dump-frame /tmp/q.bmp  # aba Biblioteca
+app/pc/loja/bin/giochi-loja --tamanho 1600x900 --dump-frame /tmp/q.bmp
+app/pc/loja/bin/giochi-loja --cartao /media/GIOCHI_USER --json       # instalados + espaço
 ```
+
+## O layout é de PC — e isso é requisito, não gosto
+
+Numa janela de monitor, o desenho de handheld (barra lateral de 208 px, cartão de
+218 px, dica de 20 px, nada de mouse) lê como app de console rodando no PC. A
+referência de layout é uma loja de desktop, e o resultado é este:
+
+```text
+┌──────────────────────────────────────────────────────────────┐
+│ GIOCHI   Loja   Biblioteca   Integrações         12 app(s)    │  56 px
+├──────────────────────────────────────────────────────────────┤
+│ [buscar…]  Todos  Grátis  Pagos  Instalados        8 de 12   │  52 px
+├──────────────────────────────────────────┬───────────────────┤
+│  grade de cartões 200×206 (rolável)      │ SEU APARELHO      │
+│                                          │ armazenamento     │
+│                                          │ instalados        │
+│                                          │ licenças          │
+├──────────────────────────────────────────┴───────────────────┤
+│ clique ou setas · Tab busca · roda rola · Q sai              │  30 px
+└──────────────────────────────────────────────────────────────┘
+```
+
+| Recurso de PC | Onde |
+| --- | --- |
+| mouse (mover, clicar, roda) | `Estado::{mouse, clique, roda}` |
+| teclado de texto (Tab, Backspace) | `Estado::{digitar, apagar}`, `Tecla::Busca` |
+| rolagem com clip e indicador | `Pintor::clip`, `pc::limitar_rolagem` |
+| janela redimensionável | `builder.resizable()`; layout recalculado por quadro |
+| **alvo de clique = geometria do desenho** | `pc::{areas_das_abas, areas_dos_filtros, areas_da_grade, areas_da_biblioteca}` |
+
+A última linha é a que evita o defeito clássico: duas geometrias separadas (uma
+para desenhar, outra para acertar o clique) divergem no dia em que alguém mexe
+numa margem — foi assim que o carrossel do launcher dessincronizou do foco.
+
+`--clique x,y` existe para provar o caminho real sem mão humana: o alvo vem das
+áreas publicadas pelo **desenho**, então o CI verifica desenhar → acertar → agir.
 
 ## A decisão que define tudo: três chaves, três perguntas
 
@@ -109,12 +148,15 @@ crates/core/     # sem SDL, sem rede: catálogo, chave, licença, pedido, pacote
   grade.rs       # geometria da grade: desenho e navegação usam a MESMA
   http.rs        # curl mínimo; o que erra é a montagem, e ela tem teste
   provedor.rs    # LICENSE API: ativar/validar, o limite de instâncias do provedor
-crates/ui-sdl/   # janela, desenho, 4 telas, navegação por teclado
+crates/ui-sdl/   # janela, desenho, 3 seções + 2 modais, mouse e teclado
+  pc.rs          # geometria de PC: áreas clicáveis, rolagem, colunas (puro)
+  ui.rs          # estado, telas e ligação entre desenho e clique
 ```
 
-`cargo test` roda 113 testes. Os 97 do núcleo **não precisam de tela** — é a mesma
-separação do launcher, pelo mesmo motivo: teste que precisa de GPU falha no lugar
-errado.
+`cargo test` roda 134 testes. Os 100 do núcleo **não precisam de tela** — é a
+mesma separação do launcher, pelo mesmo motivo: teste que precisa de GPU falha no
+lugar errado. Dos 34 da interface, a maioria roda sem SDL: a geometria é função
+pura sobre números (`pc.rs`).
 
 ## Por que SDL2 e não egui
 
@@ -131,6 +173,9 @@ ela era sobre imitar um console. Uma loja precisa de lista, texto e botão.
 | --- | --- |
 | desenha | `--dump-frame` → BMP de 3.587.254 bytes (= 1180×760×4 + 54) |
 | navega | `--teclas down,down` → seleção 2, e o BMP **difere** do primeiro |
+| o mouse acerta | `--clique 250,28` → `"tela":"Biblioteca"`; `330,28` → `Integracoes`; `620,220` → `Ficha` com `selecao:2` |
+| a grade se adapta | 1180×760 → 4 colunas · 1600×900 → 6 · 900×620 → 2 |
+| as três seções desenham | BMP de 1180×760 conferido pixel a pixel: barra `#0f1621`, sublinhado da aba ativa `#66c0f4`, campo `#1a2436`, véu do modal escurecendo o fundo |
 | build Linux | 525.456 bytes em release |
 | emite e confere licença | `cargo run --example emitir_licenca` |
 | Windows e macOS | **executado no CI** (run `42222562164`): os três desenharam quadro e navegaram |

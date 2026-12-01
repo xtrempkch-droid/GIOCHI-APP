@@ -19,10 +19,25 @@
 
 mod capa;
 mod desenho;
+mod pc;
 mod ui;
+
+/// Código de tecla para `Tecla`, para quando o campo de busca tem foco e as
+/// setas ainda precisam navegar. `None` quer dizer que nao e tecla de navegacao.
+fn tecla_de_code(k: Keycode) -> Option<Tecla> {
+    match k {
+        Keycode::Up => Some(Tecla::Cima),
+        Keycode::Down => Some(Tecla::Baixo),
+        Keycode::Left => Some(Tecla::Esquerda),
+        Keycode::Right => Some(Tecla::Direita),
+        Keycode::Return | Keycode::KpEnter => Some(Tecla::Confirmar),
+        _ => None,
+    }
+}
 
 use giochi_loja_core::catalogo::{Catalogo, CatalogoAssinado};
 use sdl2::event::Event;
+use sdl2::mouse::MouseButton;
 use sdl2::keyboard::Keycode;
 use ui::{Estado, Tecla};
 
@@ -40,6 +55,10 @@ fn ajuda() {
   --demo                 fluxo de pagamento de teste (código PIX não pagável)
   --dump-frame <bmp>     desenha e grava um BMP, sem abrir janela
   --teclas <lista>       teclas separadas por vírgula: up,down,left,right,enter,esc
+  --tamanho <LxA>        tamanho da janela (padrão 1180x760); o layout se adapta
+  --clique <x,y>         clique do mouse em coordenadas da janela (repetível);
+                         o alvo vem das áreas que o desenho publicou, então isto
+                         exercita o caminho real: desenhar -> acertar -> agir
   --json                 imprime o estado em JSON, sem texto acentuado
   --fonte <ttf>          fonte alternativa
   --chave-catalogo <arg> chave pública do catálogo: arquivo .pem ou o valor
@@ -49,6 +68,8 @@ fn ajuda() {
                          limite de 1 instância: exercita sucesso, chave inválida
                          e limite atingido
   --aparelho <arg>       chave pública do aparelho: base64 ou arquivo
+  --cartao <dir>         cartão/destino montado: lê os apps instalados em
+                         <dir>/games e <dir>/apps e mede o espaço (Unix)
   --mensagem-catalogo    imprime os bytes que o binário assina/verifica
   --ajuda                esta mensagem
 
@@ -135,6 +156,61 @@ fn fonte_padrao() -> String {
     String::new()
 }
 
+/// Slugs instalados num destino: diretórios em `games/` e `apps/`.
+///
+/// A convenção é a do Giochi System: um pacote instalado é um **diretório**
+/// `<raiz>/games/<slug>` (o `.giochi` copiado para lá **não** é instalação —
+/// quem extrai é o aparelho). Contar arquivo `.giochi` como instalado seria
+/// mentir sobre o que o launcher vai encontrar.
+fn instalados_em(raiz: &str) -> Vec<String> {
+    let mut slugs = Vec::new();
+    for sub in ["games", "apps"] {
+        let Ok(entradas) = std::fs::read_dir(format!("{raiz}/{sub}")) else { continue };
+        for e in entradas.flatten() {
+            if !e.path().is_dir() {
+                continue;
+            }
+            if let Some(nome) = e.file_name().to_str() {
+                slugs.push(nome.to_string());
+            }
+        }
+    }
+    slugs.sort();
+    slugs.dedup();
+    slugs
+}
+
+/// Espaço usado e total do sistema de arquivos que contém `caminho`.
+///
+/// `std` não tem `statvfs`, e acrescentar uma dependência para ler dois números
+/// custa mais do que vale (o `Cargo.lock` é commitado e o CI usa `--locked`).
+/// No Unix, `df -kP` responde. **No Windows devolve `None`** — e a tela diz "—",
+/// que é a verdade: não medimos. Zero seria mentira.
+fn espaco_em(caminho: &str) -> (Option<u64>, Option<u64>) {
+    if !cfg!(unix) {
+        return (None, None);
+    }
+    let Ok(saida) = std::process::Command::new("df").arg("-kP").arg(caminho).output() else {
+        return (None, None);
+    };
+    if !saida.status.success() {
+        return (None, None);
+    }
+    // Linha 2: Filesystem 1024-blocks Used Available Capacity Mounted-on
+    let texto = String::from_utf8_lossy(&saida.stdout);
+    let Some(linha) = texto.lines().nth(1) else { return (None, None) };
+    let campos: Vec<&str> = linha.split_whitespace().collect();
+    if campos.len() < 4 {
+        return (None, None);
+    }
+    let total_k: u64 = campos[1].parse().unwrap_or(0);
+    let usado_k: u64 = campos[2].parse().unwrap_or(0);
+    if total_k == 0 {
+        return (None, None);
+    }
+    (Some(usado_k * 1024), Some(total_k * 1024))
+}
+
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().collect();
     let mut catalogo_path: Option<String> = None;
@@ -148,6 +224,9 @@ fn main() -> Result<(), String> {
     let mut ativar: Option<String> = None;
     let mut provedor_nome: String = "simulado".into();
     let mut aparelho_b64: Option<String> = None;
+    let mut cartao: Option<String> = None;
+    let mut cliques: Vec<String> = Vec::new();
+    let mut tamanho: Option<String> = None;
 
     let mut i = 1;
     while i < args.len() {
@@ -195,6 +274,20 @@ fn main() -> Result<(), String> {
             "--provedor" => {
                 i += 1;
                 provedor_nome = args.get(i).cloned().unwrap_or(provedor_nome);
+            }
+            "--tamanho" => {
+                i += 1;
+                tamanho = args.get(i).cloned();
+            }
+            "--clique" => {
+                i += 1;
+                if let Some(v) = args.get(i) {
+                    cliques.push(v.clone());
+                }
+            }
+            "--cartao" => {
+                i += 1;
+                cartao = args.get(i).cloned();
             }
             "--aparelho" => {
                 i += 1;
@@ -307,9 +400,34 @@ fn main() -> Result<(), String> {
         return Ok(());
     }
 
-    let mut estado = Estado::novo(LARGURA as i32, ALTURA as i32).com_catalogo(catalogo);
+    // O tamanho é resolvido **antes** do estado: `--teclas` e `--clique` aplicam
+    // sobre a grade real, e usar o padrão aqui foi o bug que fez o launcher
+    // navegar com 4 colunas num layout de 2.
+    let (largura, altura) = match &tamanho {
+        None => (LARGURA, ALTURA),
+        Some(t) => {
+            let (l, a) = t
+                .split_once(['x', 'X'])
+                .ok_or_else(|| format!("--tamanho espera LxA — recebi {t}"))?;
+            let l: u32 = l.trim().parse().map_err(|_| format!("largura inválida em {t}"))?;
+            let a: u32 = a.trim().parse().map_err(|_| format!("altura inválida em {t}"))?;
+            if l < 640 || a < 480 {
+                return Err(format!("--tamanho {t}: o mínimo é 640x480 (a barra e o painel não cabem abaixo disso)"));
+            }
+            (l, a)
+        }
+    };
+
+    let mut estado = Estado::novo(largura as i32, altura as i32).com_catalogo(catalogo);
     if demo {
         estado = estado.demo();
+    }
+    // `--cartao` aponta para o cartão SD montado (ou para a pasta que a loja
+    // usa como destino). Só com ele o painel mostra números; sem ele, "—".
+    if let Some(raiz) = &cartao {
+        let instalados = instalados_em(raiz);
+        let (usado, total) = espaco_em(raiz);
+        estado = estado.com_instalados(instalados).com_espaco(usado, total);
     }
 
     // Carrega a fonte antes de abrir a janela: `ttf::init()` não pode ser
@@ -338,14 +456,17 @@ fn main() -> Result<(), String> {
     // `position_centered` devolve um `WindowBuilder` diferente do de
     // `window()`, então as duas metades do `if` não têm o mesmo tipo. O jeito
     // que compila é montar um builder só e encadear a posição à parte.
-    let mut builder = video.window("Giochi Loja", LARGURA, ALTURA);
+    // Redimensionável: é uma janela de PC, e o layout já se recalcula a cada
+    // quadro (`grade_da_janela` lê `pintor.largura`).
+    let mut builder = video.window("Giochi Loja", largura, altura);
+    builder.resizable();
     if !headless {
         builder.position_centered();
     }
     let janela = builder.build().map_err(|e| e.to_string())?;
     let canvas = janela.into_canvas().build().map_err(|e| e.to_string())?;
 
-    let mut pintor = desenho::Pintor::novo(canvas, ttf, fonte, LARGURA as i32, ALTURA as i32);
+    let mut pintor = desenho::Pintor::novo(canvas, ttf, fonte, largura as i32, altura as i32);
 
     // Aplica as teclas pedidas antes do primeiro desenho: a tela final é a que
     // importa, e desenhar o estado inicial primeiro foi o bug do `--teclas` no
@@ -367,11 +488,28 @@ fn main() -> Result<(), String> {
     // page OEM, e "seleção" chega como "seleÃ§Ã£o" — o mesmo defeito que já
     // quebrou a perna Windows dos apps de Python. Aqui a saída de máquina é
     // ASCII puro e o texto bonito fica para o humano.
+    // Um desenho antes dos cliques: é ele que publica as áreas. Sem isso o
+    // clique não teria onde acertar, e o teste mediria o vazio.
+    for par in &cliques {
+        estado.desenhar(&mut pintor);
+        let (x, y) = par
+            .split_once(',')
+            .ok_or_else(|| format!("--clique espera x,y — recebi {par}"))?;
+        let x: i32 = x.trim().parse().map_err(|_| format!("x inválido em {par}"))?;
+        let y: i32 = y.trim().parse().map_err(|_| format!("y inválido em {par}"))?;
+        estado.clique(x, y);
+    }
+
     if json {
         println!(
             "{}",
             serde_json::json!({
                 "tela": format!("{:?}", estado.tela),
+                "aba": format!("{:?}", estado.aba()),
+                "busca": estado.busca,
+                "cursor": estado.cursor(),
+                "filtro": format!("{:?}", estado.filtro),
+                "rolagem": estado.rolagem,
                 "selecao": estado.selecao,
                 "item": estado.catalogo.as_ref()
                     .and_then(|c| c.itens.get(estado.selecao))
@@ -414,21 +552,70 @@ fn main() -> Result<(), String> {
         return Ok(());
     }
 
+    // O teclado de texto só é ligado quando o campo de busca tem foco: com
+    // `text_input` ativo, `Q` vira letra em vez de "sair". O laço liga e desliga
+    // conforme o estado, uma vez por quadro.
+    let mut texto_ligado = false;
     let mut eventos = sdl.event_pump()?;
     'laco: loop {
         for evento in eventos.poll_iter() {
             let t = match evento {
                 Event::Quit { .. } => break 'laco,
-                Event::KeyDown { keycode: Some(k), .. } => match k {
-                    Keycode::Up => Some(Tecla::Cima),
-                    Keycode::Down => Some(Tecla::Baixo),
-                    Keycode::Left => Some(Tecla::Esquerda),
-                    Keycode::Right => Some(Tecla::Direita),
-                    Keycode::Return | Keycode::KpEnter => Some(Tecla::Confirmar),
-                    Keycode::Escape => Some(Tecla::Voltar),
-                    Keycode::Q => Some(Tecla::Sair),
-                    _ => None,
-                },
+                Event::MouseMotion { x, y, .. } => {
+                    estado.mouse(x, y);
+                    None
+                }
+                Event::MouseButtonDown { x, y, mouse_btn: MouseButton::Left, .. } => {
+                    estado.clique(x, y);
+                    None
+                }
+                Event::MouseWheel { y, .. } => {
+                    estado.roda(y);
+                    None
+                }
+                Event::TextInput { text, .. } => {
+                    for c in text.chars() {
+                        estado.digitar(c);
+                    }
+                    None
+                }
+                Event::KeyDown { keycode: Some(k), .. } => {
+                    // Backspace e as setas dentro do campo: o `TextInput` não
+                    // cobre edição. Fora do campo, `Backspace` não faz nada.
+                    if estado.busca_ativa() {
+                        match k {
+                            Keycode::Backspace => {
+                                estado.apagar();
+                                continue;
+                            }
+                            Keycode::Escape => {
+                                estado.tecla(Tecla::Voltar);
+                                continue;
+                            }
+                            Keycode::Up | Keycode::Down | Keycode::Return
+                            | Keycode::KpEnter => {
+                                if let Some(t) = tecla_de_code(k) {
+                                    if !estado.tecla(t) {
+                                        break 'laco;
+                                    }
+                                }
+                                continue;
+                            }
+                            _ => {}
+                        }
+                    }
+                    match k {
+                        Keycode::Up => Some(Tecla::Cima),
+                        Keycode::Down => Some(Tecla::Baixo),
+                        Keycode::Left => Some(Tecla::Esquerda),
+                        Keycode::Right => Some(Tecla::Direita),
+                        Keycode::Tab => Some(Tecla::Busca),
+                        Keycode::Return | Keycode::KpEnter => Some(Tecla::Confirmar),
+                        Keycode::Escape => Some(Tecla::Voltar),
+                        Keycode::Q => Some(Tecla::Sair),
+                        _ => None,
+                    }
+                }
                 _ => None,
             };
             if let Some(t) = t {
@@ -436,6 +623,16 @@ fn main() -> Result<(), String> {
                     break 'laco;
                 }
             }
+        }
+        // Liga/desliga o texto conforme o foco do campo, e só quando muda.
+        let quer_texto = estado.busca_ativa();
+        if quer_texto != texto_ligado {
+            if quer_texto {
+                video.text_input().start();
+            } else {
+                video.text_input().stop();
+            }
+            texto_ligado = quer_texto;
         }
         estado.desenhar(&mut pintor);
         pintor.canvas.present();

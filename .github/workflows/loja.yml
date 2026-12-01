@@ -227,6 +227,50 @@ jobs:
             exit 1
           fi
 
+      - name: O mouse troca de seção (Linux/macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          cd app/pc/loja
+          if [ "$RUNNER_OS" = "macOS" ]; then export DYLD_LIBRARY_PATH="$(brew --prefix)/lib"; fi
+          set -e
+          export SDL_VIDEODRIVER=dummy
+          # O clique é resolvido pelas áreas que o **desenho** publicou: o
+          # caminho é desenhar -> acertar -> agir, o mesmo do uso real. Se o
+          # desenho e a lista de alvos divergirem, isto reprova.
+          ./target/release/giochi-loja --clique 250,28 --dump-frame /tmp/com.bmp --json > /tmp/com.json
+          cat /tmp/com.json
+          grep -q '"tela":"Biblioteca"' /tmp/com.json || { echo "clique na aba Biblioteca nao abriu a biblioteca"; exit 1; }
+
+          ./target/release/giochi-loja --clique 330,28 --dump-frame /tmp/int.bmp --json > /tmp/int.json
+          grep -q '"tela":"Integracoes"' /tmp/int.json || { echo "clique na aba Integracoes nao abriu integracoes"; exit 1; }
+
+          # Clicar num cartão abre a ficha daquele cartão — não do primeiro.
+          ./target/release/giochi-loja --clique 620,220 --dump-frame /tmp/cart.bmp --json > /tmp/cart.json
+          cat /tmp/cart.json
+          SELE=$(sed -n 's/.*"selecao":\([0-9]*\).*/\1/p' /tmp/cart.json)
+          [ "$SELE" != "0" ] || { echo "clique no cartao nao mudou a selecao"; exit 1; }
+          grep -q '"tela":"Ficha"' /tmp/cart.json || { echo "clique no cartao nao abriu a ficha"; exit 1; }
+
+          # O filtro é um alvo também, e reduz a lista.
+          ./target/release/giochi-loja --clique 505,80 --dump-frame /tmp/fil.bmp --json > /tmp/fil.json
+          cat /tmp/fil.json
+          grep -q '"filtro":"Gratis"' /tmp/fil.json || { echo "clique no filtro Gratis nao filtrou"; exit 1; }
+
+      - name: O mouse troca de seção (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cd app/pc/loja
+          $env:SDL_VIDEODRIVER = "dummy"
+          .\target\release\giochi-loja.exe --clique 250,28 --dump-frame $env:TEMP\com.bmp --json > $env:TEMP\com.json
+          Get-Content $env:TEMP\com.json
+          if (-not (Select-String -Path $env:TEMP\com.json -Pattern '"tela":"Biblioteca"' -SimpleMatch -Quiet)) {
+            Write-Error "clique na aba Biblioteca nao abriu a biblioteca"
+            exit 1
+          }
+          exit 0
+
       - name: A navegação muda a tela (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

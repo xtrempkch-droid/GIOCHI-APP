@@ -35,8 +35,6 @@ pub const DANGER: Color = rgb(0xef4444);
 pub const TEXT: Color = rgb(0xf1f5f9);
 pub const DIM: Color = rgb(0x94a3b8);
 
-pub const TOPO_H: i32 = 56;
-pub const RODAPE_H: i32 = 54;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Alinhamento {
@@ -72,6 +70,38 @@ impl Pintor {
     pub fn limpar(&mut self, cor: Color) {
         self.canvas.set_draw_color(cor);
         self.canvas.clear();
+    }
+
+    /// Limita o desenho a um retângulo.
+    ///
+    /// Sem isto, conteúdo rolável vaza por cima da barra superior e do rodapé —
+    /// e o defeito só aparece quando a lista é maior que a janela. `None`
+    /// devolve o clip à janela inteira.
+    pub fn clip(&mut self, area: Option<(i32, i32, i32, i32)>) {
+        match area {
+            Some((x, y, w, h)) => {
+                self.canvas.set_clip_rect(Some(Rect::new(
+                    x,
+                    y,
+                    w.max(0) as u32,
+                    h.max(0) as u32,
+                )));
+            }
+            None => self.canvas.set_clip_rect(None),
+        }
+    }
+
+    /// Cor com transparência, para o véu atrás de modais.
+    pub fn com_alfa(cor: Color, alfa: u8) -> Color {
+        Color { a: alfa, ..cor }
+    }
+
+    /// Retângulo translúcido — o véu do modal. `fill_rect` usa blending só se o
+    /// canvas estiver com `blend_mode`; o chamador liga antes quando precisa.
+    pub fn retangulo_alfa(&mut self, x: i32, y: i32, w: i32, h: i32, cor: Color) {
+        self.canvas.set_blend_mode(sdl2::render::BlendMode::Blend);
+        self.retangulo(x, y, w, h, cor);
+        self.canvas.set_blend_mode(sdl2::render::BlendMode::None);
     }
 
     pub fn retangulo(&mut self, x: i32, y: i32, w: i32, h: i32, cor: Color) {
