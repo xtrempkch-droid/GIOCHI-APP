@@ -87,10 +87,16 @@ assinatura não é conferida — a loja diz isso na abertura."#
 ///
 /// Ele **não** é assinado, e a loja avisa. Um catálogo embutido que fingisse ser
 /// o real seria a mesma mentira do `#002` que apareceu no cartão do launcher.
+///
+/// Todo item aqui é **jogo de console** (aarch64, `/user/apps`): esta loja roda
+/// no PC, mas não vende nada que rode no PC. Um título que se dissesse "para PC"
+/// seria o erro de conceito que o layout existe para evitar.
 fn catalogo_de_demonstracao() -> Catalogo {
     use giochi_loja_core::catalogo::Item;
     use giochi_loja_core::preco::{Moeda, Preco};
 
+    // Tamanhos variados de propósito: é o que dá sentido ao painel de espaço, ao
+    // "ocultar o que não cabe" e à ordenação por tamanho.
     let item = |slug: &str, titulo: &str, ano: u16, centavos: u32, desc: &str| Item {
         slug: slug.into(),
         titulo: titulo.into(),
@@ -98,7 +104,7 @@ fn catalogo_de_demonstracao() -> Catalogo {
         descricao: desc.into(),
         preco: Preco::new(centavos, Moeda::BRL),
         versao: "1.0.0".into(),
-        tamanho_bytes: 81_408,
+        tamanho_bytes: (slug.len() as u64 * 7 + centavos as u64) * 9_731,
         sha256: String::new(),
         url: format!("https://cdn.giochi.example/{slug}.giochi"),
         assinatura: String::new(),
@@ -111,7 +117,7 @@ fn catalogo_de_demonstracao() -> Catalogo {
         invalida_antes: None,
         itens: vec![
             item("arcade-volleyball", "Arcade Volleyball", 1988, 0,
-                 "Vôlei de praia em dois contra dois, port nativo em C++ e SDL2, roda no aparelho."),
+                 "Vôlei de praia em dois contra dois, port nativo em C++ e SDL2, roda no console."),
             item("pacman", "Pac-Man", 1980, 1990,
                  "Labirinto 21x21 com quatro fantasmas de perseguição distinta. Nativo em Rust."),
             item("cobrinha", "Cobrinha", 1997, 990,
@@ -125,7 +131,7 @@ fn catalogo_de_demonstracao() -> Catalogo {
             item("spacewar", "Spacewar!", 1962, 0,
                  "Dois jogadores, gravidade central e torpedos. O primeiro jogo de tela de vídeo."),
             item("neon-drift", "Neon Drift", 2024, 2990,
-                 "Corrida noturna com rastro de luz. Nativo em Rust, roda a 60 quadros no PC."),
+                 "Corrida noturna com rastro de luz. Nativo em Rust, roda a 60 quadros no console."),
             item("pong", "Pong", 1972, 0,
                  "Duas raquetes, uma bola e o placar. O mínimo que ainda é um jogo."),
             item("tetris", "Tetris", 1984, 1990,
@@ -524,10 +530,11 @@ fn main() -> Result<(), String> {
         println!(
             "{}",
             serde_json::json!({
-                "tela": format!("{:?}", estado.tela),
-                "aba": format!("{:?}", estado.aba()),
+                "modal": format!("{:?}", estado.modal),
+                "aba": format!("{:?}", estado.aba),
                 "busca": estado.busca,
                 "cursor": estado.cursor(),
+                "subaba": format!("{:?}", estado.subaba),
                 "filtro": format!("{:?}", estado.filtro),
                 "rolagem": estado.rolagem,
                 "selecao": estado.selecao,
@@ -548,8 +555,9 @@ fn main() -> Result<(), String> {
         );
     } else {
         println!(
-            "tela: {:?}  seleção: {}  {}{}",
-            estado.tela,
+            "aba: {:?}  modal: {:?}  seleção: {}  {}{}",
+            estado.aba,
+            estado.modal,
             estado.selecao,
             estado
                 .catalogo

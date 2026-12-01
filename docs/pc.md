@@ -4,6 +4,12 @@
 > run `42214382640`, commit `f12051e`, sete jobs verdes incluindo macOS e
 > Windows. Ver [o que está provado](#o-que-está-provado-e-o-que-não-está).
 
+> **O Giochi é um sistema de console portátil.** Os programas de `app/pc/` são a
+> única menção de PC neste repositório, junto com o Giochi System para x86_64
+> (que é de outro repositório). Eles rodam em Windows, macOS e Linux, e servem
+> ao **console**: empacotam, compram e entregam em `/user/apps`. Nada aqui vende
+> ou executa jogo de PC. A regra completa está no `AGENTS.md` §1.0.
+
 Quatro apps com `distribution: "host"` rodam no computador do usuário, não no
 console. Três são Python (`.pyz`): a **loja CLI** (`app/pc/store`), o **forge**
 (`app/pc/forge`) e o **painel** (`app/pc/painel`, interface web local). O quarto é

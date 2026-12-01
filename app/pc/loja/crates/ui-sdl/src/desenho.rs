@@ -9,7 +9,7 @@
 //! faixas, linha e texto. Sem toolkit, sem tema, sem layout engine — o que a
 //! loja mostra é lista, ficha e código PIX.
 
-use sdl2::pixels::Color;
+pub use sdl2::pixels::Color;
 use sdl2::rect::Rect;
 use sdl2::render::{TextureCreator, WindowCanvas};
 use sdl2::ttf::Sdl2TtfContext;
@@ -24,15 +24,22 @@ pub const fn rgb(hex: u32) -> Color {
     }
 }
 
-pub const BG: Color = rgb(0x070a12);
-pub const PANEL: Color = rgb(0x0f1621);
-pub const PANEL2: Color = rgb(0x1a2436);
-pub const LINE: Color = rgb(0x2c3b52);
-pub const ACCENT: Color = rgb(0x66c0f4);
+// A paleta segue a referência de layout da loja de PC: fundo quase preto, três
+// níveis de painel e um azul só para ação. Ela é **desta loja** e não do
+// launcher — são apps diferentes, com um ano de distância entre eles, e acoplar
+// as duas paletas faria uma mudança de tema do console repintar o PC.
+pub const BG: Color = rgb(0x0b0e14);
+pub const PANEL: Color = rgb(0x131822);
+pub const PANEL2: Color = rgb(0x1c2433);
+pub const CARD: Color = rgb(0x181f2c);
+pub const LINE: Color = rgb(0x252f42);
+pub const ACCENT: Color = rgb(0x3b82f6);
 pub const OK: Color = rgb(0x10b981);
 pub const WARN: Color = rgb(0xf59e0b);
 pub const DANGER: Color = rgb(0xef4444);
-pub const TEXT: Color = rgb(0xf1f5f9);
+/// Cor da fonte externa (itch.io), como na referência.
+pub const ROSA: Color = rgb(0xf43f5e);
+pub const TEXT: Color = rgb(0xe2e8f0);
 pub const DIM: Color = rgb(0x94a3b8);
 
 

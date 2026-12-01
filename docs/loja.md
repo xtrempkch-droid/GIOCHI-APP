@@ -35,7 +35,7 @@ loja ──▶ baixa ──▶ prepara ──▶ .giochi ──▶ /user/apps/<s
 
 | Peça | Onde roda | Estado |
 | --- | --- | --- |
-| `app/pc/loja/` — a interface | **PC** (`distribution: host`) | **escrita**: Rust + SDL2, layout de desktop, 134 testes |
+| `app/pc/loja/` — a interface | **PC** (`distribution: host`) | **escrita**: Rust + SDL2, 3 seções + modal, 142 testes |
 | `app/pc/store/` — a CLI | **PC** (`distribution: host`) | **escrita**: catálogo, espaço, sideload e cópia; 19 testes Python |
 | `app/pc/forge/` — empacotador | **PC** (`distribution: host`) | **escrito**: 58 testes Python |
 | pacote `.giochi` assinado | PC → aparelho | **funciona** (`empacotar.mjs`) |
@@ -45,96 +45,86 @@ loja ──▶ baixa ──▶ prepara ──▶ .giochi ──▶ /user/apps/<s
 O aparelho **não baixa nada** e **não compila nada**: ele extrai e executa. É o
 que mantém o rootfs pequeno e o sistema substituível.
 
-## 0.0 O layout é de PC, e isso é um requisito
+## 0.0 O Giochi **no** PC — e o layout que isso exige
 
-A loja foi desenhada, até 27/11/2026, com as medidas de um **handheld**: barra
-lateral de 208 px, cartão de 218 px, dica de 20 px no rodapé e nenhum tratamento
-de mouse. Numa janela de monitor isso lê como app de console rodando no PC —
-cabe pouca informação por tela, e o ponteiro não faz nada.
+> **Regra do projeto (`AGENTS.md` §1.0):** o Giochi é um sistema para
+> **dispositivos portáteis**. A única menção de PC são os programas de
+> `app/pc/` e o Giochi System para x86_64, de outro repositório. Deste
+> repositório, sobre o x86_64, não há o que decidir além de **resolução e
+> posição de botões** — a equipe de sistema entrega o hardware como console.
 
-O pedido foi explícito: **usar a interface web de referência como inspiração de
-layout, mantendo o app em Rust**, e sem transformá-lo num app de handheld.
+A loja não vende jogo de PC. Ela é o Giochi **no** PC: a pessoa compra, organiza
+e manda para o **console** (aarch64, `/user/apps`). O PC é a bancada; o console é
+o destino.
 
-### O que foi adotado da referência
+Isso não é detalhe de redação: a primeira versão do layout dizia, no rodapé de
+cada ficha, "PC · Linux · Windows · macOS" como se o jogo rodasse ali. Era a
+loja **do** PC. O layout foi refeito do zero.
 
-| Peça | Por quê |
-| --- | --- |
-| barra **superior** com três seções | devolve 208 px de largura ao conteúdo; é o desenho de app de desktop |
-| faixa de busca com filtros | `Todos · Grátis · Pagos · Instalados`, com contagem "N de M" |
-| grade densa (cartão ~200 px) | mais itens por tela; a arte é 3:4, proporção de capa |
-| painel de estado à direita | espaço do aparelho, instalados e licenças: é o que se confere **antes** de comprar |
-| biblioteca como **tabela** | é o que um usuário de PC espera de "meus itens" |
-| modal sobre a grade | o contexto continua visível atrás |
-
-### O que **não** foi adotado, e por quê
-
-A referência é uma propaganda de um app fictício. Nada dela é promessa deste
-repositório:
-
-- **"owned por clique"**, **"instalar em 650 ms"**, **"feed comunitário"**,
-  **"Steam"** — não existem e não foram implementados. `owned` só aparece com
-  `LicencaAssinada` na mão; a loja não se declara dona de nada.
-- **banner de destaque**: seria conteúdo inventado. A loja não tem editor, então
-  não há promoção para mostrar.
-- **Tailwind, Google Fonts, webview**: a pilha é Rust + SDL2, com desenho
-  primitivo. Um webview traria um motor de browser para dentro do app.
-
-### As três seções
+### A estrutura
 
 ```text
-Loja          grade + filtros + busca + painel do aparelho
-Biblioteca    tabela de licenças (slug · estado · ação)
-Integrações   itch.io (não conectado) e sideload (declarado)
+Loja            destaque + fontes ativas + filtros + grade de cartões
+Minha Conta     o console primeiro (dispositivo, /user, espaço, sincronizar)
+                e abaixo biblioteca / instalados / histórico de licenças
+Lojas Externas  itch.io, repositório comunitário e Steam (ponte, não binário)
 ```
 
-`Integrações` diz o estado **real**, inclusive quando é "não conectado". A
-importação do itch roda no painel (`app/pc/painel`), que guarda a chave de API;
-a loja nativa não pede credencial.
+### O que veio da referência, e o que não veio
 
-### O que o hardware de PC exige, e o código passou a fazer
+A referência de layout é uma página de loja de desktop. O que foi adotado é a
+**arquitetura de informação**; o que foi recusado é tudo o que seria promessa
+sem lastro.
+
+| Veio | Por quê |
+| --- | --- |
+| barra superior com três seções e selos de contagem | cabe em 64 px e devolve a largura toda ao conteúdo |
+| bloco de destaque com painel de fontes ao lado | diz de onde vem o catálogo **antes** de comprar |
+| faixa de filtros + seletor + busca | três controles, todos com efeito real |
+| grade de cartões 16:9 | mais itens por tela que a capa 3:4 do handheld |
+| "Minha Conta" com o console no topo | é o conceito do produto: o destino é o aparelho |
+| tabela de histórico de licenças | é o que um usuário de PC espera de "minhas compras" |
+
+| Não veio | Por quê |
+| --- | --- |
+| "owned por clique", "instalar em 650 ms", "feed comunitário", "Steam" | não existem. `owned` só com `LicencaAssinada`; a loja não se declara dona de nada |
+| banner de destaque escolhido a dedo | sem editor, é conteúdo inventado. O destaque é o **primeiro item do catálogo** |
+| filtro por origem (Giochi / itch / comunidade) | o `Item` assinado não carrega origem, e um filtro que adivinha é pior que não ter |
+| seletor de "tipo" (jogo/app) | o campo `kind` mora no `metadata.json`, não no catálogo assinado |
+| Tailwind, Google Fonts, webview | a pilha é Rust + SDL2, com desenho primitivo |
+
+No lugar das duas últimas entrou o que **é** derivável: filtro por preço e por
+"está no console" (lido do disco) e ordenação por nome, preço ou tamanho.
+
+### O que o hardware de PC exige, e o código faz
 
 | Recurso | Onde |
 | --- | --- |
 | mouse (mover, clicar, roda) | `Estado::{mouse, clique, roda}` em [`ui.rs`](../app/pc/loja/crates/ui-sdl/src/ui.rs) |
-| teclado de texto (busca, Backspace, Tab) | `Estado::{digitar, apagar}`, `Tecla::Busca` |
+| teclado de texto (Tab, Backspace) | `Estado::{digitar, apagar}`, `Tecla::Busca` |
 | rolagem com clip e indicador | `Pintor::clip`, `pc::limitar_rolagem` |
-| janela redimensionável, layout recalculado por quadro | `builder.resizable()`, `pc::colunas` |
+| janela redimensionável, página limitada a 1280 px | `builder.resizable()`, `pc::{largura_util, x0}` |
 | alvo de clique coerente com o desenho | `pc::areas_*` — **uma** geometria para os dois |
 
 ### A regra que impede repetir o erro
 
-**A mesma lista de áreas que o desenho publica é a que o clique consulta.**
-Duas geometrias separadas é o defeito que já dessincronizou o carrossel do
-launcher: a tela mostrava uma coisa e o foco estava em outra.
-
-As áreas vêm de funções puras em [`pc.rs`](../app/pc/loja/crates/ui-sdl/src/pc.rs)
-(`areas_das_abas`, `areas_dos_filtros`, `areas_da_grade`, `areas_da_biblioteca`),
-consumidas pelo desenho **e** pelos testes. E `--clique x,y` no binário exercita o
-caminho real (desenhar → acertar → agir), que é o que o CI verifica nos três
+**A mesma lista de áreas que o desenho publica é a que o clique consulta.** Duas
+geometrias separadas é o defeito que já dessincronizou o carrossel do launcher.
+As áreas vêm de funções puras em [`pc.rs`](../app/pc/loja/crates/ui-sdl/src/pc.rs),
+consumidas pelo desenho **e** pelos testes; `--clique x,y` no binário exercita o
+caminho real (desenhar → acertar → agir), e é o que o CI verifica nos três
 sistemas.
 
 ### O que não foi medido
 
-- **Nada disto foi rodado com janela de verdade**, só com
-  `SDL_VIDEODRIVER=dummy` e `--dump-frame`. O caminho de eventos do SDL (mouse,
-  roda, texto) é o mesmo que o launcher usa no aparelho, mas a loja ainda não foi
-  aberta num monitor e clicada à mão.
+- **Nada disto foi aberto numa janela de verdade**, só com
+  `SDL_VIDEODRIVER=dummy` e `--dump-frame`. O `TextInput` do SDL, em particular,
+  só existe com janela real e **não foi visto na tela**.
 - Os quadros de referência do CI são os de **1180×760**; 1600×900 e 900×620
-  foram conferidos só quanto ao número de colunas (6 e 2).
-- O foco por **TAB** e o texto digitado foram exercitados por teste unitário;
-  o `TextInput` do SDL só roda com janela real e **não foi visto na tela**.
-
-### O defeito que o CI pegou no primeiro envio
-
-Com a grade em 4 colunas e o catálogo de demonstração com **4 itens**, a
-asserção `selecao == colunas` deixou de ter sentido: `↓` da primeira linha não
-tem para onde ir, e o CI aceitou `0` como "desceu uma linha". A regra estava
-certa nos dois lados — o **dado de teste** é que não a exercitava. O catálogo de
-demonstração passou a ter 12 itens, que dão três linhas.
-
-É a mesma família do "teste que nunca falhou" (§13 do `AGENTS.md`): um teste
-que passa por falta de dado não prova nada.
-
+  foram conferidos só quanto ao número de colunas (4 e 2).
+- "Sincronizar" **não copia nada**: a mensagem diz que quem envia é o
+  `giochi-store`/painel. Copiar `.giochi` para o cartão não instala — o console
+  é que extrai.
 
 ### 0.1 A issue #9 e o relatório de alinhamento
 

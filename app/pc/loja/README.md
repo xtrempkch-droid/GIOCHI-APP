@@ -15,26 +15,41 @@ app/pc/loja/bin/giochi-loja --tamanho 1600x900 --dump-frame /tmp/q.bmp
 app/pc/loja/bin/giochi-loja --cartao /media/GIOCHI_USER --json       # instalados + espaço
 ```
 
-## O layout é de PC — e isso é requisito, não gosto
+## O Giochi **no** PC — não o Giochi **do** PC
 
-Numa janela de monitor, o desenho de handheld (barra lateral de 208 px, cartão de
-218 px, dica de 20 px, nada de mouse) lê como app de console rodando no PC. A
-referência de layout é uma loja de desktop, e o resultado é este:
+Esta loja vende jogo de **console** e entrega em `/user/apps`. Não existe, aqui,
+jogo que rode no PC: o alvo é aarch64 e o destino é o aparelho. O PC é onde a
+pessoa compra, organiza e manda para o console.
+
+Isso decide o layout. O desenho de handheld (barra lateral, cartão gigante, dica
+de 20 px, nada de mouse) lê como app de console rodando no monitor; o desenho de
+"loja de jogos de PC" lê como outra loja, que não é esta. O que a tela mostra:
 
 ```text
-┌──────────────────────────────────────────────────────────────┐
-│ GIOCHI   Loja   Biblioteca   Integrações         12 app(s)    │  56 px
-├──────────────────────────────────────────────────────────────┤
-│ [buscar…]  Todos  Grátis  Pagos  Instalados        8 de 12   │  52 px
-├──────────────────────────────────────────┬───────────────────┤
-│  grade de cartões 200×206 (rolável)      │ SEU APARELHO      │
-│                                          │ armazenamento     │
-│                                          │ instalados        │
-│                                          │ licenças          │
-├──────────────────────────────────────────┴───────────────────┤
-│ clique ou setas · Tab busca · roda rola · Q sai              │  30 px
-└──────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────┐
+│ [G] Giochi Store   Loja  Minha Conta  Lojas Externas   jogador@giochi │ 64
+│     ARM64 • Multi-Store                            ● Simulação        │
+├──────────────────────────────────────────────────────────────────────┤
+│ ┌ chamada do destaque ──────────────┐ ┌ FONTES ATIVAS ──────────┐    │
+│ │ CATÁLOGO UNIFICADO • ARM64 NATIVO │ │ Giochi Official  ok     │    │
+│ │ <título>                          │ │ itch.io      não conect.│    │
+│ │ <descrição>                       │ │ Comunidade   não conect.│    │
+│ │ [Adquirir X · R$ 14,90] [Conectar]│ │ Steam (x86_64) streaming│    │
+│ └───────────────────────────────────┘ └─────────────────────────┘    │
+├──────────────────────────────────────────────────────────────────────┤
+│ [Todos][Gratuitos][Pagos][No console]     Menor preço ▾  [ buscar… ] │ 52
+├──────────────────────────────────────────────────────────────────────┤
+│ ▤ 16:9   ▤ 16:9   ▤ 16:9      grade de 3 colunas, rolável            │
+│ título   título   título                                             │
+│ 1988 · 1.0 · aarch64 · R$ 0 · 81 KB                                  │
+├──────────────────────────────────────────────────────────────────────┤
+│ clique ou setas · Tab busca · roda do mouse rola · Q sai             │ 28
+└──────────────────────────────────────────────────────────────────────┘
 ```
+
+E "Minha Conta" é a tela que prova o conceito: o **console** vem primeiro —
+dispositivo, cartão `/user`, espaço e sincronizar — e abaixo a biblioteca, os
+instalados e o histórico de licenças.
 
 | Recurso de PC | Onde |
 | --- | --- |
@@ -173,9 +188,9 @@ ela era sobre imitar um console. Uma loja precisa de lista, texto e botão.
 | --- | --- |
 | desenha | `--dump-frame` → BMP de 3.587.254 bytes (= 1180×760×4 + 54) |
 | navega | `--teclas down,down` → seleção 2, e o BMP **difere** do primeiro |
-| o mouse acerta | `--clique 250,28` → `"tela":"Biblioteca"`; `330,28` → `Integracoes`; `620,220` → `Ficha` com `selecao:2` |
-| a grade se adapta | 1180×760 → 4 colunas · 1600×900 → 6 · 900×620 → 2 |
-| as três seções desenham | BMP de 1180×760 conferido pixel a pixel: barra `#0f1621`, sublinhado da aba ativa `#66c0f4`, campo `#1a2436`, véu do modal escurecendo o fundo |
+| o mouse acerta | `--clique 380,32` → `"aba":"Conta"`; `480,32` → `"aba":"Externas"`; `620,400` → `"modal":"Ficha"` com `selecao:1` |
+| a grade se adapta | 1180×760 → 3 colunas · 1600×900 → 4 · 900×620 → 2 |
+| as três seções desenham | quadros de 1180×760 conferidos por amostragem de pixel: barra e painéis `#131822`, destaque, faixa de filtros e grade; o véu do modal escurece o fundo |
 | build Linux | 525.456 bytes em release |
 | emite e confere licença | `cargo run --example emitir_licenca` |
 | Windows e macOS | **executado no CI** (run `42222562164`): os três desenharam quadro e navegaram |

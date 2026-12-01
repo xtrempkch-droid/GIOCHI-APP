@@ -28,15 +28,26 @@ if [ -z "${LD_LIBRARY_PATH:-}" ] && [ -d "$HOME/.cache/giochi-sdl2/root/usr/lib/
   export LD_LIBRARY_PATH
 fi
 
+# Qual binário rodar: o **mais novo**, não o "melhor" por nome.
+#
+# Preferir `release` parece óbvio e está errado: numa máquina de
+# desenvolvimento existe um release antigo ao lado de um debug recém-compilado,
+# e o wrapper passa a abrir semanas de código atrás — sem nenhuma mensagem. Foi
+# assim que `--clique` respondeu "argumento desconhecido" com o fonte já
+# mudado. `compilar-loja.sh` também roda o mais novo quando não pede
+# `--release`, e é a mesma escolha do `verificar-telas.mjs`.
+ESCOLHIDO=""
 for candidato in \
   "$RAIZ/target/release/giochi-loja" \
   "$RAIZ/target/debug/giochi-loja" \
   "$AQUI/giochi-loja"
 do
-  if [ -x "$candidato" ]; then
-    exec "$candidato" "$@"
+  [ -x "$candidato" ] || continue
+  if [ -z "$ESCOLHIDO" ] || [ "$candidato" -nt "$ESCOLHIDO" ]; then
+    ESCOLHIDO="$candidato"
   fi
 done
+[ -n "$ESCOLHIDO" ] && exec "$ESCOLHIDO" "$@"
 
 cat >&2 <<FIM
 erro: a loja ainda não foi compilada.

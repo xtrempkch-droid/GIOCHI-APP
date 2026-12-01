@@ -27,7 +27,7 @@
 | `compilar-launcher.sh --testes` | **351** Rust (185 ui-sdl + 166 core) |
 | Star Dust / launcher-teste | **189** / **95** Rust |
 | `compilar-musica.sh --testes` | **166** Rust (120 núcleo sem SDL + 46 binário) |
-| `compilar-loja.sh --testes` | **134** Rust (100 núcleo + 34 interface) |
+| `compilar-loja.sh --testes` | **142** Rust (100 núcleo + 42 interface) |
 | `testar-apps-pc.sh` | **133** Python (58 forge + **24 store** + **51 painel**) |
 | apps no catálogo do aparelho | **4** — 3 jogos (`/user/games`) + `musica` (`/opt/giochi/apps`), detectados do disco (§8) — **mais um cartão por port do PortMaster** (§6.11) |
 | idiomas da interface | **10** (os do site), padrão **inglês**, escolhidos na primeira abertura e em Config › Aparência (§6.10) |
@@ -58,11 +58,36 @@ nenhum passo manual.
 | ports do PortMaster | [`docs/portmaster.md`](docs/portmaster.md) |
 | idiomas | [`docs/idiomas.md`](docs/idiomas.md) |
 
+## 1.0 O Giochi é um sistema de **console portátil** — regra do dono, 01/12/2026
+
+```text
+Giochi = sistema para dispositivos portáteis (videogame de mão).
+A ÚNICA menção de uso em PC no projeto são duas coisas:
+  1. os programas de `app/pc/`  — rodam em Windows, macOS e Linux
+  2. o Giochi System para x86_64 — que NÃO é deste repositório
+```
+
+**Deste repositório, sobre o x86_64, não há nada a decidir além de resolução e
+posição de botões.** A equipe de sistema adapta o hardware x86_64 para que o app
+o enxergue **como um console** — mesmo launcher, mesma resolução, mesmo mapa de
+botões. Não é uma plataforma nova: é o console com outra placa.
+
+Três consequências que já produziram defeito quando ignoradas:
+
+| Se você pensou… | O correto |
+| --- | --- |
+| "a loja do PC vende jogos de PC" | a loja **Giochi no PC** vende jogos **do console** e os entrega em `/user/apps` |
+| "os apps de `app/pc/` vão para a imagem" | não vão: `distribution: host`, e o gerador de catálogo os exclui |
+| "preciso detectar hardware x86_64" | não: quem entrega o hardware como console é o sistema. Aqui só entram resolução e mapa de botões |
+
+O nome da pasta é `app/pc/` porque **onde roda** é o que a distingue; o que ela
+vende, serve e empacota continua sendo do console.
+
 ## 1. Objetivo e fronteira
 
 | Repositório | Função |
 | --- | --- |
-| **Giochi app** (este) | Apps do sistema, ferramentas de PC, arte e manifesto de requisitos |
+| **Giochi app** (este) | Apps do console, os programas de PC (`app/pc/`), arte e manifesto de requisitos |
 | **Giochi System** | Sistema Linux limpo: kernel, rootfs, boot, drivers, painel |
 | **Giochi os** | Junta sistema + apps e gera a imagem final por aparelho |
 | **repositório de jogos** | Os jogos 3D que moravam em `app/jogos/` até 14/11/2026 |
@@ -283,7 +308,7 @@ bash scripts/testar-apps-pc.sh              # 133 testes Python (forge + store +
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
 bash scripts/compilar-launcher.sh --testes  # 351 testes
-bash scripts/compilar-loja.sh --testes      # 134 testes
+bash scripts/compilar-loja.sh --testes      # 142 testes
 bash scripts/compilar-musica.sh --testes    # 166 testes (120 núcleo + 46 binário)
 bash scripts/compilar-musica.sh --clippy    # -D warnings nos dois crates
 bash scripts/compilar-musica.sh --verificar # determinismo, rotação e orçamento
@@ -339,7 +364,8 @@ número errado (§13).
   conscientemente.
 - **Licença dos apps próprios: `Proprietary`.** O comprador não pode
   redistribuir; é o que dá base para cobrar pelo binário.
-- **A loja roda no PC do usuário**, não no aparelho.
+- **A loja roda no PC do usuário**, não no aparelho — e vende jogo **de console**
+  para `/user/apps`, não jogo que rode no PC (§1.0).
 - **`app/device/` × `app/pc/` é a divisão física** (01/12/2026): o `folder` de
   cada app no `apps.json` inclui o grupo, e o `target` é validado contra
   `distribution`. Mover app entre as duas árvores exige mudar os dois — o
