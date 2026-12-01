@@ -31,7 +31,10 @@ main {
   display: grid;
   gap: 16px;
   padding: 20px 24px;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  /* `minmax(min(340px, 100%), 1fr)` e não `minmax(340px, 1fr)`: numa janela
+     estreita o `min` puro força a coluna a 340 px e a página rola na horizontal.
+     Com `min()`, a coluna cabe no que existe. */
+  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
   max-width: 1200px;
 }
 
@@ -40,7 +43,13 @@ section {
   border: 1px solid var(--linha);
   border-radius: 12px;
   padding: 18px;
+  /* Sem isto, o texto longo dentro da seção define a largura mínima dela. */
+  min-width: 0;
 }
+
+/* Tabela e lista de arquivos não cabem numa coluna de 340 px: ocupam a linha
+   inteira do grid, e não metade dela. */
+section.largo { grid-column: 1 / -1; }
 
 h2 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
 .dica { margin: 0 0 14px; color: var(--fraco); font-size: 12.5px; }
@@ -99,6 +108,13 @@ summary:hover { color: var(--texto); }
 ul.problemas { margin: 8px 0 0; padding-left: 18px; color: var(--texto2); }
 ul.problemas li { margin-bottom: 4px; }
 ul.problemas code { color: var(--acento); }
+
+/* A tabela tem sete colunas e não cabe em 480 px. Rolando **dentro** do cartão
+   ela continua legível; sem isto, ela empurra a página e o cartão do itch.io
+   (que vem depois) sai cortado. Medido em 01/12/2026: a 480 px o documento
+   passava a 607 px de largura por causa desta tabela. */
+.tabela { overflow-x: auto; }
+.tabela table { min-width: 560px; }
 
 table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--linha); }
@@ -167,3 +183,57 @@ ol.membros {
   color: var(--texto2);
   line-height: 1.6;
 }
+
+/* ── console conectado ─────────────────────────────────────────────────── */
+/* Uma lista, não uma tabela: cada caminho tem identidade, espaço e um botão,
+   e as colunas variam de tamanho entre SSH e cartão. */
+ul.consoles { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+ul.consoles li.console {
+  padding: 10px 12px;
+  background: #0b0d11;
+  border: 1px solid var(--linha);
+  border-radius: 8px;
+  min-width: 0;
+}
+ul.consoles li.console > div + div { margin-top: 2px; }
+.console-nome { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.console-nome .dica { margin: 0; }
+ul.consoles code { word-break: break-all; }
+
+/* ── itch.io: jogo → arquivos ──────────────────────────────────────────── */
+/* O nome do arquivo é **dado**, não rótulo: fica em `code` com reticências, e
+   o botão diz só "importar". Foi assim que a lista parou de empurrar o cartão
+   para fora da janela (medido em 1400 px, 01/12/2026). */
+ul.jogos { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 2px; }
+li.jogo { padding: 10px 0; border-top: 1px solid var(--linha); min-width: 0; }
+li.jogo:first-child { border-top: 0; padding-top: 4px; }
+.jogo-titulo { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.jogo-titulo strong { font-size: 13.5px; }
+li.jogo > .dica { margin: 2px 0 0; word-break: break-word; }
+
+ul.uploads { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+ul.uploads li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+/* `flex: 1 1 160px` + `min-width: 0` é o que permite a reticências aparecer:
+   sem o `min-width`, o `nowrap` do texto define a largura e nada encolhe. */
+code.arquivo {
+  flex: 1 1 160px;
+  min-width: 0;
+  padding: 3px 7px;
+  background: var(--fundo);
+  border: 1px solid var(--linha);
+  border-radius: 5px;
+  font-size: 11.5px;
+  color: var(--texto2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+ul.uploads .dica { margin: 0; white-space: nowrap; }
+details.resto { margin-top: 10px; }
+details.resto summary { margin-bottom: 6px; }

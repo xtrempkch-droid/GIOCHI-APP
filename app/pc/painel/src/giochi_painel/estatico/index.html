@@ -44,10 +44,13 @@
     </details>
   </section>
 
-  <!-- Catálogo: o caminho de quem compra. -->
-  <section>
+  <!-- Catálogo: o caminho de quem compra.
+       `largo` porque a tabela tem sete colunas — em coluna estreita ela rola
+       para fora do cartão. -->
+  <section class="largo">
     <h2>Catálogo de pacotes</h2>
-    <p class="dica">Lê os <code>.giochi</code> de uma pasta e diz quais servem.</p>
+    <p class="dica">Lê os <code>.giochi</code> de uma pasta e diz quais servem.
+    Caminho relativo conta a partir do repositório.</p>
     <div class="linha">
       <input id="origem" placeholder="pasta com .giochi" autocomplete="off">
       <button id="btn-pacotes">Listar</button>
@@ -55,8 +58,8 @@
 
     <!-- Envio: as duas formas são diferentes, e a interface diz qual instala. -->
     <div class="linha">
-      <label>Console (opcional)
-        <input id="host" placeholder="10.55.0.2 — vazio descobre sozinho" autocomplete="off">
+      <label>Console
+        <input id="host" placeholder="10.55.0.2 — vazio procura sozinho" autocomplete="off">
       </label>
       <label>Modo
         <select id="modo">
@@ -72,17 +75,23 @@
     <div id="lista" class="saida"></div>
   </section>
 
-  <!-- Destinos: onde o console aparece. -->
+  <!-- Console: dois caminhos, e a tela diz qual respondeu.
+       SSH pelo cabo (usb0, 10.55.0.2) não é o mesmo que cartão montado, e o
+       antigo "nenhum destino encontrado" cobria os dois com a mesma frase. -->
   <section>
     <h2>Console conectado</h2>
+    <p class="dica">Procura pelos dois caminhos: <strong>SSH</strong> (cabo USB ou
+    rede) e <strong>cartão/MTP</strong> montado no PC.</p>
     <div class="linha">
-      <button id="btn-destinos">Procurar</button>
+      <button id="btn-consoles">Procurar</button>
     </div>
     <div id="destinos" class="saida"></div>
   </section>
 
-  <!-- itch.io: a compra acontece lá; aqui o jogo vira `.giochi`. -->
-  <section>
+  <!-- itch.io: a compra acontece lá; aqui o jogo vira `.giochi`.
+       `largo` porque a lista traz nome de jogo, plataformas e um botão por
+       arquivo — três colunas de informação que não cabem em 340 px. -->
+  <section class="largo">
     <h2>itch.io</h2>
     <p class="dica">A compra acontece <strong>lá</strong>, na sua conta. Aqui o
     jogo que você já tem vira <code>.giochi</code> para o console. A chave é usada
@@ -110,6 +119,8 @@
   <span class="versao">localhost · sem dependência externa</span>
 </footer>
 
+<!-- O desenho do itch.io vem antes: é função pura, e o `app.js` usa `escapar` dele. -->
+<script src="/itch-render.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

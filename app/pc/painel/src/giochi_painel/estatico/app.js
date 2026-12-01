@@ -20,11 +20,9 @@ async function api(caminho, opcoes) {
   return dados;
 }
 
-function escapar(texto) {
-  return String(texto).replace(/[&<>"']/g, (c) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  })[c]);
-}
+// Uma cópia só, em `itch-render.js`: duas cópias da mesma regra divergem, e a
+// de lá é a que tem teste.
+const escapar = giochiItch.escapar;
 
 // ── aparelhos ─────────────────────────────────────────────
 async function carregarAparelhos() {
@@ -156,10 +154,12 @@ async function listarPacotes() {
           </tr>`)
         .join("");
       $("lista").innerHTML = `
-        <table>
-          <thead><tr><th>app</th><th>versão</th><th>runtime</th><th>origem</th><th>estado</th><th>sha256</th><th></th></tr></thead>
-          <tbody>${linhas}</tbody>
-        </table>
+        <div class="tabela">
+          <table>
+            <thead><tr><th>app</th><th>versão</th><th>runtime</th><th>origem</th><th>estado</th><th>sha256</th><th></th></tr></thead>
+            <tbody>${linhas}</tbody>
+          </table>
+        </div>
         <div id="envio" class="saida"></div>`;
       // Os botões nascem com o HTML: delegação no container evita religar o
       // listener a cada "Listar", que era o caminho para um handler duplicado.
@@ -230,7 +230,7 @@ async function mostrarFicha(pasta, arquivo, botao) {
 // `pasta` vem da própria resposta de `/api/pacotes`: o servidor validou que ela
 // existe e leu os pacotes de lá. Recalcular o caminho aqui criaria uma segunda
 // regra de onde os `.giochi` moram.
-async function enviar(pasta, arquivo, botao, origem) {
+async function enviar(pasta, arquivo, botao, origem, forcar = false) {
   const destino = $("envio");
   const modo = $("modo").value;
   const host = $("host").value.trim();
@@ -241,8 +241,8 @@ async function enviar(pasta, arquivo, botao, origem) {
   // conferida, a procedência não. `origem` vem da listagem — o servidor já
   // decidiu se o pacote é da loja ou sideload, e repetir a conta aqui criaria
   // uma segunda regra para a mesma pergunta.
-  let aceitar = false;
-  if (origem !== "loja") {
+  let aceitar = forcar;
+  if (!forcar && origem !== "loja") {
     aceitar = confirm(
       `${arquivo} não tem assinatura (conteúdo de terceiro).\n\n` +
       "Instalar assim mesmo? A estrutura do pacote será conferida; a procedência não."
@@ -263,11 +263,38 @@ async function enviar(pasta, arquivo, botao, origem) {
       ? `<div class="dica" style="margin:6px 0 0">código ${r.codigo}</div>
          <pre class="mono saida-comando">${escapar(r.saida || r.erro || "(sem saída)")}</pre>`
       : `<div class="dica" style="margin:6px 0 0">${escapar(r.detalhe || "")}</div>`;
+    // ## "não enviado" por causa da chave não é beco sem saída
+    //
+    // O caso mais comum medido em 01/12/2026: pacote assinado com a chave do
+    // **PC** (é o que `empacotar.mjs` gera) chegando a um console que confere
+    // com `/etc/giochi/loja-publica.pem`. A lista mostra `origem: loja` porque
+    // o `.sig` existe; o console recusa porque a chave é outra.
+    //
+    // A saída não é esconder a recusa: é mostrar o fato e oferecer a decisão,
+    // nomeando o que se perde. Quem instala assume que a procedência não foi
+    // verificada.
+    const falhouAssinatura = !r.ok && !forcar &&
+      /assinatura|manifesto/i.test(`${r.saida || ""} ${r.erro || ""}`);
+    const forcarBotao = falhouAssinatura
+      ? `<div style="margin-top:8px">
+           <button class="mini" id="forcar-envio">enviar assim mesmo</button>
+           <span class="dica" style="margin-left:8px">a estrutura já foi conferida;
+           a procedência (<em>quem</em> assinou) não será</span>
+         </div>`
+      : "";
+
     destino.innerHTML = `
       <div class="veredito ${classe}">
         <strong>${r.ok ? "enviado" : "não enviado"}</strong> — ${escapar(r.modo)}
         ${detalhe}
+        ${forcarBotao}
       </div>`;
+    if (falhouAssinatura) {
+      $("forcar-envio").addEventListener("click", (ev) => {
+        ev.preventDefault();
+        enviar(pasta, arquivo, botao, origem, true);
+      });
+    }
     status(r.ok ? "enviado" : "erro no envio", r.ok ? "" : "erro-min");
   } catch (e) {
     destino.innerHTML = `<div class="veredito erro"><strong>erro</strong>
@@ -278,33 +305,83 @@ async function enviar(pasta, arquivo, botao, origem) {
   }
 }
 
-// ── destinos ──────────────────────────────────────────────
-async function procurarDestinos() {
-  $("btn-destinos").disabled = true;
+// ── console conectado ─────────────────────────────────────
+//
+// ## Dois caminhos, e a tela antiga só conhecia um
+//
+// `/api/destinos` responde "onde eu copio arquivos": cartão montado ou MTP. Com
+// o console ligado no cabo, ele aparece como **rede** (`usb0`, 10.55.0.2) e não
+// como volume — então a tela dizia "nenhum console visível" com o aparelho
+// respondendo a meio segundo de distância (medido em 01/12/2026).
+//
+// `/api/consoles` devolve os dois, mais o estado do cabo. O botão "usar" leva o
+// endereço para o campo de envio: descobrir e digitar de novo era o passo em
+// que o usuário errava o IP.
+async function procurarConsoles() {
+  const botao = $("btn-consoles");
+  botao.disabled = true;
   status("procurando o console…");
   try {
-    const r = await api("/api/destinos");
-    if (!r.destinos.length) {
-      $("destinos").innerHTML = `<p class="vazio">nenhum console visível.
-        Coloque o cartão no leitor, ou ligue o aparelho com o cabo USB de dados.</p>`;
-    } else {
-      $("destinos").innerHTML = `
-        <table>
-          <thead><tr><th>tipo</th><th>caminho</th><th>livre</th></tr></thead>
-          <tbody>${r.destinos
-            .map((d) => `<tr><td>${escapar(d.tipo)}</td><td class="mono">${escapar(d.caminho)}</td>` +
-                        `<td class="mono">${escapar(d.livre || "—")}</td></tr>`)
-            .join("")}</tbody>
-        </table>
-        <p class="dica">o livre é o da <strong>partição de dados</strong> (<code>/user</code>),
-        não o do sistema: são devices diferentes e instalar consome a p3</p>`;
-    }
-    status(`${r.destinos.length} destino(s)`);
+    const r = await api("/api/consoles");
+
+    const ssh = r.consoles.map((c) => `
+      <li class="console">
+        <div class="console-nome">
+          <strong>${escapar(c.device_name || c.device)}</strong>
+          <span class="dica">${escapar(c.device)} · ${escapar(c.arch || "?")}</span>
+        </div>
+        <div class="dica">SSH <code>${escapar(c.usuario)}@${escapar(c.host)}</code>
+          · build <code>${escapar((c.build || "?").slice(0, 12))}</code>
+          · <span class="${c.launcher ? "ok-min" : "aviso-min"}">${
+            c.launcher ? "launcher rodando" : "launcher parado"}</span></div>
+        <div class="dica">dados: <strong>${escapar(c.livre || "—")}</strong> livres
+          de ${escapar(c.total || "—")}</div>
+        <button class="mini" data-usar="${escapar(c.host)}">usar este console</button>
+      </li>`).join("");
+
+    const cartoes = r.cartoes.map((d) => `
+      <li class="console">
+        <div class="console-nome"><strong>${escapar(d.tipo)}</strong>
+          <span class="dica">montado no PC</span></div>
+        <div class="mono dica">${escapar(d.caminho)}</div>
+        <div class="dica">dados: <strong>${escapar(d.livre || "—")}</strong> livres</div>
+      </li>`).join("");
+
+    const cabo = r.cabo || {};
+    const estadoCabo = cabo.conectado === true
+      ? `<span class="ok-min">cabo conectado</span> — <code>${escapar(cabo.endereco)}</code>`
+      : cabo.conectado === false
+        ? `<span class="aviso-min">cabo não conectado</span> — ${escapar(cabo.detalhe)}`
+        : `<span class="dica">${escapar(cabo.detalhe || "estado do cabo desconhecido")}</span>`;
+
+    const vazio = !r.consoles.length && !r.cartoes.length;
+    $("destinos").innerHTML = `
+      <p class="dica" style="margin-bottom:10px">${estadoCabo}</p>
+      ${vazio ? `<p class="vazio">nenhum console respondeu.
+        Endereços tentados: <code>${escapar((r.tentados || []).join(", ") || "—")}</code>.
+        Confira o cabo e, se o console estiver em outra rede, digite o IP em
+        “Console” acima.</p>` : ""}
+      ${ssh ? `<ul class="consoles">${ssh}</ul>` : ""}
+      ${cartoes ? `<ul class="consoles">${cartoes}</ul>` : ""}
+      ${r.consoles.length ? `<p class="dica" style="margin-top:10px">o espaço é o da
+        <strong>partição de dados</strong> (<code>/user</code>), não o do sistema:
+        são devices diferentes e instalar consome a p3</p>` : ""}`;
+
+    $("destinos").querySelectorAll("[data-usar]").forEach((b) => {
+      b.addEventListener("click", () => {
+        $("host").value = b.dataset.usar;
+        $("modo").value = "ssh";
+        status(`console ${b.dataset.usar} selecionado`);
+        $("host").scrollIntoView({ block: "center" });
+        $("host").focus();
+      });
+    });
+    status(`${r.consoles.length} console(s) por SSH, ${r.cartoes.length} por cartão`);
   } catch (e) {
     $("destinos").innerHTML = `<p class="erro-min">${escapar(e.message)}</p>`;
     status("erro", "erro-min");
   } finally {
-    $("btn-destinos").disabled = false;
+    botao.disabled = false;
   }
 }
 
@@ -326,13 +403,14 @@ async function lerItch() {
       body: JSON.stringify({ api_key: chave, buscar_uploads: true }),
     });
     const ok = r.importaveis
-      .map((j) => `<li><strong>${escapar(j.titulo)}</strong>
-        <span class="dica">— ${j.uploads.length} arquivo(s)</span>
-        ${j.uploads.map((u) => `
-          <button class="mini" data-itch="${u.id}"
-                  data-titulo="${escapar(j.titulo)}"
-                  data-arquivo="${escapar(u.arquivo)}"
-                  title="arquitetura inferida do nome: ${escapar(u.arquitetura || "desconhecida")}">Importar ${escapar(u.arquivo)}${u.arquitetura && u.arquitetura !== "desconhecida" ? ` · ${escapar(u.arquitetura)}` : ""}</button>`).join(" ")}
+      .map((j) => `<li class="jogo">
+        <div class="jogo-titulo"><strong>${escapar(j.titulo)}</strong></div>
+        <ul class="uploads">${j.uploads.map((u) => `<li>
+            <code class="arquivo" title="${escapar(u.arquivo)}">${escapar(u.arquivo)}</code>
+            <button class="mini" data-itch="${u.id}"
+                    data-titulo="${escapar(j.titulo)}"
+                    title="a arquitetura é conferida no ELF baixado, não no nome">importar</button>
+          </li>`).join("")}</ul>
       </li>`)
       .join("");
     // `(lista || []).map(...)`: sem os parênteses o `.map` gruda no `[]` e o
@@ -345,10 +423,10 @@ async function lerItch() {
       <div class="veredito ok">
         <strong>${r.importaveis.length}</strong> de ${r.total} jogo(s) com build
         para Linux${r.truncada ? " (lista truncada pelo limite de páginas)" : ""}
-        <div class="dica">a API do itch.io não informa arquitetura; o rótulo ao
-        lado do arquivo é <em>pista</em> tirada do nome — confira antes de mandar
-        para o console</div>
-        ${ok ? `<ul class="problemas">${ok}</ul>` : ""}
+        <div class="dica">a arquitetura mostrada aqui vem do nome do arquivo. Quem
+        decide é o <strong>ELF baixado</strong>: binário que não for aarch64 é
+        recusado antes de virar cartão</div>
+        ${ok ? `<ul class="jogos">${ok}</ul>` : ""}
       </div>
       ${sem ? `<details style="margin-top:8px"><summary>
         ${sem.length} sem build Linux — não abrem no console</summary>
@@ -395,34 +473,9 @@ async function lerColecoes() {
       return status("sem coleções", "erro-min");
     }
 
-    const blocos = r.colecoes.map((c) => {
-      const jogos = c.jogos.map((j) => {
-        const botoes = j.uploads.length
-          ? j.uploads.map((u) => `<button class="mini" data-itch="${u.id}"
-                  data-titulo="${escapar(j.titulo)}"
-                  title="arquitetura pelo nome: ${escapar(u.arquitetura || "desconhecida")}; o veredito é o ELF lido no download">importar ${escapar(u.arquivo)}</button>`).join(" ")
-          : `<span class="dica">sem upload Linux listado — baixe pela página do jogo</span>`;
-        return `<li><strong>${escapar(j.titulo)}</strong>
-          <span class="dica">— ${escapar(j.plataformas.join(", "))}</span>
-          <div style="margin-top:4px">${botoes}</div></li>`;
-      }).join("");
-      const resto = [
-        ...c.sem_arm64.map((j) => `<li class="dica">${escapar(j.titulo)} — sem build ARM64</li>`),
-        ...c.nao_varridos.map((j) => `<li class="dica">${escapar(j.titulo)} — o itch.io não escaneou (não é "sem ARM64")</li>`),
-      ].join("");
-      return `<div class="veredito ok">
-        <strong>${escapar(c.titulo)}</strong>
-        <span class="dica">— ${c.jogos.length} com ARM64 de ${c.total}</span>
-        ${jogos ? `<ul class="problemas">${jogos}</ul>` : '<div class="dica">nenhum jogo com build ARM64 de Linux</div>'}
-        ${resto ? `<details style="margin-top:6px"><summary class="dica">o resto da coleção</summary><ul class="problemas">${resto}</ul></details>` : ""}
-      </div>`;
-    }).join("");
-
-    $("itch-lista").innerHTML = `<div class="veredito ok">
-      <strong>${r.total_arm64}</strong> jogo(s) com build ARM64 em ${r.colecoes.length} coleção(ões)
-      <div class="dica">o rótulo do botão vem do nome do arquivo; quem decide é o
-      ELF lido no download — binário que não for aarch64 é recusado antes de
-      virar cartão</div></div>${blocos}`;
+    // O desenho é função pura (`itch-render.js`): o teste roda com a resposta
+    // real da API, sem navegador e sem chave.
+    $("itch-lista").innerHTML = giochiItch.htmlColecoes(r);
     $("itch-lista").querySelectorAll("[data-itch]").forEach((b) => {
       b.addEventListener("click", () => importar(b));
     });
@@ -490,7 +543,7 @@ async function importar(botao) {
 $("btn-classificar").addEventListener("click", classificar);
 $("btn-empacotar").addEventListener("click", empacotar);
 $("btn-pacotes").addEventListener("click", listarPacotes);
-$("btn-destinos").addEventListener("click", procurarDestinos);
+$("btn-consoles").addEventListener("click", procurarConsoles);
 $("btn-itch").addEventListener("click", lerItch);
 $("btn-itch-colecoes").addEventListener("click", lerColecoes);
 // Enter no campo do projeto classifica: é o uso mais frequente.
@@ -501,4 +554,11 @@ $("origem").addEventListener("keydown", (e) => {
   if (e.key === "Enter") listarPacotes();
 });
 
+// O console é a primeira pergunta de quem abre o painel — e a resposta cabe em
+// meio segundo (SSH em 10.55.0.2). Procurar sozinho evita o passo em que o
+// usuário conclui "não detecta" porque não clicou.
 carregarAparelhos();
+procurarConsoles();
+$("host").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") procurarConsoles();
+});

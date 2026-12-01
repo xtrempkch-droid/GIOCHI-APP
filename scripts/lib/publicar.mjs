@@ -238,7 +238,15 @@ export function verificar(pacote, manifesto, chavePublicaPem, assinaturaBytes) {
       erros.push(`assinatura com ${bruta.length} bytes; Ed25519 tem 64`);
     } else {
       assinaturaOk = verificaAssinatura(null, pacote, publica, bruta);
-      if (!assinaturaOk) erros.push("assinatura Ed25519 não confere — pacote adulterado ou chave errada");
+      // Duas causas, e a ordem importa para quem lê: chave errada é de longe a
+      // mais comum (o pacote foi assinado no PC e o console confere com a
+      // chave dele), e "adulterado" assusta sem dizer o que fazer.
+      if (!assinaturaOk) {
+        erros.push(
+          "assinatura Ed25519 não confere — o pacote foi assinado com outra chave " +
+            "(a do PC, por exemplo) ou foi alterado depois de assinado",
+        );
+      }
     }
   } catch (e) {
     erros.push(`não consegui verificar a assinatura: ${e.message}`);

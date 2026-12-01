@@ -126,11 +126,35 @@ def empacotar(projeto: str, saida: str, chave: str | None = None) -> dict[str, A
     }
 
 
+def _resolver(caminho: str) -> Path:
+    """Caminho relativo é do **repositório**, não do diretório de onde o painel subiu.
+
+    ## O defeito que isto conserta, medido em 01/12/2026
+
+    O painel é aberto pelo `app/pc/painel/bin/giochi-painel`, e quem clica
+    "Listar" digitando `dist/pacotes` espera o `dist/` do repositório. Mas
+    `Path("dist/pacotes")` resolve contra o **cwd do processo**: iniciado de
+    `~/Downloads`, o mesmo texto procurava `~/Downloads/dist/pacotes` e a tela
+    dizia "pasta não encontrada" — com a pasta existindo, ao lado do código.
+
+    A regra: absoluto fica como está; relativo passa a valer a partir da raiz do
+    repositório quando ela existe. Sem repositório (`.pyz`), só resta o cwd, e
+    aí ele é a resposta honesta.
+    """
+    p = Path(caminho).expanduser()
+    if p.is_absolute():
+        return p
+    raiz = raiz_do_repo()
+    return (raiz / p) if raiz is not None else p
+
+
 def pacotes(origem: str) -> dict[str, Any]:
     """Lista os `.giochi` de uma pasta, com o veredito de cada um."""
-    pasta = Path(origem).expanduser()
+    pasta = _resolver(origem)
     if not pasta.is_dir():
-        raise ErroDeAcao(f"pasta não encontrada: {origem}")
+        # O caminho **resolvido** aparece: "não encontrada: dist/pacotes" não
+        # distingue "errei o nome" de "o painel está procurando em outro lugar".
+        raise ErroDeAcao(f"pasta não encontrada: {origem} (procurei em {pasta})")
 
     itens = []
     for pacote in varrer(pasta):
@@ -855,12 +879,214 @@ def raiz_do_repo() -> Path | None:
 
 
 def _pacote_giochi(caminho: str) -> Path:
-    p = Path(caminho).expanduser()
+    p = _resolver(caminho)
     if p.suffix != ".giochi":
         raise ErroDeAcao(f"não é um pacote .giochi: {caminho}")
     if not p.is_file():
-        raise ErroDeAcao(f"pacote não encontrado: {caminho} (resolvido para {p.resolve()})")
+        raise ErroDeAcao(f"pacote não encontrado: {caminho} (resolvido para {p})")
     return p
+
+
+#: Marcador entre as seções da sonda. Texto de controle próprio porque a saída
+#: é lida e não interpretada: `\x00` some em alguns transportes e `---` aparece
+#: em mensagem de erro do shell.
+_MARCA_SONDA = "@@GIOCHI@@"
+
+#: O que se pergunta ao console. Uma linha, `sh` puro, sem `jq`/`python` no
+#: aparelho: o que existe lá é BusyBox.
+_SONDA = (
+    "cat /etc/giochi/build-info.txt 2>/dev/null; echo '" + _MARCA_SONDA + "'; "
+    "uname -m 2>/dev/null; echo '" + _MARCA_SONDA + "'; "
+    "df -Pk /user 2>/dev/null | tail -1; echo '" + _MARCA_SONDA + "'; "
+    "pidof giochi-launcher 2>/dev/null || echo 0"
+)
+
+
+def _interpretar_sonda(saida: str) -> dict[str, Any] | None:
+    """Lê a resposta do console; `None` quando a resposta não é de um Giochi.
+
+    Puro de propósito: tudo o que dá errado na descoberta é **formato** —
+    `df` que muda de coluna, build-info de imagem velha, `pidof` ausente — e
+    isso se testa sem aparelho na mesa.
+
+    A identidade vem do `build-info.txt`, não do `hostname`: o nome do aparelho
+    muda com a imagem (já foi `giochi-system-x55` e `giochi-r35s`), e o arquivo
+    é o contrato escrito em `AGENTS.md` §12.
+    """
+    partes = saida.split(_MARCA_SONDA)
+    if len(partes) < 4:
+        return None
+
+    info: dict[str, str] = {}
+    for linha in partes[0].splitlines():
+        if "=" in linha:
+            chave, _, valor = linha.partition("=")
+            info[chave.strip()] = valor.strip()
+    # `device=` é o que distingue o aparelho de um SSH que respondeu outra
+    # coisa (roteador, PC, container): sem esta chave não há console.
+    if not info.get("device"):
+        return None
+
+    arquitetura = partes[1].strip() or info.get("arch", "")
+    livre = total = None
+    campos = partes[2].split()
+    # `df -Pk`: sistema, blocos de 1K, usados, disponíveis, %, ponto.
+    if len(campos) >= 4 and campos[3].isdigit():
+        livre = int(campos[3]) * 1024
+        if campos[1].isdigit():
+            total = int(campos[1]) * 1024
+
+    launcher = partes[3].strip()
+    return {
+        "device": info.get("device", ""),
+        "device_name": info.get("device_name") or info.get("device", ""),
+        "build": info.get("version", ""),
+        "commit": info.get("commit", ""),
+        "arch": arquitetura,
+        "livre_bytes": livre,
+        "total_bytes": total,
+        "launcher": launcher not in ("", "0"),
+    }
+
+
+def _candidatos_de_host(host: str | None) -> list[str]:
+    """Os endereços a sondar, na ordem — o mesmo contrato do `aparelho.sh`.
+
+    `GIOCHI_DEVICE` primeiro porque é o que o usuário escolheu; depois
+    `GIOCHI_CANDIDATOS` (o que os scripts usam) e por fim o IP fixo do `usb0`,
+    que responde em menos de um segundo quando o cabo está plugado.
+
+    A varredura da /24 **não** está aqui: ela leva o tempo de uma rede inteira e
+    este pedido sai de um clique. Quem precisa varrer usa
+    `bash scripts/aparelho.sh procurar`, que já faz isso com paralelismo.
+    """
+    lista: list[str] = []
+    for bruto in (
+        host or "",
+        os.environ.get("GIOCHI_DEVICE", ""),
+        os.environ.get("GIOCHI_CANDIDATOS", ""),
+        "10.55.0.2",
+    ):
+        for item in bruto.replace(",", " ").split():
+            if item and item not in lista:
+                lista.append(item)
+    return lista
+
+
+def _procurar_console(host: str, tempo: float = 3.0) -> dict[str, Any] | None:
+    """Uma tentativa de SSH, com a mesma postura dos scripts do repositório."""
+    comando = [
+        "ssh",
+        "-o", "BatchMode=yes",
+        "-o", "StrictHostKeyChecking=no",
+        "-o", "ConnectTimeout=3",
+        "-o", f"ServerAliveInterval={max(int(tempo), 1)}",
+        f"root@{host}",
+        _SONDA,
+    ]
+    try:
+        r = subprocess.run(comando, capture_output=True, text=True, timeout=tempo + 12)
+    except FileNotFoundError:
+        raise ErroDeAcao(
+            "não achei o `ssh` no PATH — sem ele o painel não alcança o console "
+            "pelo cabo. Instale o cliente OpenSSH (no Windows, Recurso Opcional)."
+        ) from None
+    except subprocess.TimeoutExpired:
+        return None
+    if r.returncode != 0:
+        return None
+    dados = _interpretar_sonda(r.stdout or "")
+    if dados is None:
+        return None
+    return {"host": host, "usuario": "root", **dados}
+
+
+def consoles(host: str | None = None) -> dict[str, Any]:
+    """Onde o console está: pelo **cabo/rede (SSH)** e pelo **cartão/MTP**.
+
+    ## Por que SSH, e por que a seção anterior mentia
+
+    `destinos()` responde "onde eu posso copiar arquivos": cartão montado ou MTP
+    pelo gvfs. Com o X55 ligado no cabo USB, ele **não** aparece como volume —
+    o cabo do console dá uma interface de rede (`usb0`, 10.55.0.2) e o MTP só
+    sobe se o aparelho exportar o volume. Medido em 01/12/2026: aparelho
+    acessível por `ssh` em 0,5 s e a tela dizendo "nenhum destino encontrado".
+
+    Aqui os dois caminhos são reportados **separados**, com o fato medido em
+    cada um. "Não achei" deixa de ser uma frase só.
+
+    `cabo` diz se existe uma interface do PC na faixa 10.55.0.0/24 — é o que
+    separa "o cabo não está conectado" de "está conectado e o console não
+    respondeu". Sem esse dado, o usuário confere o cabo duas vezes à toa.
+    """
+    achados: list[dict[str, Any]] = []
+    tentados: list[str] = []
+    for candidato in _candidatos_de_host(host):
+        tentados.append(candidato)
+        if any(c["host"] == candidato for c in achados):
+            continue
+        console = _procurar_console(candidato)
+        if console is not None:
+            achados.append(console)
+
+    cartoes = []
+    for d in destino_mod.todos():
+        livre, total = destino_mod.espaco_livre(d.caminho)
+        cartoes.append({
+            "caminho": str(d.caminho),
+            "tipo": d.tipo,
+            "livre": destino_mod.bytes_legivel(livre),
+            "livre_bytes": livre,
+            "total_bytes": total,
+        })
+
+    return {
+        "consoles": [
+            {
+                **c,
+                "livre": destino_mod.bytes_legivel(c["livre_bytes"])
+                if c["livre_bytes"] is not None
+                else "",
+                "total": destino_mod.bytes_legivel(c["total_bytes"])
+                if c["total_bytes"] is not None
+                else "",
+            }
+            for c in achados
+        ],
+        "cartoes": cartoes,
+        "cabo": _estado_do_cabo(),
+        "tentados": tentados,
+    }
+
+
+def _estado_do_cabo() -> dict[str, Any]:
+    """Se o PC tem endereço na faixa do `usb0` — o cabo do console.
+
+    Lido do `ip` quando ele existe. Sem `ip` (Windows, macOS), o campo fica
+    `None` e a tela **não afirma** nada: `None` não é "cabo fora".
+    """
+    try:
+        r = subprocess.run(
+            ["ip", "-4", "-o", "addr", "show"], capture_output=True, text=True, timeout=5
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return {"conectado": None, "endereco": "", "detalhe": "sem o comando `ip` para conferir"}
+    if r.returncode != 0:
+        return {"conectado": None, "endereco": "", "detalhe": "o `ip` não respondeu"}
+    for linha in (r.stdout or "").splitlines():
+        # "3: enx0247494f4348    inet 10.55.0.1/24 brd ... scope global"
+        campos = linha.split()
+        if len(campos) >= 4 and campos[2] == "inet" and campos[3].startswith("10.55.0."):
+            return {
+                "conectado": True,
+                "endereco": f"{campos[1]} {campos[3]}",
+                "detalhe": "interface do cabo do console no PC",
+            }
+    return {
+        "conectado": False,
+        "endereco": "",
+        "detalhe": "nenhuma interface do PC na faixa 10.55.0.0/24 (cabo usb não conectado)",
+    }
 
 
 def enviar(

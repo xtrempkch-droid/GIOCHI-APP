@@ -116,16 +116,22 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         query = parse_qs(url.query)
         try:
-            if url.path in ("/", "/index.html"):
-                self._arquivo("index.html")
-            elif url.path == "/app.js":
-                self._arquivo("app.js")
-            elif url.path == "/estilo.css":
-                self._arquivo("estilo.css")
+            # Três estáticos, e a lista é explícita de propósito: servir um
+            # diretório inteiro a partir de `/` transformaria o painel num
+            # servidor de arquivos do repositório. Um arquivo novo **precisa**
+            # entrar aqui — e o custo de esquecer é uma página sem estilo ou sem
+            # desenho, que o teste `estaticos_sao_servidos` pega.
+            if url.path in ("/", "/index.html", "/app.js", "/estilo.css", "/itch-render.js"):
+                self._arquivo(url.path.lstrip("/") or "index.html")
             elif url.path == "/api/aparelhos":
                 self._json(200, {"aparelhos": acoes.aparelhos()})
             elif url.path == "/api/destinos":
                 self._json(200, acoes.destinos())
+            elif url.path == "/api/consoles":
+                # Um clique, dois caminhos: SSH (cabo/rede) e cartão/MTP.
+                # Devolver os dois juntos evita a tela dizer "nada encontrado"
+                # com o console respondendo a 0,5 s de distância.
+                self._json(200, acoes.consoles((query.get("host") or [None])[0]))
             elif url.path == "/api/pacotes":
                 origem = (query.get("origem") or [""])[0]
                 self._json(200, acoes.pacotes(origem))

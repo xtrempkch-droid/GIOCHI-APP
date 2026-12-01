@@ -123,12 +123,26 @@ function principal() {
   } else {
     // Os bytes vem do arquivo que o manifesto aponta. Ler o `.sig` aqui, e nao
     // dentro de `verificar`, mantem a verificacao pura e testavel com buffers.
-    const caminhoSig = manifesto?.signature
+    // O manifesto **nomeia** o `.sig` (`"signature": "x.giochi.sig"`). O
+    // formato antigo gravava a assinatura em base64 ali dentro — 89 caracteres
+    // no campo que deveria ser um nome de arquivo. Isso existe em `dist/` de
+    // rodadas antigas, e o sintoma era `assinatura ausente: DWFc0Wv74y...`,
+    // que não diz a ninguém o que fazer.
+    const assinaturaEmbutida = typeof manifesto?.signature === "string" &&
+      !manifesto.signature.endsWith(".sig");
+    const caminhoSig = manifesto?.signature && !assinaturaEmbutida
       ? join(dirname(opcoes.pacote), manifesto.signature)
       : `${opcoes.pacote}.sig`;
     let bytesSig = null;
     if (existsSync(caminhoSig)) bytesSig = readFileSync(caminhoSig);
     assinatura = verificar(pacote, manifesto, chave, bytesSig);
+    if (assinaturaEmbutida) {
+      erros.push(
+        "o manifesto guarda a assinatura em base64, no formato antigo — o campo " +
+          "`signature` deve ser o **nome** do arquivo .sig. Reempacote com " +
+          "`node scripts/empacotar.mjs`",
+      );
+    }
     erros.push(...assinatura.erros);
   }
 
@@ -168,6 +182,28 @@ function principal() {
   if (metadata) {
     console.log(`  app: ${metadata.title ?? "?"} ${metadata.version ?? "?"} (${metadata.runtime ?? "?"})`);
   }
+  // ## Com `--aceitar-sideload`, o que falha na **assinatura** é aviso
+  //
+  // O usuário já disse que aceita conteúdo sem procedência verificada. Manter a
+  // recusa aqui deixava a opção inútil para o caso mais comum: pacote assinado
+  // com a **chave do PC** (é o que `empacotar.mjs` gera) chegando a um console
+  // que confere com `/etc/giochi/loja-publica.pem`.
+  //
+  // O que **não** vira aviso: sha256 e tamanho. Assinatura errada é procedência;
+  // bytes errados são corrupção, e instalar isso é entregar um app quebrado com
+  // o selo de "aceito".
+  if (opcoes.aceitarSideload && assinatura && !assinatura.assinaturaOk) {
+    const deAssinatura = (e) => /assinatura|manifesto nao declara|não consegui verificar/i.test(e);
+    const movidos = erros.filter(deAssinatura);
+    for (const m of movidos) {
+      erros.splice(erros.indexOf(m), 1);
+      avisos.push(
+        `ASSINATURA NÃO CONFERE (aceito por --aceitar-sideload): ${m}. ` +
+          "A estrutura foi conferida; a procedência NÃO",
+      );
+    }
+  }
+
   console.log(`  sha256: ${assinatura?.sha256 ?? "—"}`);
   console.log(`  chave pública: ${caminhoChave ?? "AUSENTE"}`);
   for (const a of avisos) console.log(`  AVISO: ${a}`);

@@ -23,12 +23,12 @@
 | --- | --- |
 | apps em `app/apps.json` | **8**: `launcher`, `launcher-teste`, `launcher-star-dust` (imagem, tema) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
 | `validate-app.mjs --all` | **8 válidos** (1 em scaffold: `launcher-teste`) |
-| `tests/run-all.mjs` | **241/241** JS |
+| `tests/run-all.mjs` | **253/253** JS |
 | `compilar-launcher.sh --testes` | **351** Rust (185 ui-sdl + 166 core) |
 | Star Dust / launcher-teste | **189** / **95** Rust |
 | `compilar-musica.sh --testes` | **166** Rust (120 núcleo sem SDL + 46 binário) |
 | `compilar-loja.sh --testes` | **147** Rust (100 núcleo + 47 interface) |
-| `testar-apps-pc.sh` | **146** Python (58 forge + 28 store + **60 painel**) |
+| `testar-apps-pc.sh` | **157** Python (58 forge + 28 store + **71 painel**) |
 | apps no catálogo do aparelho | **4** — 3 jogos (`/user/games`) + `musica` (`/opt/giochi/apps`), detectados do disco (§8) — **mais um cartão por port do PortMaster** (§6.11) |
 | idiomas da interface | **10** (os do site), padrão **inglês**, escolhidos na primeira abertura e em Config › Aparência (§6.10) |
 | ports do PortMaster | **listados na aba Apps** desde 26/11/2026 (§6.11): `/user/ports` → cartão em `/user/apps`, lançado por `giochi-ports --rodar`; a **loja** tem cartão próprio (`portmaster`, `--liberar-drm`) |
@@ -207,7 +207,7 @@ schemas/                   # metadata.schema.json + forge.schema.json
 # `aparelho.sh diagnostico` diz na linha `user/dados:` qual dos dois mundos é.
 
 scripts/                   # validador, empacotadores, ferramentas do aparelho e de issue
-tests/                     # 241 testes JS + suites Python de forge, store e painel
+tests/                     # 253 testes JS + suites Python de forge, store e painel
 docs/                      # 29+ páginas (inclui idiomas.md, portmaster.md, historico/)
 .github/workflows/         # validate.yml, pc-apps.yml, loja.yml
 ```
@@ -334,8 +334,8 @@ Detalhe de cada campo e o motivo:
 ```bash
 node scripts/validate-app.mjs --all         # valida todos
 node scripts/validate-app.mjs app/pc/loja      # valida um
-node tests/run-all.mjs                      # 241 testes JS (lista vem de readdir)
-bash scripts/testar-apps-pc.sh              # 146 testes Python (forge + store + painel)
+node tests/run-all.mjs                      # 253 testes JS (lista vem de readdir)
+bash scripts/testar-apps-pc.sh              # 157 testes Python (forge + store + painel)
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
 bash scripts/compilar-launcher.sh --testes  # 351 testes
@@ -986,6 +986,10 @@ armadilha aqui; o caso completo em
 | dois nomes para a mesma API | a v1 não informa arquitetura; a **v2** informa (`scanned_platforms`). Concluir pela v1 que "não existe em lugar nenhum" quase virou projeto |
 | endpoint que parece "a minha biblioteca" | `/my-games` devolve o que a conta **publica**; para quem só joga, `{}` — e não é chave sem escopo. A API não enumera compras: o que ela enumera é coleção |
 | `cp -a` no cartão | tenta preservar **dono** e o cartão recusa (`can't preserve ownership`); o `cp` copia mesmo assim, mas o ruído fez uma instalação boa ser anunciada como FALHA. `cp -R` + veredito em **linha** com prefixo |
+| "não achei o console" com dois caminhos | cartão/MTP é **arquivo**; o cabo do console é **rede** (`usb0`, 10.55.0.2). Medido: ssh em 0,5 s e o painel dizendo "nenhum destino encontrado". Pergunte aos dois e diga qual respondeu |
+| cwd não é o diretório do repositório | `Path("dist/pacotes")` resolve contra onde o processo subiu: aberto de `~/Downloads`, "pasta não encontrada" com a pasta ao lado do código. Relativo é do repositório; a mensagem de erro diz onde se procurou |
+| static novo que ninguém serve | o painel tem lista **explícita** de estáticos; um `.js` novo esquecido ali dá 404 e a página quebra no primeiro clique. O teste de estáticos tem de citar todo arquivo que o HTML carrega |
+| assinatura que confere contra outra chave | pacote assinado com a chave do **PC** num console que confere com `/etc/giochi/loja-publica.pem`: a lista diz `origem: loja` (o `.sig` existe) e o aparelho recusa. Recusar é certo; fingir que é corrupção não é — o texto nomeia a causa e o consentimento explícito decide |
 | o padrão embutido não é o aparelho | `default_map()` tem **13** nomes e só roda quando `/etc/giochi/buttons.map` não existe; concluir "o mapa não tem `thumbl`" por ele é medir o fallback — o mapa do R35S tem 19. Conferir com `grep`, no aparelho |
 
 ## 14. O que está provado e o que é afirmação
@@ -1013,6 +1017,7 @@ armadilha aqui; o caso completo em
 | custo do quadro da Home | **medido**: **976 chamadas de backend por quadro** no R35S (1160 no PC) |
 | camada de efeitos no aparelho | **medido**: **23,8 fps** no R35S com efeitos ligados — não sustenta os 30 da cadência |
 | consumo do `launcher-parado` | **implementado**, e o alcance é estreito: o supervisor apaga o rastro na arrancada seguinte, então só aparece quando o launcher é iniciado com o supervisor desistido |
+| painel acha e envia pelo cabo | **medido** em 01/12/2026: `/api/consoles` devolve o X55 (powkiddy-x55, aarch64, 696 MiB livres, launcher rodando) em 0,5 s; `dist/pacotes/x.giochi` relativo e `/api/enviar` instalam e republicam o catálogo |
 | jogo ARM64 do itch.io vira cartão no console | **medido** em 01/12/2026 no X55 com imagem limpa: `Terra - A Terraria Demake` (coleção do usuário, `scanned_platforms` = `linux-arm64`) → `.giochi` sem `.sig` → `instalar-pacote --aceitar-sideload` → catálogo → `--lancar` → o jogo abriu `/dev/dri/card0` e `renderD128`, carregou `libEGL`/`libGLESv2`, rodou 18 s sem erro, 5 threads |
 | ports do PortMaster no launcher | **medido** no R35S em 26/11/2026: cartão criado, detectado e **lançado**, com o FORM rodando dentro do `bwrap` — inclusive o **ciclo inteiro**: launcher sai por `SIGTERM`, o port abre com `opengles2`, e o supervisor devolve a interface quando ele termina (§6.11) |
 | o `Giochi Gamepad` é a fonte, e as fontes não se somam | **medido** no R35S em 27/11/2026: dos 4 nós de entrada o launcher em execução tem **2** abertos (`event1` volume, `event3` o virtual) e nenhum gamepad físico; o bitmask do virtual confere **17/17** códigos e 4 eixos (§6.3, `docs/controle-virtual.md`) |

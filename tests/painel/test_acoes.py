@@ -8,6 +8,7 @@ existe para que uma falha diga de que lado está o defeito.
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -248,6 +249,98 @@ class TestFicha(unittest.TestCase):
             with self.assertRaises(acoes.ErroDeAcao) as ctx:
                 acoes.ficha(str(ruim))
             self.assertIn("ilegível", str(ctx.exception))
+
+
+class TestCaminhosRelativos(unittest.TestCase):
+    """Caminho relativo é do **repositório**, não do cwd de quem abriu o painel.
+
+    Medido em 01/12/2026: painel iniciado de `~/Downloads`, "Listar" com
+    `dist/pacotes` respondia "pasta não encontrada" com a pasta existindo ao
+    lado do código. O cwd do processo não é informação que o usuário vê.
+    """
+
+    def test_relativo_resolve_pela_raiz_do_repositorio(self):
+        raiz = acoes.raiz_do_repo()
+        self.assertIsNotNone(raiz, "o teste roda do repositório")
+        with mock.patch.object(acoes, "raiz_do_repo", return_value=Path("/repo")):
+            self.assertEqual(acoes._resolver("dist/pacotes"), Path("/repo/dist/pacotes"))
+
+    def test_absoluto_nao_muda(self):
+        with mock.patch.object(acoes, "raiz_do_repo", return_value=Path("/repo")):
+            self.assertEqual(acoes._resolver("/tmp/x.giochi"), Path("/tmp/x.giochi"))
+
+    def test_sem_repositorio_o_cwd_e_a_resposta_honesta(self):
+        with mock.patch.object(acoes, "raiz_do_repo", return_value=None):
+            self.assertEqual(acoes._resolver("dist/pacotes"), Path("dist/pacotes"))
+
+    def test_erro_de_pasta_diz_onde_procurou(self):
+        """Sem o caminho resolvido, "não encontrada" não distingue os dois casos."""
+        with mock.patch.object(acoes, "raiz_do_repo", return_value=Path("/repo-x")):
+            with self.assertRaises(acoes.ErroDeAcao) as ctx:
+                acoes.pacotes("dist/nao-existe")
+        self.assertIn("/repo-x", str(ctx.exception))
+
+
+class TestSondaDoConsole(unittest.TestCase):
+    """A leitura da sonda de SSH — sem aparelho na mesa.
+
+    Tudo o que dá errado na descoberta é **formato**: `df` com colunas
+    diferentes, imagem velha sem `build-info.txt`, `pidof` que não responde.
+    """
+
+    #: Resposta real do X55, medida em 01/12/2026 (só encurtada no commit).
+    RESPOSTA = (
+        "name=Giochi System\n"
+        "device=powkiddy-x55\n"
+        "device_name=Powkiddy X55\n"
+        "arch=arm64\n"
+        "version=main-2459559\n"
+        "commit=2459559\n"
+        "@@GIOCHI@@\n"
+        "aarch64\n"
+        "@@GIOCHI@@\n"
+        "/dev/mmcblk1p3          718848      5824    713024   1% /user\n"
+        "@@GIOCHI@@\n"
+        "458\n"
+    )
+
+    def test_resposta_do_x55(self):
+        d = acoes._interpretar_sonda(self.RESPOSTA)
+        self.assertIsNotNone(d)
+        self.assertEqual(d["device"], "powkiddy-x55")
+        self.assertEqual(d["device_name"], "Powkiddy X55")
+        self.assertEqual(d["arch"], "aarch64")
+        self.assertEqual(d["build"], "main-2459559")
+        self.assertEqual(d["livre_bytes"], 713024 * 1024)
+        self.assertEqual(d["total_bytes"], 718848 * 1024)
+        self.assertTrue(d["launcher"])
+
+    def test_launcher_parado_nao_vira_verdadeiro(self):
+        d = acoes._interpretar_sonda(self.RESPOSTA.replace("\n458\n", "\n0\n"))
+        self.assertFalse(d["launcher"])
+
+    def test_sem_device_nao_e_console(self):
+        """Um SSH que responde outra coisa não pode virar 'console encontrado'."""
+        self.assertIsNone(acoes._interpretar_sonda("Linux router 5.4\n@@GIOCHI@@\nx86_64\n@@GIOCHI@@\n@@GIOCHI@@\n1\n"))
+        self.assertIsNone(acoes._interpretar_sonda(""))
+        self.assertIsNone(acoes._interpretar_sonda("Permission denied (publickey)"))
+
+    def test_df_ilegivel_nao_quebra_e_nao_inventa_espaco(self):
+        d = acoes._interpretar_sonda(
+            "device=x55\n@@GIOCHI@@\naarch64\n@@GIOCHI@@\n\n@@GIOCHI@@\n0\n"
+        )
+        self.assertIsNone(d["livre_bytes"])
+        self.assertIsNone(d["total_bytes"])
+
+    def test_candidatos_respeitam_a_ordem_e_o_ambiente(self):
+        with mock.patch.dict(
+            os.environ, {"GIOCHI_DEVICE": "10.0.0.9", "GIOCHI_CANDIDATOS": "10.0.0.9 10.0.0.8"}
+        ):
+            lista = acoes._candidatos_de_host("10.0.0.7")
+        self.assertEqual(lista[0], "10.0.0.7", "o host do usuário vem primeiro")
+        self.assertEqual(lista.count("10.0.0.9"), 1, "repetido não volta duas vezes")
+        self.assertIn("10.0.0.8", lista)
+        self.assertIn("10.55.0.2", lista, "o IP fixo do usb0 é sempre tentado")
 
 
 class TestEnviar(unittest.TestCase):

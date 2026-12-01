@@ -1,0 +1,110 @@
+{
+ "colecoes": [
+  {
+   "id": "8597825",
+   "titulo": "Linux games",
+   "total": 2,
+   "publica": true,
+   "jogos": [
+    {
+     "id": "3010688",
+     "titulo": "Backstreet Warriors",
+     "url": "https://sebagamesdev.itch.io/backstreet-warriors",
+     "capa": "https://img.itch.zone/aW1nLzI1MjY4NTk1LnBuZw==/315x250%23c/qumEcM.png",
+     "plataformas": [
+      "linux-amd64",
+      "linux-arm",
+      "linux-arm64",
+      "linux-arm64-handheld",
+      "osx-amd64",
+      "osx-arm64",
+      "pico8-cart",
+      "windows-386"
+     ],
+     "uploads": [
+      {
+       "id": 16239851,
+       "arquivo": "backstreet_warriors_1_2_linux.zip",
+       "bytes": 809487,
+       "arquitetura": "desconhecida"
+      }
+     ]
+    }
+   ],
+   "sem_arm64": [],
+   "nao_varridos": [
+    {
+     "id": "2115596",
+     "titulo": "Wavecade"
+    }
+   ]
+  },
+  {
+   "id": "8597818",
+   "titulo": "Arm64",
+   "total": 2,
+   "publica": true,
+   "jogos": [
+    {
+     "id": "83502",
+     "titulo": "SuperTuxKart",
+     "url": "https://supertuxkart.itch.io/supertuxkart",
+     "capa": "https://img.itch.zone/aW1hZ2UvODM1MDIvMzkzNDQyLmpwZw==/315x250%23c/P%2F2%2BKM.jpg",
+     "plataformas": [
+      "linux-386",
+      "linux-amd64",
+      "linux-arm",
+      "linux-arm64",
+      "linux-riscv64",
+      "osx-amd64",
+      "osx-arm64",
+      "script",
+      "windows-386",
+      "windows-amd64",
+      "windows-arm64"
+     ],
+     "uploads": [
+      {
+       "id": 15307952,
+       "arquivo": "SuperTuxKart-1.5-linux-x86_64.tar.gz",
+       "bytes": 735211939,
+       "arquitetura": "x86"
+      },
+      {
+       "id": 15307953,
+       "arquivo": "SuperTuxKart-1.5-linux-x86.tar.gz",
+       "bytes": 735512814,
+       "arquitetura": "x86"
+      },
+      {
+       "id": 15307955,
+       "arquivo": "SuperTuxKart-1.5-linux-armv7.tar.gz",
+       "bytes": 732429716,
+       "arquitetura": "arm32"
+      },
+      {
+       "id": 15307756,
+       "arquivo": "SuperTuxKart-1.5-linux-arm64.tar.gz",
+       "bytes": 734267951,
+       "arquitetura": "arm64"
+      },
+      {
+       "id": 15307954,
+       "arquivo": "SuperTuxKart-1.5-linux-riscv64.tar.gz",
+       "bytes": 734661462,
+       "arquitetura": "desconhecida"
+      }
+     ]
+    }
+   ],
+   "sem_arm64": [],
+   "nao_varridos": [
+    {
+     "id": "4011939",
+     "titulo": "Kenzu: Shadow and Light"
+    }
+   ]
+  }
+ ],
+ "total_arm64": 2
+}

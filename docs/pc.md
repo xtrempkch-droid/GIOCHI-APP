@@ -304,6 +304,52 @@ Copiar sozinho não instala: o launcher procura diretórios em `/user/games` e
 quem extrai é o `extrair-pacote.sh`, **no aparelho**. Por isso a resposta do
 modo cartão já traz "o aparelho extrai no próximo boot".
 
+### Achar o console: são **dois** caminhos, e a tela antiga só conhecia um
+
+`giochi_store.destino` responde "onde eu copio arquivos": cartão montado pelo
+udisks ou MTP pelo gvfs. Com o X55 ligado no cabo, porém, ele **não** aparece
+como volume — o cabo dá uma **interface de rede** (`usb0` no aparelho, 10.55.0.2;
+o PC fica com 10.55.0.1) e o ssh responde em meio segundo. Medido em 01/12/2026:
+aparelho acessível por `ssh` e o painel dizendo "nenhum destino encontrado".
+
+O painel agora pergunta aos dois (`GET /api/consoles`) e diz **qual** respondeu:
+
+```text
+consoles:  Powkiddy X55 · powkiddy-x55 · aarch64 · build main-2459559
+           SSH root@10.55.0.2 · launcher rodando · 696.3 MiB livres de 702.0 MiB
+cartoes:   (nenhum montado)
+cabo:      conectado — enx0247494f4348 10.55.0.1/24
+```
+
+O campo `cabo` existe porque "não achei" e "o cabo não está plugado" levam a
+remédios diferentes: sem ele, o usuário confere o cabo duas vezes à toa. Ele lê
+`ip -4 -o addr` e a faixa `10.55.0.0/24`; sem o comando (Windows/macOS) fica
+`null`, e `null` **não** é "cabo fora".
+
+O botão **usar este console** leva o endereço achado para o campo de envio —
+digitar o IP de novo era o passo em que se errava.
+
+### Caminho relativo é do **repositório**, não do cwd
+
+`dist/pacotes` digitado no painel significa o `dist/` do repositório. A primeira
+versão resolvia contra o **cwd do processo**: aberto de `~/Downloads`, o mesmo
+texto procurava `~/Downloads/dist/pacotes` e a tela dizia "pasta não encontrada"
+com a pasta existindo ao lado do código. Agora relativo resolve pela raiz do
+repositório (absoluto fica como está), e a mensagem de erro mostra onde se
+procurou.
+
+### "Não enviado" por causa da chave tem saída, e ela diz o que se perde
+
+O caso mais comum: pacote assinado com a **chave do PC** (é o que
+`empacotar.mjs` gera) chegando a um console que confere com
+`/etc/giochi/loja-publica.pem`. A lista mostra `origem: loja` porque o `.sig`
+existe; o console recusa porque a chave é outra.
+
+A tela mostra a recusa com o motivo e oferece **enviar assim mesmo**. O que
+acontece então, escrito na própria tela: a **estrutura** já foi conferida, a
+**procedência** não. O pacote corrompido continua recusado — assinatura errada é
+procedência, bytes errados são corrupção.
+
 O que ele continua **sem** fazer: baixar de um servidor (isso é o `store`) e
 guardar chave privada — recebe o caminho de uma existente e repassa ao
 `sign_package`.
@@ -330,7 +376,9 @@ app sem CI, e o sintoma é silêncio, não falha.
 | Afirmação | Como foi verificado |
 | --- | --- |
 | os três `.pyz` rodam | **executado**, Linux, `python3` 3.14 |
-| o painel serve página, estáticos e API | **executado**: `/`, `/app.js`, `/estilo.css`, `/api/aparelhos` |
+| o painel serve página, estáticos e API | **executado**: `/`, `/app.js`, `/estilo.css`, `/itch-render.js`, `/api/aparelhos`, `/api/consoles` |
+| o painel acha o console pelo cabo | **executado** em 01/12/2026: `/api/consoles` devolveu o X55 (`powkiddy-x55`, aarch64, 696 MiB livres) em 0,5 s |
+| o painel envia um jogo importado | **executado**: API key → coleção → `.giochi` → `/api/enviar` → extraído no aparelho e catálogo republicado |
 | o painel recusa `Host` estrangeiro e `..` | **executado**: 403 e 404 |
 | um `.giochi` assinado pelo painel verifica | **executado**: `openssl pkeyutl -verify` aceita |
 | o forge empacota um jogo | **executado**: `av.giochi`, 81920 bytes, sha256 conferido |

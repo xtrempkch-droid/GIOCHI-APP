@@ -65,10 +65,47 @@ class TestPagina(ServidorDeTeste):
         self.assertIn("Giochi", corpo)
 
     def test_estaticos_sao_servidos(self):
-        for nome in ("app.js", "estilo.css"):
+        # `itch-render.js` entra na lista porque o `app.js` usa `escapar` dele:
+        # se ele não for servido, a página inteira quebra no primeiro clique.
+        for nome in ("app.js", "estilo.css", "itch-render.js"):
             with self.get("/" + nome) as r:
                 self.assertEqual(r.status, 200, nome)
                 self.assertGreater(len(r.read()), 0, nome)
+
+    def test_todo_id_que_o_js_usa_existe_no_html(self):
+        """`$("x")` sem `<... id="x">` é `TypeError` no console do navegador.
+
+        E o painel não tem teste de navegador: o erro aparece só para o usuário,
+        como um botão que não faz nada. Aconteceu ao renomear `btn-destinos` para
+        `btn-consoles` — o JS novo e o HTML velho convivem sem que nada reclame.
+
+        A varredura é do texto, não de um DOM: aqui o contrato é o nome do id.
+        """
+        import re
+
+        html = (servidor.ESTATICOS / "index.html").read_text(encoding="utf-8")
+        js = (servidor.ESTATICOS / "app.js").read_text(encoding="utf-8")
+
+        # O app.js também **cria** elementos com id (`#envio` nasce junto com a
+        # tabela de pacotes), e esses ids são legítimos.
+        no_html = set(re.findall(r'id="([^"]+)"', html)) | set(
+            re.findall(r'id="([^"]+)"', js)
+        )
+        no_js = set(re.findall(r'\$\("([^"]+)"\)', js))
+        faltando = sorted(no_js - no_html)
+        self.assertEqual(faltando, [], f"o app.js busca ids que não existem: {faltando}")
+
+    def test_toda_funcao_do_js_esta_ligada_a_um_elemento(self):
+        """O contrário também importa: id no HTML sem `addEventListener` é botão morto."""
+        import re
+
+        html = (servidor.ESTATICOS / "index.html").read_text(encoding="utf-8")
+        js = (servidor.ESTATICOS / "app.js").read_text(encoding="utf-8")
+
+        botoes = set(re.findall(r'<button[^>]+id="([^"]+)"', html))
+        ligados = set(re.findall(r'\$\("([^"]+)"\)\.addEventListener', js))
+        mortos = sorted(botoes - ligados)
+        self.assertEqual(mortos, [], f"botões sem handler no app.js: {mortos}")
 
     def test_traversal_nao_escapa_do_diretorio(self):
         # `/../../etc/passwd` é normalizado pelo cliente HTTP; o que importa é
