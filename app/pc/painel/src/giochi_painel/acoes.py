@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import urllib.request
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -183,6 +184,7 @@ __all__ = [
     "enviar",
     "ficha",
     "itch_biblioteca",
+    "itch_importar",
     "pacotes",
     "raiz_do_repo",
 ]
@@ -252,6 +254,271 @@ def itch_biblioteca(api_key: str, buscar_uploads: bool = True) -> dict[str, Any]
         return itch_mod.biblioteca(api_key, buscar_uploads=buscar_uploads)
     except itch_mod.ErroItch as exc:
         raise ErroDeAcao(str(exc)) from exc
+
+
+def itch_importar(
+    upload_id: int,
+    api_key: str,
+    saida: str,
+    *,
+    titulo: str = "",
+    versao: str = "1.0.0",
+) -> dict[str, Any]:
+    """Baixa um upload do itch.io e monta um `.giochi` **sem assinatura**.
+
+    ## Por que sem `.sig`, e por que isso não é um detalhe
+
+    O `.sig` de 64 bytes significa "veio da Giochi" — é o que o aparelho
+    confere com `/etc/giochi/loja-publica.pem`. Um jogo do itch.io empacotado
+    aqui **não veio da Giochi**, e assinar com a nossa chave seria a mentira que
+    a regra R8 existe para impedir. O pacote sai sem assinatura, e a procedência
+    viaja no `metadata.json` como campo próprio.
+
+    ## O que a heurística faz, e o que ela não faz
+
+    Acha o executável pelo bit de execução e, se não houver, por um `.sh` na
+    raiz. Não conhece o layout de cada jogo: quando não acha, **falha com a
+    lista do que havia** em vez de chutar um arquivo — chutar produz um cartão
+    que abre e não roda, que é pior que não importar.
+    """
+    import io
+    import shutil
+    import tarfile
+    import tempfile
+    import zipfile
+
+    from giochi_forge.package import PackageError, build_package
+    from giochi_store import itch as itch_mod
+
+    # Validação antes da rede: `upload_id` ausente é erro de quem chamou, e
+    # sair para o itch com id 0 gasta uma requisição para receber 404 — ou, pior,
+    # faz o teste depender de internet.
+    if not isinstance(upload_id, int) or upload_id <= 0:
+        raise ErroDeAcao(f"upload_id inválido: {upload_id!r} (use o id do upload listado)")
+
+    try:
+        url = itch_mod.baixar(upload_id, api_key)
+    except itch_mod.ErroItch as exc:
+        raise ErroDeAcao(str(exc)) from exc
+
+    destino = Path(saida).expanduser()
+    destino.mkdir(parents=True, exist_ok=True)
+
+    temp = Path(tempfile.mkdtemp(prefix="giochi-itch-"))
+    try:
+        bruto = temp / "upload.bin"
+        try:
+            with urllib.request.urlopen(url, timeout=300) as resp, bruto.open("wb") as fh:
+                shutil.copyfileobj(resp, fh)
+        except Exception as exc:  # noqa: BLE001 — rede é imprevisível
+            raise ErroDeAcao(f"não consegui baixar do itch.io: {exc}") from exc
+
+        if not zipfile.is_zipfile(bruto):
+            raise ErroDeAcao(
+                "o upload do itch.io não é um .zip — este importador só converte zip"
+            )
+
+        extraido = temp / "app"
+        extraido.mkdir()
+        with zipfile.ZipFile(bruto) as z:
+            z.extractall(extraido)
+            # `extractall` **não** aplica o bit de execução do zip: o arquivo
+            # sai 0644 e a heurística não acha o binário. É o mesmo defeito que
+            # o zip do PortMaster tem (modo 600 sob umask 077) e que obriga
+            # normalizar o modo ao instalar. Aqui o modo vem do próprio zip —
+            # `external_attr >> 16` é o `st_mode` que o empacotador gravou.
+            for info in z.infolist():
+                modo = (info.external_attr >> 16) & 0o777
+                if not modo or info.is_dir():
+                    continue
+                alvo = extraido / info.filename
+                if alvo.is_file():
+                    alvo.chmod(modo)
+
+        raiz_app = _raiz_do_app(extraido)
+        executavel = _achar_executavel(raiz_app)
+        if executavel is None:
+            raise ErroDeAcao(
+                "não achei o executável do jogo. A raiz extraída tem: "
+                + ", ".join(sorted(p.name for p in raiz_app.iterdir())[:12])
+                + " — converta à mão e use o sideload"
+            )
+
+        # O `.giochi` exige `entrypoint` começando em `bin/` — a mesma regra
+        # que o detector do aparelho aplica. Mover em vez de apontar para fora.
+        bin_dir = raiz_app / "bin"
+        bin_dir.mkdir(exist_ok=True)
+        alvo_bin = bin_dir / executavel.name
+        if executavel != alvo_bin:
+            shutil.move(str(executavel), alvo_bin)
+        alvo_bin.chmod(0o755)
+        entrypoint = f"bin/{alvo_bin.name}"
+
+        slug = _slug(titulo or raiz_app.name)
+        metadata = {
+            "title": titulo or slug,
+            "slug": slug,
+            "developer": "itch.io",
+            "version": versao,
+            # O console não emula: o filtro já garantiu arm64 antes de chegar
+            # aqui, e o campo diz isso ao verificador do aparelho.
+            "arch": "aarch64",
+            "runtime": "native",
+            "kind": "app",
+            "entrypoint": entrypoint,
+            "license": "ver o itch.io",
+        }
+        # A capa é exigida pelo `build_package` (320x320) e o upload não traz a
+        # nossa: gerar do nome mantém a regra do `musica` — capa é função do
+        # identificador, não arte que envelhece separada.
+        _capa_do_import(metadata["title"], raiz_app / "capa.png")
+
+        (raiz_app / "metadata.json").write_text(
+            json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+
+        pacote = destino / f"{slug}.giochi"
+        try:
+            resultado = build_package(raiz_app, pacote)
+        except PackageError as exc:
+            raise ErroDeAcao(str(exc)) from exc
+
+        return {
+            "arquivo": str(resultado.package),
+            "slug": slug,
+            "sha256": resultado.sha256,
+            "bytes": resultado.size_bytes,
+            "entrypoint": entrypoint,
+            # Explícito na resposta: a interface não pode exibir "assinado"
+            # para um pacote de terceiro.
+            "assinado": False,
+            "procedencia": "itch.io",
+        }
+    finally:
+        shutil.rmtree(temp, ignore_errors=True)
+
+
+def _capa_do_import(nome: str, destino: Path, lado: int = 320) -> None:
+    """Gera a capa 320x320 que o `.giochi` exige — do **nome**, sem arte.
+
+    O `build_package` recusa pacote sem `capa.png` 320x320, e um jogo do itch.io
+    não traz a nossa capa. Desenhar uma imagem de verdade exigiria arte que não
+    existe; gerar do nome é o que o `musica` já faz (mesmo FNV-1a em JS), e
+    mantém a regra: a capa é função do identificador, não um arquivo que
+    envelhece separado.
+
+    PNG escrito à mão (zlib + struct, stdlib): o app de PC não tem dependência de
+    terceiro, e `Pillow` não está no `.pyz`.
+    """
+    import struct
+    import zlib
+
+    # FNV-1a 64, o mesmo do `scripts/gerar-capa-musica.mjs`: o nome do jogo
+    # decide o matiz nos dois lados.
+    h = 0xCBF29CE484222325
+    for b in nome.encode("utf-8"):
+        h ^= b
+        h = (h * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
+    matiz = h % 360
+
+    # HSL→RGB com a mesma saturação/luminosidade do gerador do música.
+    s_, l_ = 0.58, 0.42
+    q = l_ * (1 + s_) if l_ < 0.5 else l_ + s_ - l_ * s_
+    p_ = 2 * l_ - q
+
+    def canal(t: float) -> int:
+        x = t + 1 if t < 0 else (t - 1 if t > 1 else t)
+        if x < 1 / 6:
+            v = p_ + (q - p_) * 6 * x
+        elif x < 0.5:
+            v = q
+        elif x < 2 / 3:
+            v = p_ + (q - p_) * (2 / 3 - x) * 6
+        else:
+            v = p_
+        return max(0, min(255, round(v * 255)))
+
+    hh = (matiz % 360) / 360
+    cor = (canal(hh + 1 / 3), canal(hh), canal(hh - 1 / 3))
+
+    # Gradiente diagonal simples: dois tons do matiz, sem texto (fonte não
+    # existe no pacote).
+    linhas = bytearray()
+    for y in range(lado):
+        linhas.append(0)  # filtro 0 (None) por linha
+        for x in range(lado):
+            k = (x + y) / (2 * lado)
+            linhas.extend(
+                (
+                    int(cor[0] * (1 - k) + 0x12 * k),
+                    int(cor[1] * (1 - k) + 0x1B * k),
+                    int(cor[2] * (1 - k) + 0x2B * k),
+                )
+            )
+
+    def chunk(tipo: bytes, dados: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(dados))
+            + tipo
+            + dados
+            + struct.pack(">I", zlib.crc32(tipo + dados) & 0xFFFFFFFF)
+        )
+
+    png = b"\x89PNG\r\n\x1a\n"
+    png += chunk(b"IHDR", struct.pack(">IIBBBBB", lado, lado, 8, 2, 0, 0, 0))
+    png += chunk(b"IDAT", zlib.compress(bytes(linhas), 9))
+    png += chunk(b"IEND", b"")
+    destino.write_bytes(png)
+
+
+def _raiz_do_app(extraido: Path) -> Path:
+    """A pasta que contém o jogo, não o envelope do zip.
+
+    Zip do itch.io costuma vir com **uma** pasta no topo (`Jogo/…`). Se houver
+    mais de uma coisa na raiz, a raiz é o próprio diretório — senão o
+    `metadata.json` ficaria ao lado da pasta e não dentro.
+    """
+    itens = [p for p in extraido.iterdir() if p.name not in ("__MACOSX",)]
+    if len(itens) == 1 and itens[0].is_dir():
+        return itens[0]
+    return extraido
+
+
+def _achar_executavel(raiz: Path) -> Path | None:
+    """O binário do jogo: bit de execução primeiro, `.sh` na raiz depois.
+
+    O zip do itch.io preserva o modo do arquivo; quando não preserva, um
+    `launch.sh`/`start.sh` na raiz é a convenção mais comum. Não procura por
+    nome de jogo: isso produziria um chute com cara de regra.
+    """
+    executaveis: list[Path] = []
+    scripts: list[Path] = []
+    for p in sorted(raiz.rglob("*")):
+        if not p.is_file() or p.name == "metadata.json":
+            continue
+        if p.suffix.lower() in (".so", ".txt", ".json", ".png", ".jpg", ".dll"):
+            continue
+        if p.stat().st_mode & 0o111:
+            executaveis.append(p)
+        elif p.suffix.lower() == ".sh" and p.parent == raiz:
+            scripts.append(p)
+
+    if not executaveis:
+        return None
+    # Preferir a raiz: um `lib/helper` executável não é o ponto de entrada.
+    na_raiz = [p for p in executaveis if p.parent == raiz]
+    return (na_raiz or executaveis or scripts)[0]
+
+
+def _slug(texto: str) -> str:
+    """`Meu Jogo: Deluxe!` → `meu-jogo-deluxe`."""
+    import re
+    import unicodedata
+
+    normalizado = unicodedata.normalize("NFKD", texto)
+    ascii_ = normalizado.encode("ascii", "ignore").decode("ascii").lower()
+    limpo = re.sub(r"[^a-z0-9]+", "-", ascii_).strip("-")
+    return limpo or "importado"
 
 
 def raiz_do_repo() -> Path | None:

@@ -361,3 +361,149 @@ class TestEnviar(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestItchImportar(unittest.TestCase):
+    """Baixar do itch.io e montar `.giochi` — sem a internet.
+
+    O zip vem de um servidor local, e o download aponta para ele: o que se mede
+    é a conversão (achar o executável, mover para `bin/`, montar o metadata),
+    não o protocolo do itch — esse está em `tests/store`.
+    """
+
+    def _zip(self, pasta: Path, estrutura: str = "pasta") -> Path:
+        import zipfile
+        alvo = pasta / "jogo.zip"
+        with zipfile.ZipFile(alvo, "w") as z:
+            prefixo = "Jogo/" if estrutura == "pasta" else ""
+            # `ZipInfo` com `external_attr` é o único jeito de guardar o bit de
+            # execução num zip — `write()` do Python preserva, `writestr` não.
+            info = zipfile.ZipInfo(f"{prefixo}jogo")
+            info.external_attr = 0o755 << 16
+            z.writestr(info, b"#!/bin/sh\necho oi\n")
+            z.writestr(f"{prefixo}README.txt", b"leiame")
+        return alvo
+
+    def test_importa_zip_com_pasta_no_topo(self):
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            zipado = self._zip(raiz)
+            dados = zipado.read_bytes()
+
+            class H(BaseHTTPRequestHandler):
+                def log_message(self, *a):
+                    pass
+
+                def do_GET(self):
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(dados)))
+                    self.end_headers()
+                    self.wfile.write(dados)
+
+            srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            url = f"http://127.0.0.1:{srv.server_address[1]}/jogo.zip"
+
+            try:
+                with mock.patch.object(acoes, "raiz_do_repo", return_value=None):
+                    with mock.patch(
+                        "giochi_store.itch.baixar", return_value=url
+                    ):
+                        r = acoes.itch_importar(
+                            10, "chave", str(raiz / "saida"),
+                            titulo="Meu Jogo: Deluxe!", versao="2.0.0",
+                        )
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
+            self.assertEqual(r["slug"], "meu-jogo-deluxe")
+            self.assertEqual(r["entrypoint"], "bin/jogo")
+            self.assertFalse(r["assinado"], "conteúdo de terceiro não leva o .sig da Giochi")
+            self.assertEqual(r["procedencia"], "itch.io")
+            self.assertTrue(Path(r["arquivo"]).is_file())
+
+            ficha = acoes.ficha(r["arquivo"])
+            self.assertEqual(ficha["metadata"]["version"], "2.0.0")
+            self.assertEqual(ficha["metadata"]["kind"], "app")
+            self.assertEqual(ficha["metadata"]["arch"], "aarch64")
+            self.assertEqual(ficha["membros"][0], "metadata.json")
+            self.assertEqual(ficha["origem"], "sideload", "sem .sig: não é pacote da loja")
+
+    def test_sem_executavel_falha_listando_o_que_havia(self):
+        import threading
+        import zipfile
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            zipado = raiz / "semexec.zip"
+            with zipfile.ZipFile(zipado, "w") as z:
+                z.writestr("Jogo/dados.txt", b"nada executavel")
+            dados = zipado.read_bytes()
+
+            class H(BaseHTTPRequestHandler):
+                def log_message(self, *a):
+                    pass
+
+                def do_GET(self):
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(dados)))
+                    self.end_headers()
+                    self.wfile.write(dados)
+
+            srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            url = f"http://127.0.0.1:{srv.server_address[1]}/jogo.zip"
+
+            try:
+                with mock.patch("giochi_store.itch.baixar", return_value=url):
+                    with self.assertRaises(acoes.ErroDeAcao) as ctx:
+                        acoes.itch_importar(10, "chave", str(raiz / "saida"),
+                                            titulo="Sem Exec")
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
+            # A mensagem lista o conteúdo: "não achei" sozinho não ajuda.
+            self.assertIn("não achei o executável", str(ctx.exception))
+            self.assertIn("dados.txt", str(ctx.exception))
+
+    def test_upload_que_nao_e_zip_e_recusado(self):
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            dados = b"isto nao e zip"
+
+            class H(BaseHTTPRequestHandler):
+                def log_message(self, *a):
+                    pass
+
+                def do_GET(self):
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(dados)))
+                    self.end_headers()
+                    self.wfile.write(dados)
+
+            srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            url = f"http://127.0.0.1:{srv.server_address[1]}/x"
+
+            try:
+                with mock.patch("giochi_store.itch.baixar", return_value=url):
+                    with self.assertRaises(acoes.ErroDeAcao) as ctx:
+                        acoes.itch_importar(10, "chave", str(raiz / "saida"))
+            finally:
+                srv.shutdown()
+                srv.server_close()
+            self.assertIn("não é um .zip", str(ctx.exception))
+
+    def test_slug_tira_acento_e_pontuacao(self):
+        self.assertEqual(acoes._slug("Meu Jogo: Deluxe!"), "meu-jogo-deluxe")
+        self.assertEqual(acoes._slug("Ação & Aventura"), "acao-aventura")
+        self.assertEqual(acoes._slug("!!!"), "importado")

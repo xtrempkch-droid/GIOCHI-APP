@@ -173,6 +173,16 @@ class TestApi(ServidorDeTeste):
         self.assertIn("itch.io/user/settings/api-keys", corpo)
         ctx.exception.close()
 
+    def test_itch_importar_sem_upload_devolve_400(self):
+        # `upload_id` inválido é recusado **antes** da rede: um teste que
+        # dependesse do itch responder não rodaria no CI sem internet.
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            self.post("/api/itch/importar", {"api_key": "x"})
+        self.assertEqual(ctx.exception.code, 400)
+        corpo = ctx.exception.read().decode("utf-8")
+        self.assertIn("upload_id", corpo)
+        ctx.exception.close()
+
     def test_rota_desconhecida_devolve_404(self):
         with self.assertRaises(urllib.error.HTTPError) as ctx:
             self.post("/api/nao-existe", {})

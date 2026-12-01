@@ -311,7 +311,12 @@ async function lerItch() {
     });
     const ok = r.importaveis
       .map((j) => `<li><strong>${escapar(j.titulo)}</strong>
-        <span class="dica">— ${j.uploads.length} arquivo(s), ${escapar(j.uploads.map((u) => u.arquivo).join(", "))}</span></li>`)
+        <span class="dica">— ${j.uploads.length} arquivo(s)</span>
+        ${j.uploads.map((u) => `
+          <button class="mini" data-itch="${u.id}"
+                  data-titulo="${escapar(j.titulo)}"
+                  data-arquivo="${escapar(u.arquivo)}">Importar ${escapar(u.arquivo)}</button>`).join(" ")}
+      </li>`)
       .join("");
     const sem = r.sem_build_arm64
       .map((j) => `<li class="dica">${escapar(j.titulo)}</li>`)
@@ -326,6 +331,9 @@ async function lerItch() {
       ${sem ? `<details style="margin-top:8px"><summary>
         ${r.sem_build_arm64.length} sem build ARM64 — não abrem no console</summary>
         <ul class="problemas">${sem}</ul></details>` : ""}`;
+    $("itch-lista").querySelectorAll("[data-itch]").forEach((botao) => {
+      botao.addEventListener("click", () => importar(botao));
+    });
     status(`${r.importaveis.length} importável(is)`);
   } catch (e) {
     $("itch-lista").innerHTML = `<div class="veredito erro"><strong>erro</strong>
@@ -333,6 +341,56 @@ async function lerItch() {
     status("erro", "erro-min");
   } finally {
     $("btn-itch").disabled = false;
+  }
+}
+
+// ── importar do itch.io ───────────────────────────────────
+//
+// O pacote sai **sem `.sig`**: conteúdo de terceiro não levou a chave da
+// Giochi, e exibir "assinado" aqui seria a mentira que o selo existe para
+// evitar. A tela diz a procedência e deixa o `.giochi` na pasta escolhida.
+async function importar(botao) {
+  const uploadId = Number(botao.dataset.itch);
+  const titulo = botao.dataset.titulo;
+  const saida = prompt("Pasta de saída do .giochi:", "dist/pacotes");
+  if (saida === null) return; // cancelou
+
+  botao.disabled = true;
+  status(`importando ${titulo}…`);
+  try {
+    const r = await api("/api/itch/importar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        upload_id: uploadId,
+        api_key: $("itch-chave").value,
+        saida,
+        titulo,
+      }),
+    });
+    $("itch-lista").insertAdjacentHTML("beforeend", `
+      <div class="veredito ok">
+        <strong>${escapar(r.slug)}</strong> importado
+        <div class="dica" style="margin:6px 0 0">
+          ${escapar(r.arquivo)} · ${r.bytes} bytes · procedência ${escapar(r.procedencia)}
+          · <strong>sem assinatura</strong> (aparece como sideload)
+        </div>
+        <div class="mono" style="margin-top:6px;word-break:break-all;font-family:ui-monospace,monospace;font-size:11.5px;color:var(--texto2)">
+          sha256 ${escapar(r.sha256)}
+        </div>
+        <div class="dica" style="margin-top:6px">
+          entrypoint <code>${escapar(r.entrypoint)}</code> — para instalar, use a
+          lista de pacotes acima apontando para a pasta de saída.
+        </div>
+      </div>`);
+    status("importado");
+  } catch (e) {
+    $("itch-lista").insertAdjacentHTML("beforeend", `
+      <div class="veredito erro"><strong>não importado</strong>
+        <div class="dica" style="margin:6px 0 0">${escapar(e.message)}</div></div>`);
+    status("erro", "erro-min");
+  } finally {
+    botao.disabled = false;
   }
 }
 
