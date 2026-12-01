@@ -1135,7 +1135,7 @@ com medição, arquivo e linha, consequência e como conferir:
 | 4 | OS | `runAppsPhase` escolher a raiz por `kind` e gravar `kind` no índice | **aberto** — `pipeline.mjs` põe todo `embedded` em `opt/giochi/apps`, sem `kind`. **Remeçado no X55 em 01/12/2026** (`main-2459559`): os 4 jogos da imagem continuam lá, e o `aparelho.sh catalogo` emite 4 avisos por execução |
 | 5 | System | fontes de CJK/devanágari/bengali | **já é a issue `GIOCHI-SYSTEM#5`**, aberta. Não reenviar |
 | 6 | System | `giochi-ports` sem `PYSDL2_DLL_PATH` e sem limpar o `.pugwash-reboot`: a GUI do PortMaster não abre | **atendido** (medido 27/11/2026 na imagem `main-37e08b19`: as duas estão em `/usr/bin/giochi-ports`). **Não reenviar** |
-| 7 | System | a p3 tem **115 GiB na tabela** e **702 MiB de filesystem**; o `grow` do `S20userdata` compara partição × disco e nunca olha filesystem × partição. Jogo de 803 MiB não cabe | **aberto** (medido 01/12/2026, imagem `main-2459559`) |
+| 7 | System | a p3 tem **115 GiB na tabela** e **702 MiB de filesystem**; o `grow` do `S20userdata` compara partição × disco e nunca olha filesystem × partição. Jogo de 803 MiB não cabe | **aberto** — é a [`GIOCHI-SYSTEM#8`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/8), aberta em 01/12/2026 com a medição do X55 (`main-2459559`). Conferido antes: nenhuma issue nos vizinhos tratava do assunto |
 
 Os pedidos **2**, **3** e **4** foram entregues pelo formulário do `issues/new`
 já preenchido, aberto no navegador da máquina
@@ -1144,6 +1144,20 @@ a equipe de sistema corrigiu no `giochi-ports` e a correção chegou na imagem �
 o crédito e a medição estão no cabeçalho do pedido. O número entra nesta tabela
 **só quando a issue existir**: anunciar "issue criada" sem ter criado é o §10
 aplicado à conversa entre equipes.
+
+O **7** foi criado por `gh issue create --body-file`, que é o caminho que não
+depende de clique e não tem o problema do formulário:
+
+```bash
+node scripts/abrir-issue.mjs 7 --corpo            # confere o texto
+gh issue create --repo xtrempkch-droid/GIOCHI-SYSTEM \
+  --title "$(...)" --body-file corpo.md          # cria e devolve a URL
+```
+
+A diferença em relação ao `--abrir` não é preferência: o `gh` **devolve o número**
+na própria saída, então não há janela entre "acho que criei" e "criei" — que é
+onde nasceram as duplicatas do PortMaster. O corpo continua saindo do
+`docs/issues-para-outros-repos.md`, verbatim.
 
 **O número do documento não é o número da issue**, e essa confusão já é o
 primeiro defeito da tabela: as issues **deste** repositório (#2–#5) são o pedido

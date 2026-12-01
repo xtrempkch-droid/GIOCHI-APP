@@ -879,6 +879,16 @@ Detalhe do lado do app, com as medições e a tabela de sintomas:
 
 ## 7. `GIOCHI-SYSTEM` — a p3 tem 115 GiB na tabela e **702 MiB** de filesystem: jogo grande não cabe
 
+> **Criada:** [GIOCHI-SYSTEM#8](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/8)
+> em 01/12/2026. Conferido antes de abrir: nenhuma issue nos dois repositórios
+> vizinhos tratava de partição, filesystem ou espaço — a busca foi feita por
+> `p3`, `userdata`, `exfat`, `partição`, `filesystem`, `grow`, `resize`, `GiB` e
+> `MiB`.
+>
+> Esta nota fica **antes** do título de propósito: o `abrir-issue.mjs` monta o
+> corpo a partir da linha `**Título:**`, então o que está acima dela é
+> procedência — não vai para a issue.
+
 **Título:** S20userdata: a partição de dados tem 115 GiB e o exFAT dentro dela tem 702 MiB — o `grow` não percebe
 
 ### O que foi medido no X55 em 01/12/2026 (imagem `main-2459559`)
