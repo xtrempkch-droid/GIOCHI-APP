@@ -359,6 +359,107 @@ class TestSondaDoConsole(unittest.TestCase):
         self.assertIn("10.55.0.2", lista, "o IP fixo do usb0 é sempre tentado")
 
 
+class TestInstaladoNoConsole(unittest.TestCase):
+    """Arquivo em `dist/pacotes` × diretório em `/user/apps`.
+
+    Medido em 01/12/2026: o `supertuxkart.giochi` estava na pasta padrão desde o
+    import e a pergunta foi "o jogo não aparece no launcher". Ele nunca tinha
+    sido instalado — e a tela não tinha como mostrar a diferença.
+    """
+
+    def test_lista_os_slugs_e_nao_os_arquivos(self):
+        saida = "arcade-volleyball\nterra-a-terraria-demake\n"
+        with mock.patch.object(
+            acoes.subprocess, "run",
+            return_value=mock.Mock(returncode=0, stdout=saida, stderr=""),
+        ):
+            r = acoes.instalados_no_console("10.55.0.2")
+        self.assertEqual(r["slugs"], ["arcade-volleyball", "terra-a-terraria-demake"])
+        self.assertEqual(r["total"], 2)
+        self.assertEqual(r["host"], "10.55.0.2")
+
+    def test_ordem_do_comando_procura_diretorio_com_metadata(self):
+        # A regra é a **mesma do launcher**: diretório com `metadata.json`.
+        # Perguntar por `.giochi` responderia "instalado" para um arquivo que o
+        # launcher nunca enxerga.
+        with mock.patch.object(
+            acoes.subprocess, "run",
+            return_value=mock.Mock(returncode=0, stdout="", stderr=""),
+        ) as run:
+            acoes.instalados_no_console("10.55.0.2")
+        comando = run.call_args[0][0]
+        remoto = comando[-1]
+        self.assertIn("metadata.json", remoto)
+        self.assertNotIn(".giochi", remoto, "perguntou por arquivo, não por diretório")
+
+    def test_sem_console_diz_que_nao_conferiu(self):
+        """Console mudo **não** é "não instalado": leva a decisões diferentes."""
+        with mock.patch.object(
+            acoes.subprocess, "run",
+            return_value=mock.Mock(returncode=255, stdout="", stderr="denied"),
+        ):
+            r = acoes.instalados_no_console("10.55.0.2")
+        self.assertEqual(r["slugs"], [])
+        self.assertEqual(r["host"], "")
+        self.assertIn("erro", r)
+
+
+class TestEspacoAntesDeEnviar(unittest.TestCase):
+    """Recusar com números em vez de mover 800 MB para falhar no fim."""
+
+    def _pacote_grande(self, dir_: Path, mib: int) -> Path:
+        alvo = dir_ / "grande.giochi"
+        # `truncate` evita escrever 800 MB de verdade: o tamanho é o que importa.
+        with alvo.open("wb") as fh:
+            fh.truncate(mib * 1024 * 1024)
+        return alvo
+
+    def test_pacote_maior_que_o_livre_e_recusado_com_os_numeros(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pacote = self._pacote_grande(Path(tmp), 800)
+            with mock.patch.object(
+                acoes, "espaco_no_console",
+                return_value={"host": "10.55.0.2", "livre_bytes": 700 * 1024 * 1024,
+                              "total_bytes": 702 * 1024 * 1024, "ponto": "/user"},
+            ):
+                with mock.patch.object(acoes, "raiz_do_repo", return_value=Path("/repo")):
+                    with mock.patch.object(acoes, "_executar") as executar:
+                        with self.assertRaises(acoes.ErroDeAcao) as ctx:
+                            acoes.enviar(str(pacote), modo="ssh", host="10.55.0.2",
+                                         aceitar_sideload=True)
+            texto = str(ctx.exception)
+            self.assertIn("não cabe", texto)
+            self.assertIn("800.0 MiB", texto, "não disse o tamanho do pacote")
+            self.assertIn("700.0 MiB", texto, "não disse o espaço livre")
+            executar.assert_not_called()
+
+    def test_espaco_desconhecido_nao_bloqueia(self):
+        """`None` é "não sei", e recusar por falta de dado é pior que tentar."""
+        with tempfile.TemporaryDirectory() as tmp:
+            pacote = self._pacote_grande(Path(tmp), 1)
+            with mock.patch.object(acoes, "espaco_no_console", return_value=None):
+                with mock.patch.object(acoes, "raiz_do_repo", return_value=Path("/repo")):
+                    with mock.patch.object(
+                        acoes, "_executar", return_value={"ok": True, "modo": "ssh"}
+                    ) as executar:
+                        acoes.enviar(str(pacote), modo="ssh", host="10.55.0.2",
+                                     aceitar_sideload=True)
+            executar.assert_called_once()
+
+    def test_modo_cartao_nao_confere_espaco_do_console(self):
+        # Cartão é outro dispositivo: o espaço do /user do console não diz nada
+        # sobre ele. Conferir ali seria medir o alvo errado.
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            pacote = self._pacote_grande(raiz, 1)
+            (raiz / "cartao" / "games").mkdir(parents=True)
+            alvo = giochi_store_destino.Destino(raiz / "cartao", "manual")
+            with mock.patch.object(acoes, "espaco_no_console") as espaco:
+                with mock.patch.object(acoes.destino_mod, "descobrir", return_value=alvo):
+                    acoes.enviar(str(pacote), modo="cartao")
+            espaco.assert_not_called()
+
+
 class TestEnviar(unittest.TestCase):
     """O botão "Enviar" — e a diferença entre copiar e instalar.
 

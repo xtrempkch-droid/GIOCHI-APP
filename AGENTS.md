@@ -28,8 +28,9 @@
 | Star Dust / launcher-teste | **193** / **95** Rust |
 | `compilar-musica.sh --testes` | **166** Rust (120 núcleo sem SDL + 46 binário) |
 | `compilar-loja.sh --testes` | **147** Rust (100 núcleo + 47 interface) |
-| `testar-apps-pc.sh` | **158** Python (58 forge + 28 store + **72 painel**) |
+| `testar-apps-pc.sh` | **164** Python (58 forge + 28 store + **78 painel**) |
 | apps no catálogo do aparelho | **4** — 3 jogos (`/user/games`) + `musica` (`/opt/giochi/apps`), detectados do disco (§8) — **mais um cartão por port do PortMaster** (§6.11) |
+| `/user` no X55 (p3) | **702 MiB de filesystem** numa partição de **115 GiB** — o `df` mente por baixo, e jogo grande não cabe; pedido 7 do §17 |
 | idiomas da interface | **10** (os do site), padrão **inglês**, escolhidos na primeira abertura e em Config › Aparência (§6.10) |
 | ports do PortMaster | **listados na aba Apps** desde 26/11/2026 (§6.11): `/user/ports` → cartão em `/user/apps`, lançado por `giochi-ports --rodar`; a **loja** tem cartão próprio (`portmaster`, `--liberar-drm`) |
 
@@ -335,7 +336,7 @@ Detalhe de cada campo e o motivo:
 node scripts/validate-app.mjs --all         # valida todos
 node scripts/validate-app.mjs app/pc/loja      # valida um
 node tests/run-all.mjs                      # 253 testes JS (lista vem de readdir)
-bash scripts/testar-apps-pc.sh              # 158 testes Python (forge + store + painel)
+bash scripts/testar-apps-pc.sh              # 164 testes Python (forge + store + painel)
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
 bash scripts/compilar-launcher.sh --testes  # 362 testes
@@ -1031,6 +1032,8 @@ armadilha aqui; o caso completo em
 | detectar uma vez por processo | a varredura só rodava na abertura: instalar pelo painel com o launcher aberto não mostrava cartão, e "não aparece" voltou a ser igual a "não existe". Revisão a cada 2 s com assinatura barata (`mtime` + contagem por raiz) |
 | estado global em teste paralelo | os testes de `impressao` mexiam em `GIOCHI_RAIZES` e se atropelaram (um removia a variável que o outro lia). Raízes viram **parâmetro**; variável de ambiente é global ao processo, como o `SIGTERM` |
 | trocar a lista sem reancorar | `carousel` e `selected_game` são índices; lista que encolhe deixa o destaque apontando para fora. `Cmd::Catalogo` troca **e** reancora, com teste de lista que encolhe e de lista que esvazia |
+| `df` da partição não é o tamanho dela | a p3 do X55 tem 115 GiB na tabela e 702 MiB de exFAT: `df -k /user` reporta o **filesystem**, não a partição. Comparar os dois com `/proc/partitions` — e o `grow` do sistema comparava partição × disco, então nunca viu |
+| pacote na pasta de saída não é app instalado | `dist/pacotes` (pasta padrão) guarda **arquivos** `.giochi`; o launcher lê **diretórios** com `metadata.json` em `/user/{apps,games}`. Entre os dois há o `Enviar` — a tela precisa dizer isso, e agora diz |
 | o padrão embutido não é o aparelho | `default_map()` tem **13** nomes e só roda quando `/etc/giochi/buttons.map` não existe; concluir "o mapa não tem `thumbl`" por ele é medir o fallback — o mapa do R35S tem 19. Conferir com `grep`, no aparelho |
 
 ## 14. O que está provado e o que é afirmação
@@ -1059,6 +1062,7 @@ armadilha aqui; o caso completo em
 | camada de efeitos no aparelho | **medido**: **23,8 fps** no R35S com efeitos ligados — não sustenta os 30 da cadência |
 | consumo do `launcher-parado` | **implementado**, e o alcance é estreito: o supervisor apaga o rastro na arrancada seguinte, então só aparece quando o launcher é iniciado com o supervisor desistido |
 | app instalado aparece **sem reiniciar** | **medido** no X55 em 01/12/2026: launcher rodando (pid 1538), app criado em `/user/apps` → `catálogo: entrou o app «…»` e a contagem foi de 2 para 3 apps **com o mesmo pid**; jogo criado em `/user/games` → `6 jogo(s)`; removidos → `saiu o app/jogo` e volta a 5/2 |
+| pacote × instalado, e espaço antes de enviar | **medido** em 01/12/2026: `GET /api/instalados` devolve `arcade-volleyball`, `terra-a-terraria-demake`; `supertuxkart.giochi` (803 MiB) é recusado com os dois números antes de qualquer `scp`; o `arcade-volleyball` (80 KiB) instala e republica |
 | painel acha e envia pelo cabo | **medido** em 01/12/2026: `/api/consoles` devolve o X55 (powkiddy-x55, aarch64, 696 MiB livres, launcher rodando) em 0,5 s; `dist/pacotes/x.giochi` relativo e `/api/enviar` instalam e republicam o catálogo |
 | jogo ARM64 do itch.io vira cartão no console | **medido** em 01/12/2026 no X55 com imagem limpa: `Terra - A Terraria Demake` (coleção do usuário, `scanned_platforms` = `linux-arm64`) → `.giochi` sem `.sig` → `instalar-pacote --aceitar-sideload` → catálogo → `--lancar` → o jogo abriu `/dev/dri/card0` e `renderD128`, carregou `libEGL`/`libGLESv2`, rodou 18 s sem erro, 5 threads |
 | ports do PortMaster no launcher | **medido** no R35S em 26/11/2026: cartão criado, detectado e **lançado**, com o FORM rodando dentro do `bwrap` — inclusive o **ciclo inteiro**: launcher sai por `SIGTERM`, o port abre com `opengles2`, e o supervisor devolve a interface quando ele termina (§6.11) |
@@ -1095,7 +1099,7 @@ versões que foram de fato compiladas; o CI usa `--locked`.
 | **interface do PC** (catálogo, ficha, enviar) | **feita** (01/12/2026) no `app/pc/painel`: `POST /api/enviar` com SSH (instala) e cartão (copia e avisa), `GET /api/ficha` com manifesto e membros. Copiar não é instalar — a tela diz qual modo instala |
 | **itch.io como fonte** | **feito** (01/12/2026): `giochi_store.itch` lê `/my-games` e `/games/:id/uploads`, filtra `linux+arm64`; `itch_importar` converte o zip em `.giochi` **sem `.sig`** (terceiro não leva a chave da Giochi) |
 | **selo** do conteúdo importado | **decidido**: sem `.sig` → `sideload` no catálogo, com `procedencia: itch.io` na ficha. Uma terceira origem `importado` fica para quando houver chave do PC |
-| partição de dados (`/user` = p3 `GIOCHI_USER`) | **feita no Giochi System** (`S20userdata`, commit `43e52a5`) — a imagem medida em 27/11/2026 ainda é anterior; o app não monta `/user` e o diagnóstico diz qual dos dois mundos está no cartão (`docs/cartao-sd.md`) |
+| partição de dados (`/user` = p3 `GIOCHI_USER`) | **feita no Giochi System** (`S20userdata`, commit `43e52a5`) — a imagem medida em 27/11/2026 ainda é anterior; o app não monta `/user` e o diagnóstico diz qual dos dois mundos está no cartão (`docs/cartao-sd.md`). **Defeito aberto**: a p3 é 115 GiB e o filesystem é 702 MiB (pedido 7 do §17) |
 | migrar jogos de `/user/apps` para `/user/games` | **manual** — feito no R35S em 15/11/2026; um `scripts/migrar-raizes.sh` evitaria repetir |
 | barra de progresso no app de música | **não existe** — o `SDL_mixer` não informa a posição; a barra mostraria número inventado |
 | duração de MP3/OGG/FLAC no app de música | **`—`** — só o WAV declara o tamanho no cabeçalho |
@@ -1131,6 +1135,7 @@ com medição, arquivo e linha, consequência e como conferir:
 | 4 | OS | `runAppsPhase` escolher a raiz por `kind` e gravar `kind` no índice | **aberto** — `pipeline.mjs` põe todo `embedded` em `opt/giochi/apps`, sem `kind`. **Remeçado no X55 em 01/12/2026** (`main-2459559`): os 4 jogos da imagem continuam lá, e o `aparelho.sh catalogo` emite 4 avisos por execução |
 | 5 | System | fontes de CJK/devanágari/bengali | **já é a issue `GIOCHI-SYSTEM#5`**, aberta. Não reenviar |
 | 6 | System | `giochi-ports` sem `PYSDL2_DLL_PATH` e sem limpar o `.pugwash-reboot`: a GUI do PortMaster não abre | **atendido** (medido 27/11/2026 na imagem `main-37e08b19`: as duas estão em `/usr/bin/giochi-ports`). **Não reenviar** |
+| 7 | System | a p3 tem **115 GiB na tabela** e **702 MiB de filesystem**; o `grow` do `S20userdata` compara partição × disco e nunca olha filesystem × partição. Jogo de 803 MiB não cabe | **aberto** (medido 01/12/2026, imagem `main-2459559`) |
 
 Os pedidos **2**, **3** e **4** foram entregues pelo formulário do `issues/new`
 já preenchido, aberto no navegador da máquina

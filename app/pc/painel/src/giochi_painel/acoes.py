@@ -1068,6 +1068,107 @@ def consoles(host: str | None = None) -> dict[str, Any]:
     }
 
 
+#: Lista o que está **instalado** no console — diretórios com `metadata.json`.
+#:
+#: É a mesma regra do launcher (`varrer`): o cartão é um diretório com metadata,
+#: não um `.giochi`. Perguntar por arquivo `.giochi` aqui responderia "instalado"
+#: para um pacote que o launcher nunca vai enxergar — a confusão que esta função
+#: existe para desfazer.
+_LISTA_INSTALADOS = (
+    "for d in /user/apps/* /user/games/*; do "
+    '[ -f "$d/metadata.json" ] && echo "${d##*/}"; '
+    "done 2>/dev/null; true"
+)
+
+
+def espaco_no_console(host: str | None = None) -> dict[str, Any] | None:
+    """Quanto cabe na partição de dados (`/user`) do console, por SSH.
+
+    `None` = não consegui medir (sem console, ou sem `df`). **`None` não é zero**:
+    a checagem de espaço trata "não sei" como "não recuse", porque recusar um
+    envio por falta de uma medida bloqueia o usuário com uma informação que não
+    temos.
+    """
+    for candidato in _candidatos_de_host(host):
+        try:
+            r = subprocess.run(
+                [
+                    "ssh",
+                    "-o", "BatchMode=yes",
+                    "-o", "StrictHostKeyChecking=no",
+                    "-o", "ConnectTimeout=3",
+                    f"root@{candidato}",
+                    "df -Pk /user 2>/dev/null | tail -1",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+        except (FileNotFoundError, subprocess.TimeoutExpired):
+            return None
+        if r.returncode != 0:
+            continue
+        campos = (r.stdout or "").split()
+        if len(campos) >= 4 and campos[3].isdigit() and campos[1].isdigit():
+            return {
+                "host": candidato,
+                "livre_bytes": int(campos[3]) * 1024,
+                "total_bytes": int(campos[1]) * 1024,
+                "ponto": campos[5] if len(campos) > 5 else "/user",
+            }
+        return None
+    return None
+
+
+def instalados_no_console(host: str | None = None) -> dict[str, Any]:
+    """Os slugs instalados no console, por SSH.
+
+    ## Por que o painel precisa saber isto
+
+    A pasta padrão de saída é `dist/pacotes`, e ela guarda **arquivos** `.giochi`.
+    O launcher não lê arquivo: ele varre `/user/{apps,games}` procurando
+    **diretório com `metadata.json`**. Quem tem um pacote em `dist/pacotes` e não
+    mandou não vê cartão nenhum — e, sem esta coluna, a tela não tem como dizer
+    a diferença entre "não instalei" e "instalei e não aparece".
+
+    Medido em 01/12/2026: `supertuxkart.giochi` estava em `dist/pacotes` desde o
+    import, e a pergunta foi "o jogo não aparece no launcher". Ele nunca tinha
+    sido instalado — o dado estava certo no disco e a tela não dizia.
+    """
+    for candidato in _candidatos_de_host(host):
+        try:
+            r = subprocess.run(
+                [
+                    "ssh",
+                    "-o", "BatchMode=yes",
+                    "-o", "StrictHostKeyChecking=no",
+                    "-o", "ConnectTimeout=3",
+                    f"root@{candidato}",
+                    _LISTA_INSTALADOS,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+        except FileNotFoundError:
+            raise ErroDeAcao(
+                "não achei o `ssh` no PATH — sem ele o painel não sabe o que está "
+                "instalado no console. Instale o cliente OpenSSH."
+            ) from None
+        except subprocess.TimeoutExpired:
+            continue
+        if r.returncode != 0:
+            continue
+        slugs = sorted({linha.strip() for linha in (r.stdout or "").splitlines() if linha.strip()})
+        return {"host": candidato, "slugs": slugs, "total": len(slugs)}
+    return {
+        "host": "",
+        "slugs": [],
+        "total": 0,
+        "erro": "nenhum console respondeu — o status 'instalado' não pôde ser conferido",
+    }
+
+
 def _estado_do_cabo() -> dict[str, Any]:
     """Se o PC tem endereço na faixa do `usb0` — o cabo do console.
 
@@ -1118,7 +1219,18 @@ def enviar(
     | modo | o que faz | instala? |
     | --- | --- | --- |
     | `ssh` | `aparelho.sh instalar-pacote`: verifica → envia → extrai → republica o catálogo | **sim** |
-    | `cartao` | copia para `<destino>/games` (o aparelho extrai no próximo boot) | só depois que o aparelho rodar o extrator |
+    | `cartao` | copia o `.giochi` para `<destino>/games` | **não** — nada no aparelho extrai sozinho |
+
+    ## O modo `cartao` **não** se completa no boot (medido em 01/12/2026)
+
+    Até aqui esta docstring (e a mensagem da tela) dizia "o aparelho extrai no
+    próximo boot". **Não extrai.** O `Giochi System` não tem nenhum serviço de
+    init que leia `.giochi`: o `instalar-do-cartao` é um comando do **PC**
+    (`scripts/aparelho.sh`), não do aparelho. O arquivo fica em `games/` para
+    sempre, e o launcher — que lista diretórios com `metadata.json` — não o vê.
+
+    O modo continua existindo porque copiar por cartão é útil quando o cabo não
+    está disponível; o que ele promete agora é o que ele faz.
 
     O modo `ssh` precisa do repositório (o `.pyz` não leva `aparelho.sh`); o
     `cartao` funciona também empacotado, porque o store vai dentro.
@@ -1149,6 +1261,29 @@ def enviar(
                 "Confirme a instalação assim mesmo: a estrutura será conferida, a "
                 "procedência não (--aceitar-sideload)."
             )
+        # ## Espaço: recusar antes de mover 800 MB pelo cabo
+        #
+        # Medido em 01/12/2026: um `.giochi` de 803 MiB num `/user` de 696 MiB
+        # livres. O `scp` levaria o arquivo inteiro para o aparelho para falhar
+        # no `tar` com "no space left on device" — dezenas de minutos de cabo
+        # USB para uma resposta que o painel tinha em uma linha.
+        #
+        # O que **não** se faz aqui: recusar quando a medida falhou. `None` é
+        # "não sei", e bloquear por falta de dado é pior que tentar.
+        espaco = espaco_no_console(host)
+        if espaco is not None:
+            tamanho = arquivo.stat().st_size
+            if tamanho > espaco["livre_bytes"]:
+                ocuparia = 100 * tamanho / max(espaco["total_bytes"], 1)
+                raise ErroDeAcao(
+                    f"não cabe: {arquivo.name} tem "
+                    f"{destino_mod.bytes_legivel(tamanho)} e o console tem "
+                    f"{destino_mod.bytes_legivel(espaco['livre_bytes'])} livres em "
+                    f"{espaco['ponto']} (de {destino_mod.bytes_legivel(espaco['total_bytes'])}). "
+                    f"O pacote ocuparia {ocuparia:.0f}% da partição de dados inteira. "
+                    "Libere espaço no console, ou instale por cartão SD."
+                )
+
         comando = ["bash", str(raiz / "scripts" / "aparelho.sh"), "instalar-pacote"]
         if aceitar_sideload:
             comando.append("--aceitar-sideload")
@@ -1188,8 +1323,9 @@ def enviar(
         "copiados": copiados,
         "falhas": falhas,
         "detalhe": (
-            f"copiado para {games}; o aparelho extrai no próximo boot "
-            "(instalar-do-cartao). Para instalar agora, use o modo ssh."
+            f"copiado para {games} — **não instalado**: o launcher lê diretórios, "
+            "e nada no aparelho extrai .giochi sozinho. Para instalar, rode "
+            "`aparelho.sh instalar-do-cartao` (com o cartão num leitor) ou use o modo ssh."
             if instala
             else f"o store não copiou: {falhas} falha(s)"
         ),

@@ -132,6 +132,11 @@ class Handler(BaseHTTPRequestHandler):
                 # Devolver os dois juntos evita a tela dizer "nada encontrado"
                 # com o console respondendo a 0,5 s de distância.
                 self._json(200, acoes.consoles((query.get("host") or [None])[0]))
+            elif url.path == "/api/instalados":
+                # "instalado" é diretório com metadata.json em /user/{apps,games}
+                # — a mesma regra do launcher. Um `.giochi` em `dist/pacotes`
+                # não é instalação, e a tela precisa poder dizer isso.
+                self._json(200, acoes.instalados_no_console((query.get("host") or [None])[0]))
             elif url.path == "/api/pacotes":
                 origem = (query.get("origem") or [""])[0]
                 self._json(200, acoes.pacotes(origem))

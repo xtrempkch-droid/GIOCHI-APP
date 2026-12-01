@@ -132,34 +132,80 @@ async function listarPacotes() {
   status("lendo…");
   try {
     const r = await api(`/api/pacotes?origem=${encodeURIComponent(origem)}`);
+
+    // ## "Instalado" é diretório no console, não arquivo nesta pasta
+    //
+    // Medido em 01/12/2026: `supertuxkart.giochi` estava em `dist/pacotes`
+    // desde o import, e a pergunta foi "o jogo não aparece no launcher". Ele
+    // nunca tinha sido instalado — e a tela não tinha como mostrar a diferença
+    // entre "está aqui" e "está no console".
+    //
+    // A conferência é uma consulta ao aparelho; se ele não responde, a coluna
+    // diz "não conferido" em vez de "não instalado" — as duas coisas levam a
+    // decisões diferentes.
+    let noConsole = { slugs: [], total: 0, host: "", erro: "não conferido" };
+    try {
+      noConsole = await api("/api/instalados");
+    } catch (e) {
+      noConsole = { slugs: [], total: 0, host: "", erro: e.message };
+    }
+    const instalado = (p) => noConsole.slugs.includes(p.id);
+    const semConsole = !noConsole.host;
+    const quantosLa = r.pacotes.filter(instalado).length;
+
     if (!r.pacotes.length) {
       $("lista").innerHTML = `<p class="vazio">nenhum .giochi em ${escapar(r.pasta)}</p>`;
     } else {
       const linhas = r.pacotes
-        .map((p) => `
+        .map((p) => {
+          const la = instalado(p);
+          const selo = semConsole
+            ? `<span class="dica" title="${escapar(noConsole.erro || "")}">não conferido</span>`
+            : la
+              ? `<span class="ok-min">instalado</span>`
+              : `<span class="aviso-min">só arquivo</span>`;
+          return `
           <tr>
             <td>${escapar(p.titulo)}</td>
             <td>${escapar(p.versao)}</td>
             <td>${escapar(p.runtime)}</td>
             <td class="${p.origem === "loja" ? "ok-min" : "aviso-min"}">${escapar(rotuloOrigem(p))}</td>
             <td class="${p.ok ? "ok-min" : "erro-min"}">${p.ok ? "ok" : escapar(p.motivo || "recusado")}</td>
-            <td class="mono">${escapar(p.sha256.slice(0, 12))}…</td>
+            <td>${selo}</td>
             <td class="acoes">
               <button class="mini" data-ficha="${escapar(p.arquivo)}">Ficha</button>
               ${p.ok
                 ? `<button class="mini" data-enviar="${escapar(p.arquivo)}"
-                     data-origem="${escapar(p.origem)}">Enviar</button>`
+                     data-origem="${escapar(p.origem)}">${la ? "Reenviar" : "Enviar"}</button>`
                 : ""}
             </td>
-          </tr>`)
+          </tr>`;
+        })
         .join("");
+
+      // A frase que faltava. Sem ela, "a pasta padrão é dist/pacotes" sugere
+      // que o arquivo ali já está a caminho do launcher.
+      const explicacao = semConsole
+        ? `<p class="aviso-min" style="margin:10px 0 0">
+             o console não respondeu (${escapar(noConsole.erro || "sem resposta")}), então
+             não sei quais destes já estão instalados. Um <code>.giochi</code> aqui é
+             <strong>arquivo</strong>: só vira cartão no launcher depois de
+             <strong>Enviar</strong>.</p>`
+        : `<p class="dica" style="margin:10px 0 0">
+             ${r.pacotes.length} arquivo(s) na pasta · <strong>${quantosLa}</strong> já
+             instalado(s) em <code>${escapar(noConsole.host)}</code>.
+             Um <code>.giochi</code> nesta pasta é <strong>arquivo</strong>: o launcher
+             lê <strong>diretórios</strong> em <code>/user/apps</code>, então só vira
+             cartão depois de <strong>Enviar</strong> — “só arquivo” é isso.</p>`;
+
       $("lista").innerHTML = `
         <div class="tabela">
           <table>
-            <thead><tr><th>app</th><th>versão</th><th>runtime</th><th>origem</th><th>estado</th><th>sha256</th><th></th></tr></thead>
+            <thead><tr><th>app</th><th>versão</th><th>runtime</th><th>origem</th><th>estado</th><th>no console</th><th></th></tr></thead>
             <tbody>${linhas}</tbody>
           </table>
         </div>
+        ${explicacao}
         <div id="envio" class="saida"></div>`;
       // Os botões nascem com o HTML: delegação no container evita religar o
       // listener a cada "Listar", que era o caminho para um handler duplicado.

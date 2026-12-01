@@ -48,9 +48,13 @@
        `largo` porque a tabela tem sete colunas — em coluna estreita ela rola
        para fora do cartão. -->
   <section class="largo">
-    <h2>Catálogo de pacotes</h2>
+    <h2>Pacotes (.giochi)</h2>
     <p class="dica">Lê os <code>.giochi</code> de uma pasta e diz quais servem.
     Caminho relativo conta a partir do repositório.</p>
+    <p class="dica">Um <code>.giochi</code> é um <strong>arquivo</strong>: o launcher
+    não o lê. Ele lista <strong>diretórios</strong> em <code>/user/apps</code>, criados
+    quando o pacote é <strong>enviado</strong> ao console. A coluna “no console” diz
+    quais destes já foram instalados.</p>
     <div class="linha">
       <input id="origem" placeholder="pasta com .giochi" autocomplete="off">
       <button id="btn-pacotes">Listar</button>
@@ -69,8 +73,9 @@
       </label>
     </div>
     <p class="dica">Copiar o <code>.giochi</code> para o cartão <strong>não instala</strong>:
-    o launcher procura diretórios em <code>/user/games</code>, e quem extrai é o
-    aparelho. O modo SSH verifica, envia, extrai e republica o catálogo.</p>
+    o launcher procura <strong>diretórios</strong> em <code>/user/games</code>, e quem
+    extrai é o <code>extrair-pacote.sh</code>. O modo SSH verifica, envia, extrai e
+    republica o catálogo — é o caminho que faz o cartão aparecer no launcher.</p>
 
     <div id="lista" class="saida"></div>
   </section>

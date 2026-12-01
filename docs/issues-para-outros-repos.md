@@ -874,3 +874,88 @@ $ # depois de fechar a GUI, ela tem de reabrir uma vez
 
 Detalhe do lado do app, com as medições e a tabela de sintomas:
 [`docs/portmaster.md`](https://github.com/xtrempkch-droid/GIOCHI-APP/blob/main/docs/portmaster.md) §3c.
+
+---
+
+## 7. `GIOCHI-SYSTEM` — a p3 tem 115 GiB na tabela e **702 MiB** de filesystem: jogo grande não cabe
+
+**Título:** S20userdata: a partição de dados tem 115 GiB e o exFAT dentro dela tem 702 MiB — o `grow` não percebe
+
+### O que foi medido no X55 em 01/12/2026 (imagem `main-2459559`)
+
+```console
+$ cat /proc/partitions | grep mmcblk1
+ 179        0  122138624 mmcblk1        # 116,5 GiB
+ 179        1     262144 mmcblk1p1      #   256 MiB  /boot   vfat
+ 179        2    1048576 mmcblk1p2      #  1,0 GiB  rootfs
+ 179        3  120761344 mmcblk1p3      # 115,2 GiB  ← a partição está certa
+
+$ df -k /user | tail -1
+/dev/mmcblk1p3   718848   6048   712800   1% /user     # ← 702 MiB de filesystem
+```
+
+A partição tem **115,2 GiB** e o filesystem que a preenche tem **702 MiB**. Todo
+o resto da partição é espaço que nenhum arquivo alcança: o `df` reporta 702 MiB
+porque é o tamanho do exFAT, não o da partição.
+
+O `/proc/mounts` confirma o tipo, que também diverge do que o app supõe:
+
+```console
+$ grep mmcblk1p3 /proc/mounts
+/dev/mmcblk1p3 /user exfat rw,relatime,fmask=0000,dmask=0000,...
+```
+
+### Por que o `grow` do `S20userdata` não conserta
+
+O bloco `giochi-system:grow` compara **partição × disco**:
+
+```sh
+_novo_tam=$(( _disco_setores - _lba_ini - 2048 ))
+[ "$_novo_tam" -gt "$_lba_tam" ] || return 0    # ← sai aqui, sempre
+```
+
+Neste aparelho a p3 **já está** no tamanho máximo, então `_novo_tam` ≈ `_lba_tam`
+e a função retorna sem tocar em nada. A comparação que falta é a que importa:
+**filesystem × partição**. O caso "partição certa, filesystem pequeno" não é
+coberto por nenhum dos dois ramos (`resize2fs` para ext4, reformatar para exFAT).
+
+Não há como crescer exFAT no lugar — a correção é reformatar quando o
+filesystem não preenche a partição, com a mesma guarda de "só se estiver vazia"
+que o ramo exFAT já usa. Na prática, para quem já tem a imagem gravada, o
+caminho é copiar o conteúdo, `mkfs.exfat` na p3 e devolver.
+
+### A consequência, medida no app
+
+Um jogo empacotado de 803 MiB (`supertuxkart.giochi`, build ARM64 do itch.io)
+**não cabe** nos 696 MiB livres. O painel do PC agora recusa antes de enviar:
+
+```text
+não cabe: supertuxkart.giochi tem 803.2 MiB e o console tem 696.1 MiB livres
+em /user (de 702.0 MiB). O pacote ocuparia 114% da partição de dados inteira.
+```
+
+Note o `114%`: o pacote é maior que a **partição de dados inteira** como ela
+está hoje. Jogos de 1–2 GB — comuns no itch.io — não têm onde caber num cartão
+de 128 GB que só oferece 702 MiB.
+
+### O que se pede
+
+1. No `S20userdata`, depois do `grow` da tabela, conferir **também** o tamanho do
+   filesystem contra o da partição, e reportar no log quando ele não preenche.
+2. Na construção da imagem, criar a p3 com o filesystem do tamanho da partição
+   (ou deixá-la sem filesystem, para o primeiro boot formatar com o tamanho
+   final, como o ramo exFAT já sabe fazer).
+3. Registrar no `/etc/giochi/build-info.txt` ou num arquivo de estado o tamanho
+   da p3, para o app poder dizer "seu `/user` tem 702 MiB" sem precisar do `df`.
+
+### Como conferir
+
+```console
+$ cat /proc/partitions | grep mmcblk1p3     # KiB da partição
+$ df -k /user | tail -1                     # KiB do filesystem
+# os dois têm de bater (a menos do arredondamento de 1 MiB)
+```
+
+Do lado do app, a mesma conta aparece em `bash scripts/aparelho.sh diagnostico`
+(linha `user/dados:`) e na resposta de `GET /api/consoles`, que já mostra
+`livre` e `total` da partição de dados.

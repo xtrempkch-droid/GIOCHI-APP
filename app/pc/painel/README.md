@@ -37,10 +37,15 @@ deixar clara:
 | `cartao` | copia o `.giochi` para `<cartão>/games` | só quando o aparelho rodar o `instalar-do-cartao` |
 
 Copiar o `.giochi` sozinho **não instala**: o launcher procura *diretórios* em
-`/user/games`, e quem transforma o pacote em diretório é o `extrair-pacote.sh`,
-que roda **no aparelho**. Medido em 01/12/2026 — a interface prometia instalação
-e entregava um arquivo parado. Por isso o modo cartão devolve, na própria
-resposta, "o aparelho extrai no próximo boot".
+`/user/games`, e quem transforma o pacote em diretório é o `extrair-pacote.sh`.
+Medido em 01/12/2026 — a interface prometia instalação e entregava um arquivo
+parado.
+
+**E o modo cartão não se completa no boot.** A mensagem antiga dizia "o aparelho
+extrai no próximo boot", e isso é falso: o `Giochi System` não tem serviço de
+init que leia `.giochi`, e o `instalar-do-cartao` é um comando do **PC**
+(`scripts/aparelho.sh`). O arquivo fica em `games/` para sempre. A mensagem agora
+diz o que acontece e nomeia o comando que instala.
 
 O modo `ssh` precisa do repositório (o `.pyz` não leva `scripts/aparelho.sh`) e
 recusa com mensagem própria quando roda empacotado. O alvo vem de `GIOCHI_DEVICE`

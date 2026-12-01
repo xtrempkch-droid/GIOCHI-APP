@@ -298,11 +298,38 @@ Desde 01/12/2026 ele **envia** — e diz qual modo instala:
 | Modo | O que faz | Instala? |
 | --- | --- | --- |
 | `ssh` | chama `aparelho.sh instalar-pacote` (verifica → envia → extrai → republica) | **sim** |
-| `cartao` | copia para `<cartão>/games` | só quando o aparelho extrair |
+| `cartao` | copia para `<cartão>/games` | **não** — nada no aparelho extrai sozinho |
 
 Copiar sozinho não instala: o launcher procura diretórios em `/user/games` e
-quem extrai é o `extrair-pacote.sh`, **no aparelho**. Por isso a resposta do
-modo cartão já traz "o aparelho extrai no próximo boot".
+quem extrai é o `extrair-pacote.sh`.
+
+**A mensagem antiga mentia, e foi medido em 01/12/2026:** ela dizia "o aparelho
+extrai no próximo boot". Não extrai — o `Giochi System` não tem serviço de init
+que leia `.giochi`, e o `instalar-do-cartao` é um comando do **PC**. O arquivo
+fica parado em `games/`, e o launcher nunca o vê. O modo cartão continua
+existindo porque copiar sem cabo é útil; agora ele promete o que faz.
+
+### Pacote em `dist/pacotes` **não** é app instalado
+
+A pasta padrão de saída é `dist/pacotes`, e ela guarda **arquivos**. O launcher
+lê **diretórios** em `/user/{apps,games}`. Entre um e outro há o `Enviar` — e
+era exatamente aí que a tela deixava a dúvida: medido em 01/12/2026, o
+`supertuxkart.giochi` estava lá desde o import e a pergunta foi "o jogo não
+aparece no launcher".
+
+Hoje a tabela ganhou a coluna **no console**, conferida por SSH (`GET
+/api/instalados` lista `/user/{apps,games}` com `metadata.json`), com três
+estados: `instalado`, `só arquivo` e `não conferido` (o console não respondeu —
+que **não** é "não instalado").
+
+### Espaço é conferido **antes** de mover o arquivo
+
+O mesmo caso tinha um segundo problema: o pacote tem 803 MiB e o `/user` do
+aparelho tinha 696 MiB livres. O `scp` levaria o arquivo inteiro para falhar no
+`tar` com `no space left on device` — dezenas de minutos de cabo USB para uma
+resposta que o painel tem numa linha. Agora `enviar` mede `df -Pk /user` por SSH
+e recusa com os dois números. Quando a medida **falha**, ele tenta mesmo assim:
+`None` é "não sei", e bloquear por falta de dado é pior que tentar.
 
 ### Achar o console: são **dois** caminhos, e a tela antiga só conhecia um
 
