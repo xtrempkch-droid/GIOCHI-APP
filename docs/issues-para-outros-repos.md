@@ -1162,3 +1162,60 @@ O cartão gerado pelo launcher passou a fazer `mkdir -p /user/home` antes do
 correção. É a mesma escolha do `.pugwash-reboot` (pedido 6): o app funciona hoje
 e o defeito continua registrado aqui para ser corrigido onde vale para todos os
 frontends.
+
+## 10. `GIOCHI-SYSTEM` — RetroArch: a família libretro de ports não tem com o que rodar
+
+> Medido no X55 em 01/12/2026, imagem `main-6831a69`. Detalhe completo, com a
+> tabela de bibliotecas, em [`docs/retroarch.md`](retroarch.md).
+
+**Título:** RetroArch: o build oficial aarch64 não carrega nesta imagem (16 libs ausentes) e os ports libretro ficam sem runtime
+
+### O que foi medido
+
+1. **Não está na imagem**: `command -v retroarch` → nada; sem `/usr/lib/libretro`;
+   sem `/user/.config/retroarch`.
+2. **O PortMaster não o traz**: `runtimes/` tem só `love_11.5`.
+3. **O nightly oficial não carrega**: 27 `DT_NEEDED`, **16 ausentes** nesta
+   imagem (`libX11` e família, `libxcb`, `libxkbcommon`, Wayland ×3, `libGL`,
+   `libpulse`, `libfontconfig`, `libudev`, `libv4l2`). Rodando:
+
+   ```console
+   $ /user/retroarch-teste --version
+   /user/retroarch-teste: error while loading shared libraries: libpulse.so.0:
+     cannot open shared object file: No such file or directory
+   ```
+
+   É um build **de desktop** (2026-11-28, 6.102.013 bytes, sha256
+   `f871a7a5…`), linkado contra X11 e Pulse — que a imagem não tem de propósito.
+4. **Os ports libretro dependem dele**: `ports/2048/2048.sh` chama
+   `retroarch -L 2048_libretro.so.<arch>`. O `control.txt` do PortMaster resolve
+   `raloc` por CFW; no Giochi cai no último ramo e vira `/usr/bin`, que é
+   somente-leitura **dentro do `bwrap`** e não tem RetroArch.
+5. **`giochi-ports` não põe nada no `PATH`** (nenhuma linha de `PATH` no
+   wrapper), então nem um RetroArch em `/user` seria achado por um script que
+   chama `retroarch` sem caminho.
+
+### O que se pede
+
+1. Um pacote Buildroot de RetroArch **para esta imagem**:
+   `--disable-x11 --disable-wayland --disable-pulse --enable-kmsdrm
+   --disable-ffmpeg --disable-qt --disable-sdl2` (o SDL2 do sistema serve).
+   Desligar as dependências de desktop é menor que trazê-las: as 16 ausentes
+   somam dezenas de MiB, e um servidor Pulse que ninguém usa.
+2. Enquanto ele não pode ir na imagem assinada (GPL-3.0, §15), publicá-lo como
+   artefato de terceiro com URL estável e sha256 — `destino: runtimes` — para o
+   `giochi-store terceiros` instalar em `/user`.
+3. `giochi-ports` pôr esse caminho no `PATH` do sandbox (ou exportar `raloc`
+   para o `control.txt` do PortMaster), do mesmo jeito que já faz com
+   `PYSDL2_DLL_PATH`.
+
+### Como conferir
+
+```console
+$ ssh root@10.55.0.2 'retroarch --version'
+RetroArch 1.x.x
+$ ssh root@10.55.0.2 'giochi-ports --rodar 2048'    # um port libretro conhecido
+```
+
+Do lado do app, `docs/retroarch.md` §6 tem os três comandos que hoje respondem
+"não existe".

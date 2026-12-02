@@ -1,0 +1,131 @@
+# RetroArch — por que ele não está no console, e o que falta
+
+> Medido no X55 em 01/12/2026, imagem `main-6831a69` (kernel 6.12.0,
+> aarch64). Tudo aqui foi executado no aparelho; nada é dedução.
+
+## 0. Em uma tela
+
+| Pergunta | Resposta medida |
+| --- | --- |
+| está na imagem? | **não** — `command -v retroarch` → nada; sem `/usr/lib/libretro`; sem `/user/.config/retroarch` |
+| o PortMaster traz? | **não** — `runtimes/` tem só `love_11.5` |
+| o launcher precisa dele? | **não** — `runtime: retroarch` no `metadata.json` não muda nada; o launcher executa o `entrypoint` |
+| o build oficial aarch64 roda? | **não** — 16 bibliotecas ausentes; o loader recusa na primeira |
+| pode entrar na imagem assinada? | **não** — GPL-3.0 (`licenca_gpl_na_imagem`) |
+| quem depende dele? | a família **libretro** de ports do PortMaster (`ports/2048/2048.sh` chama `retroarch -L …`) |
+
+## 1. O launcher não sabe de `runtime` — e isso é correto
+
+`runtime` é campo de **catálogo e classificação** (`apps.json`, `forge.json`,
+`metadata.json`), não de execução. O detector lê `entrypoint` e o launcher faz
+`fork`+`exec` desse arquivo. Medido: um app declarando `"runtime":
+"retroarch"` foi lançado normalmente e falhou **dentro** do entrypoint:
+
+```console
+--lancar: pedido de lançamento para teste-retro
+/user/apps/teste-retro/bin/teste-retro: exec: line 2: retroarch: not found
+```
+
+Ou seja: declarar `retroarch` num pacote não instala RetroArch, e não deveria —
+quem entrega dependência é o pacote (ou a loja), não o campo.
+
+## 2. O build oficial não carrega nesta imagem
+
+O nightly oficial aarch64 é o único artefacto pronto que existe:
+
+```console
+$ curl -sL https://buildbot.libretro.com/nightly/linux/aarch64/2026-11-28_RetroArch.7z -o ra.7z
+$ ls -l ra.7z && sha256sum ra.7z
+6102013  ra.7z
+f871a7a55dd4be915cbc471a7e2172e850a7c6f593c5e4ff69550109037010b8  ra.7z
+```
+
+Dentro: **um** binário `retroarch` (1.22.2, aarch64, 19 MB), sem cores. É um
+build **de desktop**, e o `DT_NEEDED` dele mostra por quê:
+
+```console
+$ readelf -d retroarch | grep NEEDED | wc -l
+27
+```
+
+| Presente na imagem (11) | Ausente (16) |
+| --- | --- |
+| `libc`, `libm`, `libstdc++`, `libgcc_s`, `libdrm`, `libgbm`, `libEGL`, `libSDL2-2.0`, `libfreetype`, `libasound`, `ld-linux-aarch64` | `libX11` + `libX11-xcb` + `libXxf86vm` + `libXinerama` + `libXrandr` + `libXi` + `libxcb`, `libwayland-client` + `-egl` + `-cursor`, `libxkbcommon`, `libGL`, `libpulse`, `libfontconfig`, `libudev`, `libv4l2` |
+
+Rodando o binário no aparelho:
+
+```console
+$ /user/retroarch-teste --version
+/user/retroarch-teste: error while loading shared libraries: libpulse.so.0:
+  cannot open shared object file: No such file or directory
+$ ldd /user/retroarch-teste | grep -c "not found"
+16
+```
+
+A imagem é enxuta de propósito (KMSDRM, sem X11/Wayland/Pulse) — foi o que
+permitiu 10 MiB de RSS no launcher. Arrastar o toolkit de desktop inteiro para
+satisfazer um build que nem usa X11 na saída KMSDRM seria pagar o custo errado.
+
+## 3. O que a família libretro espera, e o que ela acha aqui
+
+O `control.txt` do PortMaster resolve onde o RetroArch mora **por CFW**:
+
+```sh
+if [[ -e "/usr/share/plymouth/themes/text.plymouth" ]]; then ...   # TheRA, RetroOZ
+elif [ "${OS_NAME}" == "JELOS" ] || ...; then raloc="/usr/bin"
+elif [[ -e "/storage/.config/.OS_ARCH" ]] || [ -z $ESUDO ]; then
+    raloc="/usr/bin"
+    raconf="--config /storage/roms/gamedata/retroarch/config/retroarch.cfg"
+fi
+```
+
+No Giochi nenhum dos ramos anteriores casa: cai no último e `raloc` vira
+`/usr/bin` — caminho **somente-leitura** dentro do `bwrap`, e vazio de
+RetroArch. E `giochi-ports` não monta `runtimes/` no `PATH` (conferido: nenhuma
+linha de `PATH` no wrapper).
+
+Consequência: instalar o PortMaster **não** entrega os ports libretro. A GUI
+mostra, o port baixa, e o script dele falha em `retroarch: not found`.
+
+## 4. O que teria de existir, e onde
+
+Três coisas, em ordem de dependência:
+
+| # | O que | Onde | Estado |
+| --- | --- | --- | --- |
+| 1 | um RetroArch **construído para esta imagem** (`--disable-x11 --disable-wayland --disable-pulse --enable-kmsdrm`) | `GIOCHI-SYSTEM` (Buildroot) | **não existe** — pedido 10 do §17 |
+| 2 | `giochi-ports` pôr esse binário no `PATH` do sandbox (ou honrar `raloc`) | `GIOCHI-SYSTEM` | **não existe** — mesmo pedido |
+| 3 | o artefato chegar ao aparelho **sem** entrar na imagem assinada | este repositório | **a máquina existe**: `sideload.json` + `giochi-store terceiros`, a mesma do PortMaster (§7.1) |
+
+O item 3 já está pronto e testado — mas declarar o RetroArch nele hoje seria
+"declarado e nada funciona", exatamente o defeito que o §7.2 fechou. Ele entra
+quando 1 e 2 existirem.
+
+### E por que não usar o build oficial mesmo assim
+
+Porque ele não é só "faltam bibliotecas": ele é **linkado contra X11 e Pulse**.
+Adicionar as 16 bibliotecas ao rootfs custaria dezenas de MiB e um servidor
+Pulse que ninguém usa, para um binário GPL-3.0 que ainda não poderia ir na
+imagem assinada. Um build KMSDRM enxuto é menor que o conjunto de dependências
+que ele evitaria.
+
+## 5. O que **está** medido como funcionando
+
+Nada de RetroArch, e isso importa dizer: o que funciona é o PortMaster
+(§7, incluindo o cartão que abre), e a loja de ports que **não** depende de
+libretro — `love_11.5` está em `runtimes/`, e os ports que usam LÖVE rodam.
+
+## 6. Como reconferir
+
+```console
+$ ssh root@10.55.0.2 'command -v retroarch || echo AUSENTE'
+AUSENTE
+$ ssh root@10.55.0.2 'ls /user/ports/PortMaster/runtimes/'
+love_11.5
+$ ssh root@10.55.0.2 'giochi-ports --status'
+# ... estado: pronto (com sandbox)   ← o runtime do PortMaster, não do RetroArch
+```
+
+Quando o pedido 10 estiver atendido, esta página muda de "por que não" para
+"como se instala" — e o número a conferir passa a ser `retroarch --version`
+respondendo no aparelho.

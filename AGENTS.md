@@ -57,6 +57,7 @@ nenhum passo manual.
 | consumo do `/run/giochi/launcher-parado` | §6.8 |
 | RSS e draws por quadro, medidos no aparelho | [`docs/desempenho.md`](docs/desempenho.md) |
 | ports do PortMaster | [`docs/portmaster.md`](docs/portmaster.md) |
+| RetroArch — por que não roda, e o que falta | [`docs/retroarch.md`](docs/retroarch.md) |
 | idiomas | [`docs/idiomas.md`](docs/idiomas.md) |
 
 ## 1.0 O Giochi é um sistema de **console portátil** — regra do dono, 01/12/2026
@@ -1052,6 +1053,7 @@ armadilha aqui; o caso completo em
 | GPU que estoura timeout leva o fence junto | `panfrost` 6.12 no X55: job timeout → `Panfrost Dump: BO has no sgt` → Oops em `panfrost_gpu_soft_reset`, e o app fica em `dma_fence_default_wait` para sempre (0 % de CPU, não é lentidão). `dmesg` é a única fonte — o jogo não escreve erro |
 | `BatchMode` e a imagem recém-gravada | regravar apaga `authorized_keys`, e `BatchMode=yes` proíbe o ssh de pedir senha: o painel dizia "nenhum console respondeu" com o aparelho a 0,5 s, mandando conferir o cabo. Senha no cabeçalho, `SSH_ASKPASS` temporário apagado no `finally`, e um botão que instala a chave |
 | gravar e supor que funcionou | o "instalar chave" confere **pela chave**, não pela senha: reautenticar com a senha que acabou de funcionar provaria que a senha funciona, não que a chave foi instalada |
+| campo de metadado tomado por interruptor | `runtime: retroarch` no `metadata.json` não instala nem escolhe runtime: o launcher faz `exec` do `entrypoint`, e o erro é `retroarch: not found` **dentro** do processo filho. Declarar não é entregar |
 | bind que exige uma fonte que ninguém cria | `giochi-ports` monta `--bind /user/home /root` para o `$HOME` do sandbox, e `/user/home` não existe em nenhum script do sistema: `bwrap: Can't find source path` e o cartão não abre, sem mensagem na tela. Quem monta um bind tem de garantir a fonte — e o erro do `bwrap` não nomeia o wrapper |
 | fixture com `(` no caminho | o diretório de teste vinha de `ThreadId(2)`, e `echo x >> /tmp/.../ThreadId(2)/log` é **erro de sintaxe** no `sh`: o stub falhava antes de anotar e o teste acusava o código, que estava certo. Aspas simples no caminho |
 | comando que aceita argumentos e não faz nada | `python3 -m giochi_store.cli` importava o módulo e não chamava `main`: saía com `0` e o `if !` do shell viu sucesso. A mensagem culpou o manifesto do sideload, que estava certo. `-m <módulo>` só executa com guarda de `__main__` |
@@ -1136,6 +1138,7 @@ versões que foram de fato compiladas; o CI usa `--locked`.
 | idioma | **feito**: os dez do site, padrão inglês (§6.10) |
 | fonte para `zh`/`hi`/`bn` | **falta na imagem** — pedido nº 5 de `docs/issues-para-outros-repos.md` |
 | shaping de `ar`/`ur` | **funciona**; bidi de parágrafo e layout espelhado **não existem** |
+| **RetroArch** (família libretro do PortMaster) | **não roda** — não está na imagem (GPL-3.0), o PortMaster não o traz (`runtimes/` = `love`), e o nightly oficial aarch64 falha no loader com **16** bibliotecas ausentes. `runtime: retroarch` no `metadata.json` **não** instala nada: medido, o launcher executa o `entrypoint` e ele falha com `retroarch: not found`. Pedido 10 do §17, [`docs/retroarch.md`](docs/retroarch.md) |
 | teclado de senha em outros alfabetos | **não existe** — `KEYBOARD` é QWERTY latino fixo |
 | `bash -n` no `build-device.sh` | fica no **Giochi System**, outro repositório |
 
@@ -1161,6 +1164,7 @@ com medição, arquivo e linha, consequência e como conferir:
 | 6 | System | `giochi-ports` sem `PYSDL2_DLL_PATH` e sem limpar o `.pugwash-reboot`: a GUI do PortMaster não abre | **atendido** (medido 27/11/2026 na imagem `main-37e08b19`: as duas estão em `/usr/bin/giochi-ports`). **Não reenviar** |
 | 7 | System | a p3 tem **115 GiB na tabela** e **702 MiB de filesystem**; o `grow` do `S20userdata` compara partição × disco e nunca olha filesystem × partição. Jogo de 803 MiB não cabe | **atendido** — [`GIOCHI-SYSTEM#8`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/8), aberta e fechada em 01/12/2026. Medido na imagem `main-64b7d0d6`: p3 e filesystem com **120761344 KiB** os dois (`df -k /user` deixou de mentir), e `/run/giochi/userdata` registra `particao_kib`/`filesystem_kib`. **Não reenviar** |
 | 8 | System | `panfrost` 6.12: job da GPU estoura o timeout e o caminho de reset dá Oops; o app fica preso no fence para sempre | **aberto** — [`GIOCHI-SYSTEM#9`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/9), aberta em 01/12/2026 com o `dmesg` do X55 e o `wchan`. O launcher (`opengles2`) funciona na mesma GPU: quem cai é app que traz o próprio SDL2 |
+| 10 | System | RetroArch: o build oficial aarch64 não carrega nesta imagem (16 libs ausentes: X11, Wayland, Pulse, fontconfig, udev) e os ports **libretro** ficam sem runtime — `ports/2048/2048.sh` chama `retroarch -L`, e o `control.txt` do PortMaster resolve `raloc=/usr/bin`, que é somente-leitura no sandbox | **aberto** — [`GIOCHI-SYSTEM#11`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/11), aberta em 01/12/2026 com a tabela de `DT_NEEDED` medida. A máquina de sideload já existe (`sideload.json` + `giochi-store terceiros`); declarar o RetroArch nela **antes** do build seria "declarado e nada funciona". Detalhe em [`docs/retroarch.md`](docs/retroarch.md). **Não reenviar** |
 | 9 | System | `giochi-ports`: o `--bind /user/home` não tem fonte — o `bwrap` recusa e o cartão do PortMaster não abre; a correção anterior (rootfs somente-leitura) criou a dependência e ninguém cria o diretório | **aberto** — [`GIOCHI-SYSTEM#10`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/10), aberta em 01/12/2026 com a medição do X55. Contorno do lado do app: o cartão gerado faz `mkdir -p /user/home` antes do `exec` (§6.11), e `aparelho.sh portmaster` idem. **Não reenviar** |
 
 Os pedidos **2**, **3** e **4** foram entregues pelo formulário do `issues/new`
