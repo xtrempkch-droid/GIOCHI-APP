@@ -1205,6 +1205,7 @@ inteiro sem o teclado ABNT (§13).
 | analógico | **lido** (01/12/2026): virtual na faixa `-32767..32767`, físico pela calibragem do mapa; o `Mapper`/`dominant_dir` do núcleo é o consumidor. Falta **medir no aparelho** (§6.3) |
 | controle virtual `Giochi Gamepad` | **implementado** (27/11/2026): o virtual é a fonte, o físico fica para volume/energia, e as fontes não se somam. **Eixos lidos** desde 01/12/2026 (§6.3) |
 | tema em tempo de execução | **a base existe**; falta o **segundo** tema (§6.10) |
+| launcher 3D sobre `giochi-engine-3d` (issue #10) | **bloqueado fora deste repo**, medido: a crate **não é publicada** (`crates.io` → 403) e o `release.yml` do `GIOCHI-OS` **não clona** o `GIOCHI-ENGINE-3D` — uma `path =` compila aqui e falha o release. O que dava deste lado foi feito: `reduce`/`views`/`main` divididos, com os 39 quadros ainda idênticos — reescrita de render sobre módulos separados, não sobre um `views.rs` de 2.731 linhas |
 | idioma | **feito**: os dez do site, padrão inglês (§6.10) |
 | fonte para `zh`/`hi`/`bn` | **falta na imagem** — pedido nº 5 de `docs/issues-para-outros-repos.md` |
 | shaping de `ar`/`ur` | **funciona**; bidi de parágrafo e layout espelhado **não existem** |
