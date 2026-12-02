@@ -60,10 +60,11 @@ foco troca de música" é testável sem placa de som.
 | `Mapper` | `giochi-launcher-core` | borda e repetição com a curva medida (230 ms / 100 ms) |
 | pintor | **novo** | ver abaixo |
 
-O pintor **não** foi reusado do `launcher-teste`, que tem um pronto: aquele app é
-banco de prova da engine — existe para ser alterado por experimento — e um app
-de produção que dependesse dele herdaria cada experimento. O pintor daqui é a
-única peça que não podia ser compartilhada sem inverter a direção da dependência.
+O pintor **não** foi reusado do `launcher-teste` (o banco de prova da engine,
+removido em 02/12/2026), que tinha um pronto: aquele app existia para ser
+alterado por experimento, e um app de produção que dependesse dele herdaria cada
+experimento. O pintor daqui é a única peça que não podia ser compartilhada sem
+inverter a direção da dependência.
 
 Três ícones novos entraram em `icons.rs` (`nota`, `pause`, `anterior`,
 `proximo`) porque o glifo pertence à tabela compartilhada, não ao app.
@@ -90,8 +91,8 @@ Três ícones novos entraram em `icons.rs` (`nota`, `pause`, `anterior`,
   do `fork` (§6.8 do `AGENTS.md`) — e esse caminho não é acionável por SSH sem
   apertar `A` no aparelho. O que foi medido no aparelho é o **desenho** (driver
   `dummy`, 100% idêntico ao PC) e o **áudio**; a abertura de janela KMSDRM é a
-  mesma chamada do `launcher-teste`, verificada no aparelho em 07/11
-  ([launcher-teste.md](launcher-teste.md)).
+  mesma chamada que o antigo `launcher-teste` já fizera, verificada no aparelho
+  em 07/11.
 - **Som audível pelo alto-falante.** `--testar-som` prova que o mixer consome o
   fluxo (o relógio dele anda exatamente a duração do arquivo), não que o
   amplificador está ligado.

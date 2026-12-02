@@ -170,15 +170,8 @@ Por isso os scripts que capturam quadro passam `--idioma en` **dos dois lados**:
 
 ```bash
 bash scripts/aparelho.sh verificar        # captura e referência, ambas em en
-bash scripts/comparar-launcher-teste.sh   # produção em en; o launcher-teste já é en
 bash scripts/verificar-star-dust.sh       # produção e Star Dust, ambos em en
 ```
-
-`verificar-efeitos.sh` fica **de fora** e isso é deliberado: ele exercita o
-`launcher-teste`, que não tem i18n (usa o `views.rs` por `#[path]` e o estado
-nasce em `Idioma::PADRAO`, então desenha em inglês sempre). Passar `--idioma`
-para um binário que não conhece a chave faz ele imprimir a ajuda e sair com erro
-— o script reprovaria por um argumento que ele mesmo inventou.
 
 `--idioma` **não grava** nada: se gravasse, cada foto mudaria o estado do
 aparelho.
@@ -307,5 +300,4 @@ ferramenta:
 | bidi de parágrafo misto e layout espelhado | **não existe** — `SDL2_ttf` não reordena parágrafo e nenhuma tela inverte âncora |
 | tradução dos diagnósticos de Wi-Fi/Bluetooth | **não traduzidos** — são mensagens do sistema (`wpa_state`, códigos do BlueZ) e citam texto que não se traduz; o prefixo `erro:`/`error:` é traduzido |
 | teclado de senha | **ABNT fixo** (10 colunas, dígitos + `ç`, duas camadas com `⇧`) — é o layout brasileiro, e não acompanha o idioma da interface: sem teclado cirílico/árabe, senha de rede com outros alfabetos tem de ser digitada no PC (cardápio: mapear `KEYBOARD` por idioma). Antes de 27/11/2026 era QWERTY **sem dígitos** e só maiúsculas — não havia como digitar `casa123` (AGENTS §13) |
-| `launcher-teste` | desenha em inglês (não tem tela de boas-vindas nem persistência; é banco de prova de desenho) |
 | nomes de jogo e de categoria | **não traduzidos** — vêm do `metadata.json` do próprio app |

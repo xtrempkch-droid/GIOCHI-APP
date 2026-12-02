@@ -1,18 +1,19 @@
 # Star Dust — o launcher com a camada de efeitos
 
 `app/device/launcher-star-dust` é o **launcher de produção** com os oito efeitos que
-nasceram no [`launcher-teste`](../app/device/launcher-teste/README.md). Medido em
-10/11/2026.
+nasceram no antigo banco de prova `launcher-teste` (removido em 02/12/2026; a
+camada e a medição ficaram). Medido em 10/11/2026.
 
 ```bash
 bash scripts/verificar-star-dust.sh                                   # cinco provas
 bash scripts/compilar-launcher-arm64.sh --app launcher-star-dust --instalar
 ```
 
-> **Não confundir com o `launcher-teste`.** Aquele existe para responder *"o
-> launcher desenhado sobre a GIOCHI-ENGINE sai igual ao de produção?"* — e a
-> resposta, 100,0 % pixel a pixel, depende de a camada de efeitos estar
-> **desligada**. Este existe para o efeito, então a camada vem **ligada**.
+> **Não confundir com o antigo `launcher-teste`.** Aquele existia para
+> responder *"o launcher desenhado sobre a GIOCHI-ENGINE sai igual ao de
+> produção?"* — e a resposta, 100,0 % pixel a pixel, dependia de a camada de
+> efeitos estar **desligada**. Este existe para o efeito, então a camada vem
+> **ligada**.
 
 ## Por que um app separado, e não uma flag no launcher
 
@@ -33,14 +34,14 @@ Três motivos, e o primeiro é o que decide:
 
 O app é uma **cópia** de `app/device/launcher` — mesmo `crates/core`, mesmas telas,
 mesmo `catalogo.rs`, `semfio.rs`, `energia.rs`, `power.rs`, `volume.rs`. Copiar e
-não reusar por `#[path]` (como o `launcher-teste` faz) é deliberado: o Star Dust
+não reusar por `#[path]` (como o antigo `launcher-teste` fazia) é deliberado: o Star Dust
 troca **o binário**, não a camada de desenho, e um app que compartilha arquivos
 com o processo de boot não pode ser instalado sozinho no aparelho.
 
 | Peça | Origem |
 | --- | --- |
 | núcleo, telas, tema, ícones, catálogo, sistema | `app/device/launcher` (cópia) |
-| `crates/ui-sdl/src/efeitos.rs` | `app/device/launcher-teste/src/efeitos.rs`, sem mudança de lógica |
+| `crates/ui-sdl/src/efeitos.rs` | o do antigo `launcher-teste`, sem mudança de lógica |
 | `fill_rects`, `fill_circles`, `line`, `desenhos()` | **novo** no `Painter` desta cópia |
 | cadência da animação no laço | **novo** no `App` desta cópia |
 
@@ -48,7 +49,7 @@ com o processo de boot não pode ser instalado sozinho no aparelho.
 
 A camada desenha 129 brasas e 11 brilhos num quadro de 640×480. Uma chamada por
 partícula seria 140 chamadas ao backend **por quadro** — o mesmo defeito que o
-`launcher-teste` pagou com +7,3 ms por quadro antes de lotear.
+antigo `launcher-teste` pagou com +7,3 ms por quadro antes de lotear.
 
 | Primitiva | O que faz |
 | --- | --- |
@@ -63,7 +64,7 @@ por todo driver, então um efeito que ignorasse o recorte apareceria por cima de
 um overlay que deveria cobri-lo.
 
 O contador vive no `Painter`, e não dentro do módulo de efeitos. **É a terceira
-vez que este projeto tropeça nisso**: no `launcher-teste` o contador local
+vez que este projeto tropeça nisso**: no antigo `launcher-teste` o contador local
 imprimia "25 desenhos" com 182 chamadas saindo, porque media a intenção. Um
 número que mede intenção não mede custo.
 
@@ -129,10 +130,10 @@ O relógio, a bateria e a temperatura são congelados nos dois lados
 isso a comparação byte a byte falha por motivo que não é desenho — foi o que
 derrubou o X35H para 99,5 % antes de essas variáveis existirem.
 
-## Um defeito que o Star Dust encontrou, e o `launcher-teste` não
+## Um defeito que o Star Dust encontrou, e o antigo `launcher-teste` não
 
 A rajada de `rastro` estava ligada ao **estado mudar**, e não a uma tecla. No
-`launcher-teste` isso nunca apareceu porque lá a rajada só é chamada no caminho
+antigo `launcher-teste` isso nunca apareceu porque lá a rajada só é chamada no caminho
 de `--teclas`, e o laço dela não tem telemetria.
 
 Aqui o `App` tem telemetria — bateria, temperatura, "controle conectado", aviso

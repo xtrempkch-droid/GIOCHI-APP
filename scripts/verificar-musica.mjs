@@ -190,8 +190,8 @@ function principal() {
 
   console.log();
   if (falhas > 0) {
-    // O resumo que ignora falha é pior que nenhum: a primeira versão do
-    // `verificar-efeitos.sh` imprimia "ok camada verificada" depois de um FALHA.
+    // O resumo que ignora falha é pior que nenhum: a primeira versão de um
+    // script de verificação deste repo imprimia "ok" depois de um FALHA.
     console.log(`FALHOU: ${falhas} verificação(ões)`);
     process.exit(1);
   }

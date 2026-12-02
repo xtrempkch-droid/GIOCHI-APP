@@ -35,18 +35,6 @@
       "role": "shell"
     },
     {
-      "id": "launcher-teste",
-      "folder": "device/launcher-teste",
-      "runtime": "native",
-      "status": "scaffold",
-      "distribution": "image",
-      "target": "device",
-      "license": "Proprietary",
-      "note": "O MESMO launcher desenhado sobre a GIOCHI-ENGINE, em app separado para nao arriscar o de producao. Reusa o crate core e as telas reais por #[path]; compara 100% pixel a pixel com o launcher em 640x480, 800x600, 1280x720 e 720x1280 girado. Ver docs/launcher-teste.md.",
-      "role": "shell",
-      "slug": "launcher-teste"
-    },
-    {
       "id": "launcher-star-dust",
       "folder": "device/launcher-star-dust",
       "slug": "launcher-star-dust",
@@ -55,7 +43,7 @@
       "distribution": "image",
       "target": "device",
       "license": "Proprietary",
-      "note": "O launcher de producao MAIS a camada de efeitos do launcher-teste: brasas, brilho, varredura, vinheta, scanlines, halo do foco, rastro e borda pulsante. Efeito ligado por padrao (--sem-efeitos desliga) e, desligado, o quadro e identico byte a byte ao do launcher. Ver docs/star-dust.md.",
+      "note": "O launcher de producao MAIS a camada de efeitos: brasas, brilho, varredura, vinheta, scanlines, halo do foco, rastro e borda pulsante. Efeito ligado por padrao (--sem-efeitos desliga) e, desligado, o quadro e identico byte a byte ao do launcher. Ver docs/star-dust.md.",
       "role": "shell"
     },
     {

@@ -1,7 +1,7 @@
 //! Efeitos visuais do Star Dust — a camada que desenha por cima das telas
 //! reais.
 //!
-//! Veio do `launcher-teste`, onde nasceu como camada **opcional** (lá ela não
+//! Veio do antigo `launcher-teste`, onde nasceu como camada **opcional** (lá ela não
 //! podia ser padrão: o app existe para provar que o porte desenha 100 % igual
 //! ao launcher de produção, e efeito desenhado por padrão destruiria a medida).
 //!

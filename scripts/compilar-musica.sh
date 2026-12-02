@@ -12,8 +12,8 @@
 #
 # `crates/core` não tem dependência nenhuma: é o que o CI consegue rodar. O
 # binário depende da **engine**, que mora num repositório irmão e depende do
-# SDL2 — e é por isso que ele não roda no CI (`launcher-teste` está fora pelo
-# mesmo motivo). Testar os dois aqui é o que fecha a lacuna localmente.
+# SDL2 — e é por isso que ele não roda no CI. Testar os dois aqui é o que fecha
+# a lacuna localmente.
 #
 # ## Por que este script confere as bibliotecas antes de compilar
 #
@@ -54,7 +54,7 @@ command -v cargo >/dev/null || erro "cargo não encontrado. Instale o Rust: http
 [ -f "$ENGINE/Cargo.toml" ] || erro "engine não encontrada em $ENGINE
   o app depende do repositório irmão GIOCHI-ENGINE-3D:
   git clone <url> $(dirname "$ENGINE")
-  é a única dependência fora deste repositório (o launcher-teste tem a mesma)."
+  é a única dependência fora deste repositório."
 
 # O `sdl2-sys` usa pkg-config. `--exists` valida também os `Requires.private`
 # (harfbuzz/freetype do SDL2_ttf), que o linker dinâmico não precisa — por isso

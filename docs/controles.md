@@ -147,7 +147,7 @@ que esquecer o botão de sair.
 
 `SIGKILL` e não `SIGTERM`: o SDL instala um handler que só posta `SDL_QUIT` na
 fila, e um jogo que não bombeia eventos segue vivo segurando o KMSDRM — já
-aconteceu com o launcher-teste. Um jogo que ignora `SIGTERM` não pode ser o que
+aconteceu com um app da engine. Um jogo que ignora `SIGTERM` não pode ser o que
 prende o aparelho.
 
 ### Por que o vigia é uma thread

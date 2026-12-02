@@ -28,7 +28,7 @@
 //! ## Star Dust
 //!
 //! Este app é o **launcher de produção mais a camada de efeitos** do
-//! `launcher-teste`: brasas subindo, brilho, varredura, vinheta, scanlines, halo
+//! antigo `launcher-teste`: brasas subindo, brilho, varredura, vinheta, scanlines, halo
 //! do foco, rastro de comando e borda pulsante. Efeito vem **ligado por padrão**
 //! (é o motivo do app); `--sem-efeitos` ou `GIOCHI_EFEITOS=0` devolvem o desenho
 //! idêntico ao de produção.
@@ -58,7 +58,7 @@
 // um controle Bluetooth conectado com o app aberto nunca era visto.
 //
 // Duas cópias de um módulo divergem sempre, e o sintoma aparece longe da causa.
-// Com `#[path]` a divergência é impossível — é o que o `launcher-teste` já fazia
+// Com `#[path]` a divergência é impossível
 // com as telas.
 #[path = "../../../../launcher/crates/ui-sdl/src/backlight.rs"]
 mod backlight;

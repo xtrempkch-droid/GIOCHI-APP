@@ -21,11 +21,11 @@
 
 | | |
 | --- | --- |
-| apps em `app/apps.json` | **8**: `launcher`, `launcher-teste`, `launcher-star-dust` (imagem, tema) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
-| `validate-app.mjs --all` | **8 válidos** (1 em scaffold: `launcher-teste`) |
+| apps em `app/apps.json` | **7**: `launcher`, `launcher-star-dust` (imagem, tema) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
+| `validate-app.mjs --all` | **7 válidos** (nenhum em scaffold) |
 | `tests/run-all.mjs` | **260/260** JS |
 | `compilar-launcher.sh --testes` | **374** Rust (192 ui-sdl + 182 core) |
-| Star Dust / launcher-teste | **196** / **95** Rust |
+| Star Dust | **196** Rust |
 | `compilar-musica.sh --testes` | **166** Rust (120 núcleo sem SDL + 46 binário) |
 | `compilar-loja.sh --testes` | **147** Rust (100 núcleo + 47 interface) |
 | `testar-apps-pc.sh` | **199** Python (58 forge + 34 store + **109 painel**) |
@@ -187,7 +187,6 @@ app/
 │   │   ├── Cargo.toml     # workspace: crates/core + crates/ui-sdl
 │   │   ├── crates/core/   # 10 módulos, sem SDL
 │   │   └── crates/ui-sdl/ # KMSDRM + evdev + catálogo + ports
-│   ├── launcher-teste/    # o mesmo launcher sobre a GIOCHI-ENGINE (scaffold)
 │   ├── launcher-star-dust/ # o launcher + camada de efeitos (ready)
 │   └── musica/            # tocador (imagem, app) — o primeiro `image` que não é tema
 └── pc/                    # o que roda no COMPUTADOR (target: pc)
@@ -211,7 +210,7 @@ schemas/                   # metadata.schema.json + forge.schema.json
 
 scripts/                   # validador, empacotadores, ferramentas do aparelho e de issue
 tests/                     # 253 testes JS + suites Python de forge, store e painel
-docs/                      # 29+ páginas (inclui idiomas.md, portmaster.md, historico/)
+docs/                      # 28+ páginas (inclui idiomas.md, portmaster.md, historico/)
 .github/workflows/         # validate.yml, pc-apps.yml, loja.yml
 ```
 
@@ -355,7 +354,6 @@ bash scripts/compilar-musica-arm64.sh --instalar   # aarch64 + instala no aparel
 
 bash scripts/compilar-launcher-arm64.sh                       # cross-compile aarch64
 bash scripts/compilar-launcher-arm64.sh --instalar            # e instala no aparelho
-bash scripts/compilar-launcher-teste-arm64.sh --instalar
 # artefato de terceiro (o PortMaster.zip): baixa, confere o sha256 e extrai
 giochi-store terceiros --listar --src dist/pacotes
 giochi-store terceiros --src dist/pacotes --ponto /media/$USER/GIOCHI_USER
@@ -798,18 +796,19 @@ mexeu nesse caminho.
 Detalhe, medições e o que **não** foi feito (aba própria, PortMaster na loja):
 [`docs/portmaster.md`](docs/portmaster.md).
 
-## 7. Apps sobre a engine: launcher-teste, Star Dust e Música
+## 7. Apps sobre a engine: Star Dust e Música
 
 | App | Estado | O que é |
 | --- | --- | --- |
-| `launcher-teste` | scaffold | o **mesmo desenho** sobre a GIOCHI-ENGINE, por `#[path]`: 100,0 % pixel a pixel em 4 painéis e 6 telas. Depende do repo irmão `GIOCHI-ENGINE-3D`. Sem sono, brilho, volume, energia ou Wi-Fi — por isso `scaffold` |
 | `launcher-star-dust` | ready | o launcher de produção **mais** 8 efeitos (29 chamadas de desenho). Desligado, é idêntico **byte a byte** ao launcher |
 | `musica` | ready | o primeiro app `image` que não é tema: carrossel, transporte completo, 120 testes sem SDL, quadro **100,00 %** idêntico ao do PC |
 
 **O núcleo do Star Dust era uma cópia e ficou para trás** (4244 linhas contra
 4631, sem `pede_conexao` nem `PasswordActions`): o botão "Conectar" aparecia e
-não funcionava. Hoje o `Cargo.toml` aponta por caminho, como o `launcher-teste` —
-**divergência impossível, não improvável**.
+não funcionava. Hoje o `Cargo.toml` aponta por caminho — **divergência
+impossível, não improvável**. (O `launcher-teste`, que fazia isso primeiro, foi
+removido em 02/12/2026 por não compilar há semanas: dependia do repo irmão
+`GIOCHI-ENGINE-3D` e a aridade de `breadcrumbs` já divergia.)
 
 Efeitos: `draw_rect` é **uma chamada de backend por retângulo**, e é por isso que
 o halo custa 4 bandas em vez de `stroke_round_rect` (162 chamadas/+7,3 ms contra
@@ -819,12 +818,10 @@ o halo custa 4 bandas em vez de `stroke_round_rect` (162 chamadas/+7,3 ms contra
 ```bash
 bash scripts/verificar-star-dust.sh              # 640x480
 bash scripts/verificar-star-dust.sh --tamanho 1280x720
-bash scripts/verificar-efeitos.sh                # 4 tamanhos + 1 rotação
 ```
 
 Completo: [`docs/historico/apps-e-catalogo.md`](docs/historico/apps-e-catalogo.md),
-[`docs/star-dust.md`](docs/star-dust.md), [`docs/musica.md`](docs/musica.md),
-[`docs/launcher-teste.md`](docs/launcher-teste.md).
+[`docs/star-dust.md`](docs/star-dust.md), [`docs/musica.md`](docs/musica.md).
 
 ## 8. O catálogo do aparelho
 
@@ -1001,7 +998,7 @@ armadilha aqui; o caso completo em
 
 | Armadilha | Em uma linha |
 | --- | --- |
-| ferramenta que mede a intenção | contador contava chamadas dentro do módulo; `--teclas` aplicava antes de `Screen::Running`; `--tamanho` não conferia o drawable; `verificar-efeitos.sh` imprimia "ok" depois de FALHA |
+| ferramenta que mede a intenção | contador contava chamadas dentro do módulo; `--teclas` aplicava antes de `Screen::Running`; `--tamanho` não conferia o drawable; `comparar_*` imprimia "ok" depois de FALHA |
 | teste que nunca falhou | não provou nada: **todo teste novo é conferido revertendo a correção** |
 | regra que o dado de teste não exercita | com 4 itens numa grade de 4 colunas, `↓` não tem para onde ir: o CI aceitava "não moveu" como "desceu uma linha". O catálogo de demonstração da loja passou a ter 12 |
 | processo que procura a si mesmo | `case "$c" in *giochi-init*)` casa com o próprio `sh -c`; comparar por caminho exato ou `readlink -f /proc/PID/exe`. E `pkill -f giochi-launcher` **mata a sessão SSH** — `pidof` + `kill` |
@@ -1095,7 +1092,6 @@ armadilha aqui; o caso completo em
 | Bluetooth: parear | **medido** (`Bonded: yes`) |
 | Bluetooth: virar entrada | **corrigido no config, imagem não medida** — o fragmento da x55 já traz `CONFIG_UHID=y` e `CONFIG_BT_HIDP=m` (conferido no remoto em 26/11/2026); falta uma imagem construída com ele e o teste ponta a ponta |
 | Star Dust desligado = launcher idêntico | **medido**, 4 tamanhos, byte a byte |
-| launcher-teste 100 % pixel a pixel | **medido**, 4 tamanhos + 6 telas |
 | `.pyz` e loja nos três sistemas | **medido** no CI (7 e 4 jobs verdes) |
 | assinatura verificada no aparelho | **medido**: 20 MB de RSS, 0,01 s |
 | launcher multi-idioma (10 idiomas) | **medido** no R35S: boas-vindas na 1ª abertura, `en -> pt` pelo caminho real, Home `pt` **99,6 %**, `verificar` **100,0 %** |
@@ -1162,7 +1158,8 @@ versões que foram de fato compiladas; o CI usa `--locked`.
 | **jogos Electron/Chromium** do itch.io | **não rodam, e não é configuração**: medido com o PolyTrack 0.6.3 (`linux-arm64`, 124.959.180 bytes) — instalou, apareceu no launcher e falhou em `libnspr4.so`; o `ldd` acusa **20** bibliotecas ausentes (X11 e família, xcb, xkbcommon, udev, atspi, pango, nspr/nss). O Chromium não tem backend KMS/DRM. O importador **reconhece** a assinatura do Electron e avisa antes de instalar (`docs/retroarch.md` §7) |
 | **pyglet / arcade** (jogos Python com janela) | **não abrem** — medido no X55: `import pyglet` funciona (2.1.19, Python puro, `python3` 3.12.9 na imagem), mas criar janela dá `ImportError: Library "GL" not found`. O pyglet 2.1.19 não tem backend KMSDRM **nem** caminho de link GL por EGL (`pyglet/gl/lib.py` escolhe `lib_glx` por plataforma, sem ramo EGL, e `pyglet/gl/lib_egl.py` não existe) — são **duas** peças, não uma. O `pygame` (SDL2/KMSDRM) **não** sofre disso. O launcher roda entrypoint Python normalmente (medido). O importador do painel separa "falta python3" de "falta janela" (`docs/pyglet.md`) |
 | **RetroArch** (família libretro do PortMaster) | **não roda** — não está na imagem (GPL-3.0), o PortMaster não o traz (`runtimes/` = `love`), e o nightly oficial aarch64 falha no loader com **16** bibliotecas ausentes. `runtime: retroarch` no `metadata.json` **não** instala nada: medido, o launcher executa o `entrypoint` e ele falha com `retroarch: not found`. Pedido 10 do §17, [`docs/retroarch.md`](docs/retroarch.md) |
-| teclado de senha em outros alfabetos | **não existe** — `KEYBOARD` é QWERTY latino fixo |
+| teclado de senha em outros alfabetos | **não existe** — `KEYBOARD` é ABNT fixo (dígitos, `ç`, duas camadas), sem cirílico/árabe (§6.10, `docs/idiomas.md`) |
+| app `launcher-teste` (o mesmo desenho sobre a GIOCHI-ENGINE) | **removido** em 02/12/2026 — não compilava há semanas (`portmaster` não declarado no crate e `breadcrumbs` com aridade diferente) e era `scaffold`: o binário não ia para a imagem e nenhum teste o cobria. O Star Dust herdou a camada de efeitos; as medições de 100 % pixel a pixel ficam em `docs/historico/` |
 | `bash -n` no `build-device.sh` | fica no **Giochi System**, outro repositório |
 
 ## 17. Canal com o Giochi System

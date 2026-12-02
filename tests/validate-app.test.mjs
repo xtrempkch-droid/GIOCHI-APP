@@ -452,7 +452,7 @@ test("role desconhecido num app que já é tema diz para apagar o campo", () => 
 });
 
 test("ehTema reconhece o prefixo e só o prefixo", () => {
-  for (const id of ["launcher", "launcher-teste", "launcher-star-dust", "launcher-neon"]) {
+  for (const id of ["launcher", "launcher-neon", "launcher-star-dust", "launcher-pixel"]) {
     assert.equal(ehTema(id), true, `${id} é tema`);
   }
   // A contraprova: conter a palavra no meio não faz do app um tema, senão a
@@ -657,7 +657,7 @@ test("o índice real declara target em todo app", () => {
   // dos outros testes montam índices mínimos, e exigir ali só duplicaria setup.
   const { entries, errors } = readIndex(path.join(ROOT, "app"), { exigirTarget: true });
   assert.deepEqual(errors, []);
-  assert.ok(entries.size >= 8);
+  assert.ok(entries.size >= 7);
   for (const [id, entry] of entries) {
     assert.ok(TARGET_VALUES.includes(entry.target), `${id} sem target válido`);
     assert.deepEqual(

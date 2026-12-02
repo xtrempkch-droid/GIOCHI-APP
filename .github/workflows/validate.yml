@@ -55,9 +55,9 @@ jobs:
   # estão as decisões que erram calado — ordem natural das faixas, o que fazer ao
   # apertar A, geometria do carrossel, layout em cada painel e a rotação.
   #
-  # O **binário** do app fica de fora, como o `launcher-teste`: ele depende do
-  # `GIOCHI-ENGINE-3D`, que este CI não tem. Fingir que compila seria pior que
-  # não compilar — o verde diria que o app inteiro passa.
+  # O **binário** do app fica de fora: ele depende do `GIOCHI-ENGINE-3D`, que
+  # este CI não tem. Fingir que compila seria pior que não compilar — o verde
+  # diria que o app inteiro passa.
   musica-core:
     runs-on: ubuntu-24.04
     steps:
@@ -116,8 +116,9 @@ jobs:
       # `u8 * 32` que estourava a partir da nona faixa. Nenhum quebrava teste, e
       # por isso nenhum apareceu: **aviso que ninguém lê é aviso que não existe.**
       #
-      # O `launcher-teste` fica de fora porque depende do repositório irmão
-      # `GIOCHI-ENGINE-3D`, que o CI não tem.
+      # O app de música fica de fora porque o **binário** dele depende do
+      # repositório irmão `GIOCHI-ENGINE-3D`, que o CI não tem; o núcleo dele
+      # roda no job `musica-core`.
       - name: Clippy (avisos sao erro)
         run: |
           set -e

@@ -19,7 +19,6 @@ Giochi app/
 ├── app/                      # cada app em sua própria pasta
 │   ├── _template/            # modelo para app novo
 │   ├── launcher/             # interface do aparelho (Rust + SDL2)
-│   ├── launcher-teste/       # o mesmo launcher desenhado sobre a GIOCHI-ENGINE
 │   ├── launcher-star-dust/   # o launcher + camada de efeitos
 │   ├── musica/               # tocador de música: o primeiro app de imagem que não é tema
 │   ├── loja/                 # loja do PC (Rust + SDL2)
@@ -36,8 +35,8 @@ O que existe hoje, medido em 15/11/2026:
 
 | Item | Estado |
 | --- | --- |
-| apps em `apps.json` | **8**: `launcher`, `launcher-teste`, `launcher-star-dust` (image, tema) + `musica` (image, app) + `forge`, `store`, `painel`, `loja` (host) |
-| `validate-app.mjs --all` | **8 válidos** (1 em `scaffold`) |
+| apps em `apps.json` | **7**: `launcher`, `launcher-star-dust` (image, tema) + `musica` (image, app) + `forge`, `store`, `painel`, `loja` (host) |
+| `validate-app.mjs --all` | **7 válidos** |
 | `tests/run-all.mjs` | **233/233** JS |
 | `testar-apps-pc.sh` | **90** Python (58 forge + 32 painel) |
 | `compilar-launcher.sh --testes` | **289/289** Rust (151 ui-sdl + 138 core) |

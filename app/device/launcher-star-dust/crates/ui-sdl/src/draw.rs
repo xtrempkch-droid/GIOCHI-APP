@@ -398,7 +398,7 @@ pub struct Painter {
     ///
     /// Conta no ponto em que se chama o `RenderContext`, não no ponto em que a
     /// camada de efeitos pede um desenho. A diferença foi medida no
-    /// launcher-teste: o contador que vivia dentro do módulo de efeitos
+    /// antigo `launcher-teste`: o contador que vivia dentro do módulo de efeitos
     /// imprimia "25 desenhos" com 182 chamadas saindo, porque media a
     /// **intenção**. Um número que mede intenção não mede custo.
     desenhos: u32,

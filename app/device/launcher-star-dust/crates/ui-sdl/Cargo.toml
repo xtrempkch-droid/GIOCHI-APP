@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "Star Dust: o launcher do Giochi com a camada de efeitos do launcher-teste"
+description = "Star Dust: o launcher do Giochi com a camada de efeitos"
 
 [[bin]]
 name = "giochi-launcher-star-dust"
@@ -21,7 +21,7 @@ path = "src/main.rs"
 #
 # Duas cópias do mesmo crate foi exatamente como o carrossel do foco ficou
 # dessincronizado da tela. Apontar por caminho faz a divergência ser impossível
-# em vez de improvável — e é o que o `launcher-teste` já fazia.
+# em vez de improvável.
 giochi-launcher-core = { path = "../../../launcher/crates/core" }
 
 # SDL2 sem wrapper extra: o desenho é feito com primitivas do SDL_Renderer.

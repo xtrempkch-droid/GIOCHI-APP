@@ -87,8 +87,8 @@ Duas conclusões, e a segunda é a que importa:
   importa é o RSS do jogo, que não é deste repositório.
 - **X55 e X35H**: só o R35S foi medido; os outros dois ficam com o número do
   System (90,7 kdraws/s) como referência.
-- **`musica` e `launcher-teste`**: não têm `--desempenho`; o contador existe no
-  `Painter`, mas não há flag que o exponha.
+- **`musica`**: não tem `--desempenho`; o contador existe no `Painter`, mas não
+  há flag que o exponha.
 
 ## 4. Como repetir
 

@@ -848,7 +848,7 @@ mod tests {
     /// no começo, `my-launcher-tool` sumiria também.
     #[test]
     fn eh_tema_exige_o_prefixo_no_comeco_e_o_hifen() {
-        for id in ["launcher", "launcher-teste", "launcher-star-dust", "launcher-neon"] {
+        for id in ["launcher", "launcher-pixel", "launcher-star-dust", "launcher-neon"] {
             assert!(eh_tema(id), "{id} é tema");
         }
         for id in ["launchertool", "my-launcher-tool", "relancher", "jogo", ""] {

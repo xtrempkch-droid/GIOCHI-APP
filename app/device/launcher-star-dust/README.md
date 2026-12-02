@@ -1,9 +1,9 @@
 # Giochi Star Dust
 
-O **launcher de produção com a camada de efeitos visuais** que nasceu no
-[`launcher-teste`](../launcher-teste/README.md). Mesma base, mesma navegação,
-mesmo catálogo, mesma integração com o sistema — e oito efeitos desenhados por
-cima das telas.
+O **launcher de produção com a camada de efeitos visuais** que nasceu no antigo
+banco de prova `launcher-teste` (removido em 02/12/2026). Mesma base, mesma
+navegação, mesmo catálogo, mesma integração com o sistema — e oito efeitos
+desenhados por cima das telas.
 
 ```bash
 cargo build --release
@@ -35,9 +35,10 @@ medido sozinho. `GIOCHI_EFEITOS_FPS` (padrão 30) muda a cadência da animação
 
 ## Ligado por padrão, e por quê
 
-No `launcher-teste` a camada é **opcional**: aquele app existe para provar que o
-porte desenha 100 % igual ao launcher de produção, e efeito desenhado por padrão
-destruiria a medida. Aqui o raciocínio se inverte — a camada **é** o motivo de o
+No antigo `launcher-teste` a camada era **opcional**: aquele app existia para
+provar que o porte desenha 100 % igual ao launcher de produção, e efeito
+desenhado por padrão destruiria a medida. Aqui o raciocínio se inverte — a
+camada **é** o motivo de o
 app existir — então ela vem ligada.
 
 `--sem-efeitos` (ou `GIOCHI_EFEITOS=0`) desliga, e aí vale a propriedade que
@@ -49,8 +50,8 @@ verificações de `scripts/verificar-star-dust.sh`.
 
 Três coisas, e nenhuma toca o desenho das telas:
 
-1. **`crates/ui-sdl/src/efeitos.rs`** — a camada, vinda do `launcher-teste` sem
-   alteração de lógica.
+1. **`crates/ui-sdl/src/efeitos.rs`** — a camada, vinda do antigo `launcher-teste`
+   sem alteração de lógica.
 2. **Quatro primitivas novas no `Painter`** — `fill_rects`, `fill_circles`,
    `line` e `desenhos()`. As três primeiras existem porque **uma chamada por
    partícula** é o custo que a camada não pode pagar: 130 brasas em 130

@@ -42,7 +42,6 @@ Os três primeiros são **Python puro, sem dependência de terceiro**, e saem co
 | --- | --- |
 | [`launcher`](device/launcher/) | a interface do console |
 | [`launcher-star-dust`](device/launcher-star-dust/) | o launcher com efeitos |
-| [`launcher-teste`](device/launcher-teste/) | o mesmo desenho sobre a GIOCHI-ENGINE (banco de prova) |
 | [`musica`](device/musica/) | tocador de música |
 
 Estes vão para a imagem ou para `/user` pela loja, e o usuário nunca os instala

@@ -1,13 +1,14 @@
 //! O pintor do app: a engine desenha, este módulo cuida de rotação e de texto.
 //!
-//! ## Por que um pintor próprio, e não o do `launcher-teste`
+//! ## Por que um pintor próprio, e não o do antigo `launcher-teste`
 //!
-//! O `app/device/launcher-teste/src/draw.rs` é um pintor completo sobre a mesma engine,
-//! e reusá-lo por `#[path]` evitaria umas 300 linhas aqui. A troca foi recusada
-//! por direção de dependência: o `launcher-teste` é **banco de prova** — existe
-//! para experimentar a engine e é alterado por isso. Um app de produção que
-//! dependesse dele herdaria cada experimento. O que é reusado é o que não muda
-//! por experimento: `theme.rs` (a paleta), `icons.rs` (os glifos) e o leitor de
+//! O `app/device/launcher-teste/src/draw.rs` era um pintor completo sobre a
+//! mesma engine, e reusá-lo por `#[path]` teria evitado umas 300 linhas aqui. A
+//! troca foi recusada por direção de dependência: o `launcher-teste` era
+//! **banco de prova** — existia para experimentar a engine e era alterado por
+//! isso (foi removido em 02/12/2026). Um app de produção que dependesse dele
+//! herdaria cada experimento. O que é reusado é o que não muda por experimento:
+//! `theme.rs` (a paleta), `icons.rs` (os glifos) e o leitor de
 //! `/dev/input` — todos compartilhados com o launcher de produção, não com o
 //! banco de prova.
 //!
@@ -19,7 +20,7 @@
 //! - **Texto girado com o resto.** `copy_ex` roda **depois** de escalar: o
 //!   destino tem de ter o tamanho *sem* giro, centrado no retângulo girado.
 //!   Medidas trocadas comprimem o texto antes de girar — o defeito que só a
-//!   contagem de pixels claros pegou no `launcher-teste`.
+//!   contagem de pixels claros pegou no antigo `launcher-teste`.
 //! - **Contador no backend.** `desenhos` conta chamadas de desenho onde elas
 //!   acontecem, não onde são pedidas: um contador que soma "quantos lotes eu
 //!   pedi" mede a intenção, não o custo.

@@ -81,7 +81,6 @@ O leitor é **um arquivo só**, compartilhado por `#[path]`:
 | --- | --- |
 | launcher | [main.rs](../app/device/launcher/crates/ui-sdl/src/main.rs) → `EvdevInput::open("/dev/input", mapa)` |
 | Star Dust | [main.rs](../app/device/launcher-star-dust/crates/ui-sdl/src/main.rs) → mesmo `open` |
-| launcher-teste | [main.rs](../app/device/launcher-teste/src/main.rs) → mesmo `open` |
 | `musica` | [entrada.rs](../app/device/musica/src/entrada.rs) → `Entrada::abrir()` → mesmo `open` |
 
 Todos incluem [input_evdev.rs](../app/device/launcher/crates/ui-sdl/src/input_evdev.rs)
@@ -297,7 +296,7 @@ mesma lição do `aviso: 9 símbolo(s) do mapa não reconhecido(s)` (§6.3).
 | o launcher continua em evdev ou passa a `SDL_GameController`? | não há motivo para trocar: o SDL continua só desenhando (§6.3), e o `SDL_GAMECONTROLLERCONFIG` do `giochi-init` nem seria usado |
 | eixos analógicos entram no `Mapper`/núcleo? | **feito em 01/12/2026**: o virtual usa `-32767..32767`; o físico usa a calibragem do mapa; o `Mapper` já existente virou o consumidor (§3.5) |
 | zona morta de jogo | **decidida**: ruído de centro é o `axis_*_deadzone` do mapa; a zona morta de navegação é `AXIS_DEADZONE = 0,35` no núcleo |
-| `musica` e `launcher-teste` herdam a mudança? | sim, pelo `#[path]` — e é por isso que o teste dos quatro consumidores é obrigatório (§3.1) |
+| `musica` herda a mudança? | sim, pelo `#[path]` — e é por isso que o teste dos consumidores é obrigatório (§3.1) |
 
 Outros repositórios (`GIOCHI-GAMES`, `GIOCHI-ENGINE`, `GIOCHI-ENGINE-3D`,
 `GIOCHI-OS`) recebem essa mudança pela issue correspondente, nunca por edição:

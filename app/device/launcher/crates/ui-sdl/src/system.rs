@@ -744,7 +744,7 @@ pub fn lancar_com_saida(
         if vigia.as_ref().is_some_and(Vigia::pediu_saida) {
             // `SIGKILL`, não `SIGTERM`: o SDL instala um handler de SIGTERM que
             // só posta `SDL_QUIT` na fila, e um jogo que não bombeia eventos
-            // segue vivo segurando o KMSDRM. Já aconteceu com o launcher-teste.
+            // segue vivo segurando o KMSDRM. Já aconteceu com um app da engine.
             let _ = filho.kill();
             let _ = filho.wait();
             eprintln!(

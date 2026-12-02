@@ -36,10 +36,6 @@
 #   bash scripts/aparelho.sh portmaster [--zip arquivo]
 #                                       (baixa o PortMaster.zip de terceiro,
 #                                        confere o sha256, extrai em /user/ports)
-#   bash scripts/aparelho.sh verificar-teste [tela...]
-#                                       (launcher da engine × launcher de produção)
-#   bash scripts/aparelho.sh verificar-efeitos
-#                                       (a camada de efeitos desenha no aparelho?)
 #
 # Variáveis:
 #   GIOCHI_DEVICE      host do aparelho (padrão: descobre sozinho)
@@ -264,15 +260,14 @@ no_aparelho() {
 # Trecho remoto que define `matar_launcher`: derruba a interface e **espera o
 # descritor de DRM** liberar.
 #
-# `kill` sozinho não serve para o launcher-teste, e isso já custou uma rodada:
-# o SDL transforma SIGTERM em `SDL_QUIT` na fila de eventos, e o launcher-teste
-# não bombeia eventos (a entrada por evdev não foi portada). O processo ficava
-# vivo segurando o KMSDRM, que é exclusivo, e o app seguinte morria com
-# `kmsdrm not available` — mensagem que manda procurar defeito no app.
+# `kill` sozinho não serve, e isso já custou uma rodada: o SDL transforma
+# SIGTERM em `SDL_QUIT` na fila de eventos, e um launcher que não bombeia
+# eventos segue vivo segurando o KMSDRM, que é exclusivo — o app seguinte morre
+# com `kmsdrm not available`, mensagem que manda procurar defeito no app.
 #
-# A varredura é por `/proc/<pid>/exe` e não por `pidof`: o `comm` do
-# launcher-teste é truncado em 15 caracteres (`giochi-launcher`), então os dois
-# nomes colidem — e o que interessa é qual binário está rodando.
+# A varredura é por `/proc/<pid>/exe` e não por `pidof`: o `comm` do binário é
+# truncado em 15 caracteres, então nome de processo não distingue um launcher
+# do outro — e o que interessa é qual binário está rodando.
 #
 # Quem decide se liberou é `card0`/`renderD` em `/proc/<pid>/fd`, não um
 # `sleep` fixo: foi assim que o R35S revelou um launcher vivo **sem** os
@@ -282,7 +277,7 @@ pids_launcher() {
   for d in /proc/[0-9]*; do
     e=$(readlink -f "$d/exe" 2>/dev/null) || continue
     case "$e" in
-      */giochi-launcher|*/giochi-launcher-teste) printf '%s ' "${d#/proc/}" ;;
+      */giochi-launcher) printf '%s ' "${d#/proc/}" ;;
     esac
   done
 }
@@ -1867,10 +1862,10 @@ cmd_verificar() {
   estava_rodando=$(no_aparelho "$TRECHO_MATAR_LAUNCHER"'pids_launcher')
 
   if no_aparelho "$TRECHO_MATAR_LAUNCHER""
-      # matar_launcher e nao kill: o launcher-teste nao bombeia eventos, o SDL
-      # transforma SIGTERM em SDL_QUIT na fila e o processo continua segurando o
-      # KMSDRM. Medido: com kill a captura falhava dizendo que nao gerou frame,
-      # com o launcher vivo e 6 descritores abertos.
+      # matar_launcher e nao kill: o SDL transforma SIGTERM em SDL_QUIT na fila
+      # e o processo continua segurando o KMSDRM. Medido: com kill a captura
+      # falhava dizendo que nao gerou frame, com o launcher vivo e 6 descritores
+      # abertos.
       #
       # E a flag e o que impede o supervisor de ressuscitar o launcher durante a
       # captura: sem ela o DRM nunca fica livre.
@@ -1920,296 +1915,6 @@ cmd_verificar() {
     titulo "retomando"
     iniciar_launcher | while IFS= read -r linha; do printf '  %s\n' "$linha"; done
   fi
-}
-
-# ── verificar a camada de efeitos NO APARELHO ───────────────
-#
-# O `verificar-efeitos.sh` roda no PC e prova que a camada desenha, é
-# determinística e cabe no orçamento de chamadas. Ele **não** prova que a mesma
-# camada desenha no aparelho: infraestrutura de desenho diferente (KMSDRM,
-# `opengles2`) e a fonte é a do rootfs, não a do PC.
-#
-# Aqui a pergunta é só essa, e a resposta vem de contagem de pixels: o quadro com
-# efeitos tem de diferir do sem efeitos por uma fração mínima e tem de sair com o
-# tamanho exato do painel. Um BMP de tamanho errado é `read_pixels` devolvendo
-# outra coisa; um BMP igual é a camada não desenhando.
-#
-# `GIOCHI_GLES=0` porque com backend acelerado `--dump-frame` grava **preto** (o
-# swap esvazia o buffer). Medido nos três aparelhos, e é o mesmo motivo do
-# `verificar-teste`.
-# Isolar um efeito é trabalho do `verificar-efeitos.sh`, que roda no PC com
-# `GIOCHI_EFEITOS_SO`. Este comando prova a pergunta que só o aparelho responde:
-# a camada inteira desenha aqui. Aceitar um nome de efeito e ignorá-lo seria
-# pior que não aceitar — seria uma flag que mente.
-cmd_verificar_efeitos() {
-  exigir_aparelho
-  titulo "efeitos do launcher-teste"
-
-  local remoto="/opt/giochi/apps/launcher-teste/bin/giochi-launcher-teste"
-  [ "$(no_aparelho "[ -x $remoto ] && echo SIM || echo NAO")" = "SIM" ] \
-    || morrer "$remoto não está instalado (bash scripts/compilar-launcher-teste-arm64.sh --instalar)"
-
-  local painel
-  painel=$(resolucao_do_aparelho)
-  [ -n "$painel" ] || morrer "não descobri a resolução do painel"
-  local pl pa esperado
-  pl=${painel%x*}
-  pa=${painel#*x}
-  esperado=$(( pl * pa * 3 + 54 ))
-  ok "painel $painel"
-
-  # Duas chamadas e não uma: era uma, com aspas dentro de aspas dentro de
-  # `ssh`, e o `$5` do `awk` virou string vazia — o script disse "não gravou"
-  # com o arquivo lá. É a mesma armadilha que já custou o extrator do `.giochi`.
-  titulo "capturando no aparelho"
-  no_aparelho "$TRECHO_MATAR_LAUNCHER"'
-    matar_launcher || echo "AVISO o DRM continuou ocupado"
-    cd /opt/giochi/apps/launcher-teste || exit 1
-    SDL_VIDEODRIVER=kmsdrm GIOCHI_GLES=0 ./bin/giochi-launcher-teste --demo       --dump-frame /tmp/efeitos_sem.bmp >/dev/null 2>&1
-    echo "sem: $?"
-    SDL_VIDEODRIVER=kmsdrm GIOCHI_GLES=0 GIOCHI_EFEITOS=1 ./bin/giochi-launcher-teste --demo       --efeitos --dump-frame /tmp/efeitos_com.bmp >/dev/null 2>&1
-    echo "com: $?"
-  ' | sed 's/^/  /'
-
-  local tamanho
-  # `wc -c` e não `stat -c`: esta imagem não tem `stat` ("stat: not found").
-  # E `ls | awk` foi o que quebrou na primeira versão, por causa das aspas
-  # aninhadas dentro do comando remoto.
-  tamanho=$(no_aparelho 'wc -c < /tmp/efeitos_com.bmp 2>/dev/null' | tr -d ' ')
-  if [ -z "$tamanho" ]; then
-    morrer "não gravou /tmp/efeitos_com.bmp — a camada não desenhou"
-  elif [ "$tamanho" != "$esperado" ]; then
-    falha "BMP de $tamanho bytes; $painel em 24 bpp seria $esperado"
-  else
-    ok "BMP do tamanho do painel ($tamanho bytes)"
-  fi
-
-  local tmp
-  tmp=$(mktemp -d)
-  if ! "${SCP_BIN[@]}" "${SSH_OPTS[@]}" "root@$HOST:/tmp/efeitos_sem.bmp" "$tmp/sem.bmp" 2>/dev/null ||
-     ! "${SCP_BIN[@]}" "${SSH_OPTS[@]}" "root@$HOST:/tmp/efeitos_com.bmp" "$tmp/com.bmp" 2>/dev/null; then
-    falha "não consegui baixar os dois quadros"
-  else
-    local n
-    n=$(node -e '
-      const fs = require("fs");
-      const [a, b] = process.argv.slice(1).map(f => fs.readFileSync(f));
-      if (a.length !== b.length) { console.log(-1); process.exit(0); }
-      let n = 0;
-      for (let i = 54; i + 2 < a.length; i += 3) {
-        if (Math.abs(a[i]-b[i]) + Math.abs(a[i+1]-b[i+1]) + Math.abs(a[i+2]-b[i+2]) > 12) n++;
-      }
-      console.log(n);
-    ' "$tmp/sem.bmp" "$tmp/com.bmp")
-    if [ "$n" -lt 0 ]; then
-      falha "os dois BMP têm tamanhos diferentes"
-    elif [ "$n" -lt 2000 ]; then
-      falha "só $n pixels mudaram no aparelho — a camada não desenhou"
-    else
-      ok "a camada muda $n pixels no aparelho"
-    fi
-    mkdir -p "$RAIZ/dist/testes"
-    cp "$tmp/com.bmp" "$RAIZ/dist/testes/efeitos-aparelho.bmp" 2>/dev/null
-    ok "quadro em dist/testes/efeitos-aparelho.bmp"
-  fi
-
-  no_aparelho 'rm -f /tmp/efeitos_sem.bmp /tmp/efeitos_com.bmp'
-  titulo "retomando o launcher"
-  iniciar_launcher | while IFS= read -r linha; do printf '  %s\n' "$linha"; done
-  rm -rf "$tmp"
-}
-
-# ── verificar o launcher sobre a GIOCHI-ENGINE ───────────────
-#
-# O `launcher-teste` desenha as MESMAS telas que o launcher de produção, então a
-# pergunta "funciona no aparelho?" tem uma resposta forte e barata: gerar a
-# referência no PC com o launcher de produção e comparar pixel a pixel.
-#
-# ## Por que não reusa `cmd_verificar`
-#
-# Porque aquele compara a Home do catálogo do aparelho, e este precisa de várias
-# telas — inclusive a de busca, que é a única que usa **recorte** (`push_clip`).
-# Recorte é justamente o que o porte reimplementou em software (a engine não
-# expõe `set_clip_rect`), então é o caso que mais precisa de prova.
-#
-# ## Por que `GIOCHI_GLES=0`
-#
-# Com backend acelerado o `--dump-frame` sai **preto**: o swap esvazia o buffer
-# antes da leitura. Medido nos três aparelhos. O teste é do desenho, não do
-# backend; quem mede o backend é `renderer_info` no log.
-cmd_verificar_teste() {
-  local telas=("$@")
-  [ "${#telas[@]}" -gt 0 ] || telas=(home biblioteca apps ajustes busca detalhe)
-
-  exigir_aparelho
-  local remoto="/opt/giochi/apps/launcher-teste/bin/giochi-launcher-teste"
-  local referencia="$RAIZ/app/device/launcher/target/debug/giochi-launcher"
-
-  [ -x "$referencia" ] || morrer "sem launcher de produção compilado no PC — rode scripts/compilar-launcher.sh"
-  if ! no_aparelho "[ -x $remoto ] && echo PRESENTE" | grep -q PRESENTE; then
-    morrer "$remoto não existe — rode scripts/compilar-launcher-teste-arm64.sh --instalar root@$HOST"
-  fi
-
-  local painel larg alt
-  painel=$(resolucao_do_aparelho) || morrer "não descobri a resolução do painel"
-  larg="${painel%x*}"; alt="${painel#*x}"
-  # O launcher de produção desenha em paisagem; num painel retrato o projeto é o
-  # painel com as medidas trocadas. Sem isto a referência sai no tamanho errado
-  # e a comparação reprova por dimensão, não por desenho.
-  if [ "$alt" -gt "$larg" ] 2>/dev/null; then
-    painel="${alt}x${larg}"
-  fi
-  ok "painel $painel, ${#telas[@]} tela(s)"
-
-  local tmp_captura
-  tmp_captura="$RAIZ/dist/testes/$(date +%Y%m%d-%H%M%S)-teste"
-  mkdir -p "$tmp_captura"
-  local libs="${GIOCHI_SDL2_PREFIX:-$HOME/.cache/giochi-sdl2/root}/usr/lib/x86_64-linux-gnu"
-  local estava_rodando
-  estava_rodando=$(no_aparelho "$TRECHO_MATAR_LAUNCHER"'pids_launcher')
-
-  # ## Um app aberto é o dono do DRM, não o launcher
-  #
-  # Medido em 09/11/2026: o launcher abriu o `Equilibrio` pelo cartão e ficou em
-  # `fork`+`wait` — vivo e **sem** DRM. Matar o launcher ali deixou o jogo órfão
-  # segurando o dispositivo; o launcher-teste então saía com
-  # `kmsdrm not available`, e o `giochi-init` gastava a cota tentando subir o
-  # launcher de produção contra um DRM ocupado, até desistir. Recusar cedo é
-  # melhor que produzir cinco telas pretas e um aparelho sem interface.
-  local apps_drm
-  apps_drm=$(no_aparelho 'for p in /proc/[0-9]*; do d=$(ls -l $p/fd 2>/dev/null | grep -c "card0\|renderD"); [ "$d" -gt 0 ] || continue; c=$(tr "\0" " " < $p/cmdline 2>/dev/null); case "$c" in */giochi-launcher*) ;; *) echo "${p#/proc/} $c" ;; esac; done')
-  if [ -n "$apps_drm" ]; then
-    morrer "há app aberto com o DRM — feche no aparelho antes: $(printf '%s' "$apps_drm" | tr '\n' ' ')"
-  fi
-
-  # UMA sessão ssh para tudo, e **um** kill.
-  #
-  # A primeira versão matava o launcher por tela, em sessões separadas: 12 mortes
-  # em sequência. O `giochi-init` desistiu de reiniciar (RESTART_MAX) e o
-  # aparelho ficou sem interface até o `subir` reiniciar o supervisor — medido em
-  # 07/11/2026. Com a flag de console livre e um único kill, a cota nem é tocada.
-  titulo "desenhando no aparelho"
-  local lista="" tela saida_telas
-  for tela in "${telas[@]}"; do lista="$lista $tela"; done
-  saida_telas=$(no_aparelho "$TRECHO_MATAR_LAUNCHER""
-    mkdir -p /run/giochi; touch /run/giochi/dev-free-console
-    # SIGTERM e depois SIGKILL. O SDL transforma SIGTERM em SDL_QUIT na fila de
-    # eventos, e o teardown do EGL/Panfrost já foi visto travando um launcher
-    # **sem** os descritores de DRM (pid 30803, 09/11/2026) — vivo para sempre,
-    # nunca respawnado. Matar de vez é o que libera o dispositivo.
-    matar_launcher
-    # Esperar o DRM ficar livre, em vez de confiar num sleep fixo: é o descritor
-    # que decide, não o relógio.
-    i=0; n=1
-    while [ \$i -lt 20 ]; do
-      n=\$(for p in /proc/[0-9]*; do ls -l \$p/fd 2>/dev/null | grep -c 'card0\|renderD'; done | awk '{s+=\$1} END {print s+0}')
-      [ \"\$n\" -eq 0 ] && break
-      i=\$((i+1)); sleep 0.5
-    done
-    if [ \"\$n\" -ne 0 ]; then
-      echo \"DRM_OCUPADO \$n descritor(es)\"
-      rm -f /run/giochi/dev-free-console
-      exit 0
-    fi
-    for t in$lista; do
-      GIOCHI_GLES=0 GIOCHI_HORA_FIXA=12:00 GIOCHI_BATERIA_FIXA=50 GIOCHI_TEMPERATURA_FIXA=40 SDL_VIDEODRIVER=kmsdrm $remoto --demo --idioma en --tela \$t \
-        --dump-frame /tmp/teste-\$t.bmp >/tmp/teste-\$t.log 2>&1
-      echo \"\$t: status=\$? \$(grep -c . /tmp/teste-\$t.bmp 2>/dev/null; ls -l /tmp/teste-\$t.bmp 2>/dev/null | awk '{print \$5\" bytes\"}')\"
-    done
-    rm -f /run/giochi/dev-free-console
-    grep -hE 'renderer' /tmp/teste-home.log 2>/dev/null | head -1
-  ")
-  printf '%s\n' "$saida_telas" | sed 's/^/  /'
-
-  # Se o aparelho recusou porque outra coisa segura o DRM, não há quadro para
-  # comparar — dizer isso é diferente de "o launcher-teste não desenhou".
-  if printf '%s\n' "$saida_telas" | grep -q DRM_OCUPADO; then
-    falha "o DRM continuou ocupado no aparelho — feche o app aberto e repita"
-    printf '%s\n' "$saida_telas" | sed 's/^/  /'
-    return 1
-  fi
-
-  # Uma transferência para todos os BMPs: `scp` por arquivo abriria N sessões.
-  local caminhos=()
-  for tela in "${telas[@]}"; do caminhos+=("root@$HOST:/tmp/teste-$tela.bmp"); done
-  if ! "${SCP_BIN[@]}" "${SCP_OPTS[@]}" -q "${caminhos[@]}" "$tmp_captura/" 2>/dev/null; then
-    aviso "nem todos os quadros vieram do aparelho"
-  fi
-  no_aparelho 'rm -f /tmp/teste-*.bmp /tmp/teste-*.log' >/dev/null 2>&1
-
-  titulo "comparação com o launcher de produção"
-  local falhas=0
-  for tela in "${telas[@]}"; do
-    local captura="$tmp_captura/teste-$tela.bmp"
-    local ref="$tmp_captura/ref-$tela.bmp"
-    if [ ! -s "$captura" ]; then
-      falha "$tela: o aparelho não gravou o quadro"
-      falhas=$((falhas + 1))
-      continue
-    fi
-    # A comparação é refeita **uma vez** se o resultado ficar entre 99,5 % e
-    # 100 %.
-    #
-    # Motivo medido em 07/11/2026: a barra superior desenha o relógio. Se o
-    # minuto vira entre a captura do aparelho e o render do PC, 125 pixels
-    # diferem (x 490..517, y 26..34) e o acerto cai para 99,9 % — sem nenhuma
-    # regressão de desenho. Reprovar isso ensina a ignorar o portão.
-    #
-    # O piso de 99,5 % é o que impede o retry de mascarar defeito real: uma
-    # regressão de layout ou de fonte derruba o número muito abaixo disso. A
-    # segunda tentativa só repete quando a primeira passou raspando.
-    local tentativa pct="" saida=""
-    for tentativa in 1 2; do
-      # `env` explícito: `A=1 "B=2" cmd` não vira ambiente, e o binário roda sem
-      # `LD_LIBRARY_PATH`, não acha `libSDL2` e não grava BMP. O sintoma era
-      # "comparação ?%", que manda procurar defeito no aparelho.
-      env SDL_VIDEODRIVER=dummy GIOCHI_HORA_FIXA=12:00 GIOCHI_BATERIA_FIXA=50 GIOCHI_TEMPERATURA_FIXA=40 LD_LIBRARY_PATH="$libs" "$referencia" \
-        --tamanho "$painel" --demo --idioma en --tela "$tela" \
-        --dump-frame "$ref" >/dev/null 2>&1
-      if [ ! -s "$ref" ]; then
-        falha "$tela: não gerei a referência no PC (binário sem texto?)"
-        falhas=$((falhas + 1))
-        pct=""
-        break
-      fi
-      saida=$(node "$RAIZ/scripts/verificar-frame.mjs" \
-        --captura "$captura" --referencia "$ref" --rotacao none 2>&1)
-      pct=$(printf '%s\n' "$saida" | sed -n 's/.*comparação: \([0-9.]*\)%.*/\1/p')
-      [ "$pct" = "100.0" ] && break
-      # `break` quando está ABAIXO do piso: aí é regressão de verdade e repetir
-      # só gasta tempo. Entre 99,5 % e 100 % (exclusive) vale repetir — é o caso
-      # do relógio virando o minuto entre a captura e a referência.
-      #
-      # A condição já esteve invertida (`exit !(p < 99.5)`), e o efeito era
-      # exatamente o oposto do documentado: 99,9 % quebrava o laço **sem** a
-      # segunda tentativa, reprovando as seis telas. Medido em 09/11/2026 no
-      # X35H, com a diferença em x 482..517, y 26..34 — a caixa do relógio.
-      awk -v p="${pct:-0}" 'BEGIN { exit !(p >= 99.5) }' && break
-    done
-
-    if [ "${pct:-0}" = "100.0" ]; then
-      ok "$tela: 100,0% igual ao launcher de produção"
-    elif [ -z "$pct" ]; then
-      falhas=$((falhas + 1))
-    else
-      falha "$tela: ${pct}% — BMP em $tmp_captura"
-      falhas=$((falhas + 1))
-    fi
-  done
-
-  if [ -n "$estava_rodando" ]; then
-    titulo "retomando o launcher"
-    iniciar_launcher | while IFS= read -r linha; do printf '  %s\n' "$linha"; done
-  fi
-
-  echo
-  if [ "$falhas" -eq 0 ]; then
-    ok "todas as telas idênticas no aparelho"
-  else
-    falha "$falhas tela(s) divergente(s)"
-  fi
-  printf '  capturas em %s\n' "$tmp_captura"
-  return "$falhas"
 }
 
 # ── bluetooth ───────────────────────────────────────────────
@@ -2463,10 +2168,6 @@ case "${1:-ajuda}" in
   internet)
     shift
     cmd_internet "$@" ;;
-  verificar-teste|teste)
-    shift
-    cmd_verificar_teste "$@" ;;
-  verificar-efeitos) cmd_verificar_efeitos ;;
   ajuda|--help|-h|"")
     # Só o bloco de comentário do topo: para no primeiro `set -`, não numa
     # faixa fixa de linhas que sai do lugar a cada edição.
