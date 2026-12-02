@@ -1219,3 +1219,260 @@ $ ssh root@10.55.0.2 'giochi-ports --rodar 2048'    # um port libretro conhecido
 
 Do lado do app, `docs/retroarch.md` §6 tem os três comandos que hoje respondem
 "não existe".
+
+## 11. `GIOCHI-SYSTEM` — o launcher cai no boot sem dizer nada, e a tela fica preta
+
+> Medido no X55 em 02/12/2026, imagem `main-b522faa38500316f893007ca3b68830cc89eb253`
+> (`built_at_utc=2026-12-02T02:27:07Z`), **duas arrancadas da mesma imagem, com
+> resultados diferentes**.
+
+**Título:** giochi-init: o launcher cai com "No available video device" e a tela fica preta sem uma palavra — a causa vai só para a serial
+
+### O que foi medido
+
+**Arrancada 1 — sem interface:**
+
+```console
+$ bash scripts/aparelho.sh diagnostico
+processo do launcher
+  rodando:   NÃO
+$ # rodando o launcher à mão:
+$ /opt/giochi/apps/launcher/bin/giochi-launcher
+Error: "No available video device"
+```
+
+- `dmesg` mostra o `fbcon` **adiando** o console no boot e assumindo só 180 s depois:
+
+  ```text
+  [    0.558862] fbcon: Deferring console take-over
+  [  180.973982] fbcon: Taking over console
+  [  180.991158] Console: switching to colour frame buffer device 160x45
+  ```
+
+- `/run/giochi/launcher-parado` **não existia** — ou seja, o marcador de
+  desistência não foi escrito, e a tela ficou preta sem que o aparelho
+  registrasse nada em lugar legível;
+- `/var/log/messages` só tem o busybox init: `starting pid 442 … '/usr/bin/giochi-init'` e mais nada. O `log()` do `giochi-init` escreve em `stdout`, que é `/dev/console` = **`ttyS2` (serial)**;
+- num handheld sem cabo serial, **não há como saber o que aconteceu**. O usuário
+  vê tela preta e conclui "não ligou" — foi exatamente o relato recebido:
+  *"os jogos nao abrem"*.
+
+**Arrancada 2 — tudo certo, mesma imagem, mesmo aparelho:**
+
+```console
+uptime=38s launcher=452 drm=6
+uptime=46s launcher=452 drm=6
+uptime=54s launcher=452 drm=6
+uptime=71s launcher=452 drm=6
+```
+
+O launcher sobe e segura 6 descritores de DRM desde cedo, e fica. **É
+intermitente** — por isso o defeito não é "a GPU quebrou" (o `verificar` deu
+99,5 % depois).
+
+### Por que dói mais que a falha em si
+
+`giochi-init` (`device/common/rootfs-overlay/usr/bin/giochi-init`):
+
+| Linha | O que faz | O problema |
+| --- | --- | --- |
+| `191` | `log()` escreve em stdout → `/dev/console` = serial | a causa nunca chega a um arquivo que o `aparelho.sh` possa ler |
+| `565-586` | depois de `RESTART_MAX` quedas, `log` + `PARADA_FILE` + `sleep 3600` | o aviso vai para a serial; o `PARADA_FILE` está em `/run` (**tmpfs**) e morre no reboot |
+| `339-368` | `stop_splash` espera o processo `psplash` **sumir** | sumir não é o mesmo que soltar o DRM master — nada confere `/proc/*/fd → card0` antes de lançar |
+| `82` | `VIDEO_PADRAO=kmsdrm` só se `/dev/dri/card0` existir **naquele instante** | é uma corrida: se o device aparecer depois, o SDL escolhe sozinho e a falha muda de mensagem |
+
+O próprio repositório já tem a régua certa para essa pergunta — `aparelho.sh`
+espera `/proc/<pid>/fd → card0` sumir antes de capturar. O `giochi-init` não usa
+a mesma régua antes de lançar.
+
+### O que se pede
+
+1. **Escrever a causa na tela** quando desistir: `assumir_console` já existe e já
+   funciona (é o que produziu o `Taking over console` de 180 s). Uma linha —
+   *"a interface não subiu (3 tentativas); veja /user/.giochi/init.log"* — muda o
+   sintoma de "não ligou" para "não subiu".
+2. **`log()` também em arquivo**, em `/user/.giochi/init.log` (partição de dados,
+   sobrevive a regravar) com rotação simples. É o que permite
+   `bash scripts/aparelho.sh log` explicar a próxima ocorrência sem cabo serial.
+3. **`PARADA_FILE` fora do tmpfs** e com timestamp: `/run/giochi/launcher-parado`
+   não é lido por ninguém antes do próximo boot apagá-lo.
+4. **Confirmar o DRM livre antes de lançar** (`/proc/*/fd → card0`, a mesma régua
+   do `aparelho.sh`), em vez de confiar que o `stop_splash` bastou.
+5. Investigar a corrida do `No available video device`: se o `psplash` ou o
+   `fbcon` deferred ainda têm o device quando o launcher chama `SDL_Init`.
+
+### Como conferir
+
+```console
+$ # numa arrancada em que a tela fica preta:
+$ ssh root@10.55.0.2 'cat /user/.giochi/init.log | tail -30'
+$ ssh root@10.55.0.2 'ls -d /dev/dri/card0; for p in /proc/[0-9]*; do
+    ls -l $p/fd 2>/dev/null | grep -q card0 && echo "$p segura o DRM"; done'
+$ ssh root@10.55.0.2 'cat /sys/class/vtconsole/vtcon*/name'
+```
+
+Do lado do app, `bash scripts/aparelho.sh diagnostico` passou a dizer **por que**
+o launcher não está rodando (cota esgotada + comando do conserto) em vez de só
+`rodando: NÃO`.
+
+## 12. `GIOCHI-SYSTEM` — sem rota default, o PortMaster não atualiza nem instala
+
+> Medido no X55 em 02/12/2026, imagem `main-b522faa3`, com o PortMaster
+> instalado e o cartão funcionando.
+
+**Título:** console sem rota default nem DNS: o PortMaster abre em modo offline e não instala port — e nada diz ao usuário que é rede
+
+### O que foi medido
+
+```console
+$ ip route
+10.55.0.0/24 dev usb0 proto kernel scope link src 10.55.0.2
+$ ping -c1 1.1.1.1
+ping: sendto: Network is unreachable
+$ cat /etc/resolv.conf
+                                    ← vazio
+```
+
+O PortMaster, então, faz o que sabe fazer sem rede:
+
+```text
+pugwash.main:main:102 - No internet connection found, running in offline mode.
+harbourmaster.util.net:fetch - Failed to download '.../version.json' (Name or service not known)
+pugwash.update:portmaster_check_update - Unable to download ...
+```
+
+Consequência: a GUI **abre** (o sandbox do #10 funciona), o botão «atualizar»
+não baixa a lista, e «instalar» não baixa port nenhum. A mensagem fala de
+conexão; quem lê conclui que **o PortMaster está quebrado** — foi o relato
+recebido: *"portmaster nao atualiza e nao instala com o autoinstall"*.
+
+Não há gateway porque o `udhcpd` do aparelho não o anuncia (decisão registrada no
+§12.66): o console não sai para a internet sozinho. A decisão está certa; o que
+falta é **o caminho de saída** e **o aviso**.
+
+### O que se pede
+
+1. **Wi-Fi no primeiro boot.** O aparelho tem rádio (`wlan0`, `wpa_cli`), e
+   conectar resolve para sempre (o `update_config=1` guarda a rede). Hoje isso
+   exige o usuário descobrir sozinho que precisa ir em Config › Wi-Fi — e o
+   launcher não diz que há algo esperando por ele.
+2. **Uma porta de saída pelo cabo, declarada.** Se o PC oferece NAT na interface
+   do `usb0`, o `udhcpd` poderia anunciar gateway (`option router`) e o console
+   passa a ter internet sem ninguém configurar nada. Se a decisão for "nunca
+   anunciar", que fique escrito em [`docs/guia-uso.md`](https://github.com/xtrempkch-droid/GIOCHI-OS/blob/main/docs/guia-uso.md)
+   — hoje a frase sobre o PortMaster não menciona rede, e o defeito aparece como
+   "não instala".
+3. **O estado offline visível.** Um item de Config que diga *"sem internet: os
+   ports não atualizam"* custa uma linha e evita a conclusão errada.
+
+### Do lado do app (feito, não substitui este pedido)
+
+`bash scripts/aparelho.sh internet` mede no aparelho, explica o que quebra e
+oferece os dois caminhos, nomeando qual **não** precisa de root:
+
+```console
+$ bash scripts/aparelho.sh internet
+aviso o console NÃO alcança a internet
+  o que isso quebra, e não é o PortMaster estar quebrado:
+    · ele abre em modo offline («No internet connection found»)
+    · «atualizar» não baixa a lista de ports
+    · «instalar» não baixa port nenhum
+$ bash scripts/aparelho.sh internet --ligar   # rota+DNS no console; imprime o NAT do PC
+```
+
+E `aparelho.sh portmaster` passou a avisar da falta de rede **antes** de abrir a
+GUI. O contorno funciona e continua dependendo de root no PC para o `iptables` —
+por isso o pedido 2 acima.
+
+### Como conferir
+
+```console
+$ ssh root@10.55.0.2 'ip route | head -2; cat /etc/resolv.conf'
+$ ssh root@10.55.0.2 'timeout 8 ping -c1 -W4 1.1.1.1 && echo ALCANCA'
+$ # com rede, o PortMaster atualiza sozinho ao abrir
+```
+
+## 13. `GIOCHI-SYSTEM` — o runtime do RetroArch funciona, mas o `input_driver` padrão não inicializa
+
+> Medido no X55 em 02/12/2026, imagem `main-b522faa3`, com o runtime da release
+> [`runtime-retroarch-1.22.2`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/releases/tag/runtime-retroarch-1.22.2)
+> instalado em `/user/retroarch`.
+
+**Título:** RetroArch: o vídeo KMS inicializa e o binário sai por `Cannot initialize input driver` — o padrão `linuxraw` não serve aqui
+
+### O que foi medido
+
+Instalado pelo caminho documentado (o dispatcher `/usr/bin/retroarch` do #11):
+
+```console
+$ tar xzf retroarch-1.22.2-aarch64.tar.gz -C /user
+$ sha256sum  → 0ca43c8e1bfda03da011f300280fcc9a3ba1887c7457019747202bac35bbcf96  (confere com a release)
+$ retroarch --version
+RetroArch - Frontend for libretro
+Version: 1.22.2
+Compiler: GCC (13.3.0) 64-bit
+```
+
+O **vídeo funciona** — a parte difícil do #11 está resolvida:
+
+```text
+[INFO] [EGL] Found EGL_EXT_platform_base, trying eglGetPlatformDisplayEXT.
+[INFO] [EGL] EGL version: 1.4.
+[INFO] [EGL] Current context: 0xaaaac3f60b50.
+[WARN] [KMS] Falling back to mode 0 (default).
+[INFO] [GLCore] Found GL context: "kms".
+```
+
+E o binário **sai**:
+
+```text
+[INFO] [Input] Found input driver: "linuxraw".
+[INFO] [Video] Graphics driver did not initialize an input driver. Attempting to pick a suitable driver.
+[ERROR] [Video] Cannot initialize input driver. Exiting...
+[ERROR] Fatal error received in: "video_driver_init_internal()"
+```
+
+Não é o tty da sessão SSH: com `ssh -tt` (terminal alocado) a falha é idêntica.
+
+**Trocando uma linha, funciona** — forçando o input por SDL2:
+
+```console
+$ printf 'input_driver = "sdl2"\n' > /user/ra-sdl2.cfg
+$ retroarch --menu --appendconfig /user/ra-sdl2.cfg
+[INFO] [Input] Found input driver: "sdl2".
+[INFO] [GLCore] Found GL context: "kms".
+$ # com o launcher parado: pid 953 com 6 descritores de /dev/dri, 0 erros no log
+```
+
+O SDL2 já está na imagem e já tem KMSDRM — é a mesma pilha do launcher.
+
+### Duas coisas, e as duas são de configuração
+
+1. **O `input_driver` padrão é `linuxraw`**, que aqui não inicializa (o
+   `giochi-ports` roda com `bwrap --new-session`, que tira o terminal
+   controlador, e o build foi feito com `--disable-udev`). O `sdl2` funciona e
+   está compilado.
+2. **O nome do driver de vídeo é `kms`, não `kmsdrm`**: pedir
+   `video_driver = "kmsdrm"` responde `Couldn't find any video driver named
+   "kmsdrm"` e cai no primeiro da lista. Quem escrever um `retroarch.cfg` para
+   os ports precisa saber disso, senão declara um driver que não existe.
+
+### O que se pede
+
+1. No empacotamento do runtime, entregar um `retroarch.cfg` padrão com
+   `input_driver = "sdl2"` e `video_driver = "kms"` — ou compilar com
+   `--enable-sdl2` **e** tornar o `sdl2` o padrão do build.
+2. Documentar em `docs/retroarch.md` (do GIOCHI-SYSTEM) os dois nomes corretos,
+   para que quem escrever config de port não caia nisso.
+3. Se `linuxraw` for mantido, ele precisa de `/dev/tty0` explícito **e** de o
+   `bwrap` não usar `--new-session` nos ports libretro — o que é o caminho mais
+   caro dos três.
+
+### Como conferir
+
+```console
+$ ssh root@10.55.0.2 'retroarch --menu --verbose 2>&1 | grep -E "Input|Fatal"'
+$ # esperado: Found input driver: "sdl2"   (hoje: linuxraw → Fatal)
+$ ssh root@10.55.0.2 'p=$(pidof retroarch); ls -l /proc/$p/fd | grep -c dri'
+$ # com o launcher parado, tem de ser > 0
+```

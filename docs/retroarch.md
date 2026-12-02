@@ -1,9 +1,42 @@
-# RetroArch — por que ele não está no console, e o que falta
+# RetroArch — por que não estava, e como ficou
 
-> Medido no X55 em 01/12/2026, imagem `main-6831a69` (kernel 6.12.0,
-> aarch64). Tudo aqui foi executado no aparelho; nada é dedução.
+> Medido no X55 em 01/12 e 02/12/2026 (imagens `main-6831a69` e `main-b522faa3`,
+> kernel 6.12.0, aarch64). Tudo aqui foi executado no aparelho; nada é dedução.
+> **Comece pelo §0**: o estado mudou em 02/12, e o §1 em diante é o histórico do
+> defeito.
 
-## 0. Em uma tela
+## 0. ATUALIZAÇÃO — 02/12/2026, imagem `main-b522faa3`
+
+O `GIOCHI-SYSTEM` atendeu os pedidos 9 e 10, e o estado mudou. O que está abaixo
+(§1–§6) é a medição de **01/12**, e continua valendo como histórico do defeito;
+o estado de hoje é este:
+
+| Pergunta | Resposta medida em 02/12/2026 |
+| --- | --- |
+| `/usr/bin/retroarch` existe? | **sim** — um *dispatcher* MIT de ~20 linhas que faz `exec /user/retroarch/bin/retroarch` |
+| o runtime está na imagem? | **não** (GPL-3.0) — e não precisa: vem pela release `runtime-retroarch-1.22.2` |
+| instala-se por onde? | baixe o `.tar.gz` da release e extraia em `/user` → `/user/retroarch/bin/retroarch` |
+| ele roda? | **sim**: `retroarch --version` → 1.22.2 (GCC 13.3.0), e com `input_driver = "sdl2"` ele pega o DRM e desenha (6 descritores de `/dev/dri`, 0 erros) |
+| o que ainda falta? | o **padrão** `input_driver = "linuxraw"` não inicializa aqui → pedido 13, [`GIOCHI-SYSTEM#14`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/14) |
+
+Instalação verificada de ponta a ponta:
+
+```console
+$ curl -sL .../runtime-retroarch-1.22.2/retroarch-1.22.2-aarch64.tar.gz -o ra.tar.gz
+$ sha256sum ra.tar.gz
+0ca43c8e1bfda03da011f300280fcc9a3ba1887c7457019747202bac35bbcf96   ← confere com a release
+$ scp ra.tar.gz root@10.55.0.2:/user/ra.tar.gz
+$ ssh root@10.55.0.2 'tar xzf /user/ra.tar.gz -C /user && rm /user/ra.tar.gz'
+$ ssh root@10.55.0.2 'retroarch --version'
+RetroArch - Frontend for libretro
+Version: 1.22.2
+```
+
+E o detalhe que custou uma rodada: o driver de vídeo chama-se **`kms`**, não
+`kmsdrm`. Pedir `video_driver = "kmsdrm"` responde `Couldn't find any video
+driver named "kmsdrm"` e cai no primeiro da lista.
+
+## 0.1 Em uma tela (medição de 01/12/2026, antes da correção)
 
 | Pergunta | Resposta medida |
 | --- | --- |
