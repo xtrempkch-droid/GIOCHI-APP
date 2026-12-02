@@ -129,3 +129,52 @@ $ ssh root@10.55.0.2 'giochi-ports --status'
 Quando o pedido 10 estiver atendido, esta página muda de "por que não" para
 "como se instala" — e o número a conferir passa a ser `retroarch --version`
 respondendo no aparelho.
+
+## 7. O mesmo muro, noutro formato: jogos Electron
+
+Medido no mesmo dia, com um jogo ARM64 real da biblioteca do dono —
+**PolyTrack 0.6.3** (`PolyTrack-v0.6.3-linux-arm64.tar.gz`, 124.959.180 bytes,
+upload do itch.io). Ele importa, empacota (303 MB), instala, aparece no launcher
+e então:
+
+```console
+$ --lancar: pedido de lançamento para polytrack
+./PolyTrack: error while loading shared libraries: libnspr4.so:
+  cannot open shared object file: No such file or directory
+sistema: polytrack terminou (código 127)
+```
+
+A árvore é Electron (`chrome-sandbox`, `icudtl.dat`, `resources/app.asar`,
+ANGLE em `libEGL.so`/`libGLESv2.so`). O `ldd` do binário acusa **20**
+bibliotecas ausentes:
+
+```text
+libX11  libXcomposite  libXdamage  libXext  libXfixes  libXrandr  libxcb
+libxkbcommon  libudev  libatspi  libpango  libnspr4  libnss3  …
+```
+
+Não é falta de configuração: **o Chromium não tem backend KMS/DRM**. Ele desenha
+por X11 ou Wayland, e o console tem só KMS/DRM — de propósito, e é o que mantém
+o launcher em 10 MiB de RSS. Trazer o toolkit de desktop para rodar jogo de
+navegador custaria mais que o próprio console usa hoje.
+
+### O que o app faz com isso, agora
+
+O importador **reconhece a assinatura do Electron** e devolve `electron: true`
+no resultado, com a frase que evita os 300 MB:
+
+> jogo Electron/Chromium: ele desenha por X11 ou Wayland, e este console tem só
+> KMS/DRM — vai instalar e falhar com bibliotecas ausentes (medido: 20,
+> inclusive libX11 e libnspr4)
+
+A tela mostra isso em **vermelho** no cartão do import, antes de instalar. Não é
+recusa: o pacote é gerado (o usuário pode querer guardar), mas ninguém descobre
+o problema no console depois de 20 minutos de `scp`.
+
+### A diferença em relação ao RetroArch
+
+O RetroArch é GPL-3.0 e **pode** rodar aqui com um build KMSDRM — o problema é
+não existir esse build. O Electron não tem essa saída: nenhum build do Chromium
+usa KMS/DRM sem uma camada (X11, Wayland ou um Ozone que não existe para jogos).
+Por isso um é pedido (§17 pedido 10) e o outro é limite de plataforma,
+documentado aqui e avisado na tela.

@@ -47,6 +47,24 @@ $ node scripts/gerar-catalogo.mjs --lista
   store   distribution host: roda no PC, não vai para o aparelho
 ```
 
+## O que roda no console vindo da loja — e o que não roda
+
+Duas classes de jogo chegam pelo itch.io e **não** abrem neste console. As duas
+foram medidas em 01/12/2026 no X55, e o programa de PC avisa sobre a primeira:
+
+| Classe | Como se reconhece | O que acontece | Tem saída? |
+| --- | --- | --- | --- |
+| **Electron/Chromium** | `chrome-sandbox` + `icudtl.dat` + `resources/app.asar` | instala, cria cartão, e falha no loader: `libnspr4.so: cannot open` (20 bibliotecas ausentes) | **não** — o Chromium não desenha em KMS/DRM |
+| **RetroArch** (família libretro) | o port chama `retroarch -L …` | `retroarch: not found` | **sim** — falta um build KMSDRM (§17 pedido 10) |
+
+O importador **detecta a assinatura do Electron** e devolve `electron: true` com
+a frase do motivo; a tela mostra em vermelho antes de instalar. Não recusa — o
+pacote é gerado —, mas ninguém descobre o problema depois de mover 300 MB.
+Detalhe medido: [retroarch.md](retroarch.md) §7.
+
+O que roda: jogo **nativo** com ELF aarch64 (o SuperTuxKart, o Terra), port do
+PortMaster que use LÖVE, e apps Giochi.
+
 ## O que existe hoje
 
 | Peça | Onde | Estado |

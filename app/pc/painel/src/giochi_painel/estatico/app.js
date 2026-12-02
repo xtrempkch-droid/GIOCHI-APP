@@ -694,9 +694,18 @@ async function importar(botao) {
         titulo,
       }),
     });
+    // `r.aviso` não é detalhe: quando o jogo é Electron ele diz que o cartão vai
+    // instalar e **não abrir** (o console não tem X11 nem Wayland). Mostrar isso
+    // depois de 300 MB no cartão seria a armadilha do "medir a intenção".
+    const alerta = r.aviso
+      ? `<div class="veredito ${r.electron ? "erro" : "ok"}" style="margin:6px 0 0">
+           <strong>${r.electron ? "não vai abrir neste console" : "atenção"}</strong>
+           <div class="dica" style="margin-top:4px">${escapar(r.aviso)}</div></div>`
+      : "";
     $("itch-lista").insertAdjacentHTML("beforeend", `
       <div class="veredito ok">
-        <strong>${escapar(r.slug)}</strong> importado
+        <strong>${escapar(r.slug)}</strong> importado${r.electron ? " (Electron — ver aviso)" : ""}
+        ${alerta}
         <div class="dica" style="margin:6px 0 0">
           ${escapar(r.arquivo)} · ${r.bytes} bytes · procedência ${escapar(r.procedencia)}
           · <strong>sem assinatura</strong> (aparece como sideload)

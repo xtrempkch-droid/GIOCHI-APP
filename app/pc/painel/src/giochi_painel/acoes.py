@@ -533,6 +533,9 @@ def itch_importar(
         # literalmente, o que viaja para o aparelho.
         raiz = temp / "pacote"
         (raiz / "bin").mkdir(parents=True)
+        # A assinatura do Electron é lida **antes** de mover a árvore: depois, o
+        # caminho passa a ser `bin/jogo/...` e a checagem teria de saber disso.
+        electron = _eh_electron(raiz_jogo)
         rel_jogo = executavel.relative_to(raiz_jogo).as_posix()
         shutil.move(str(raiz_jogo), str(raiz / "bin" / "jogo"))
         entrypoint = _entrypoint_wrapper(raiz, rel_jogo, slug)
@@ -581,17 +584,78 @@ def itch_importar(
             # `None` quando o entrypoint é script e não há o que medir. A
             # interface mostra a diferença; o `metadata.json` carrega o destino.
             "arquitetura": arq,
-            "aviso": aviso_arq
-            if aviso_arq
-            else (
-                ""
-                if arq == "aarch64"
-                else "entrypoint é script sem ELF na árvore: a arquitetura do que ele "
-                "executa não foi verificada — o pacote vai como aarch64 por destino"
-            ),
+            "electron": electron is not None,
+            "aviso": _aviso_do_import(aviso_arq, arq, electron),
         }
     finally:
         shutil.rmtree(temp, ignore_errors=True)
+
+
+#: O que a assinatura de um jogo **Electron/Chromium** tem, e o que a imagem não tem.
+#:
+#: Medido no X55 em 01/12/2026 com o PolyTrack 0.6.3 (`linux-arm64` do itch.io,
+#: 124.959.180 bytes): `ldd` no binário acusou **20** bibliotecas ausentes —
+#: `libX11`, `libXcomposite`, `libXdamage`, `libXext`, `libXfixes`, `libXrandr`,
+#: `libxcb`, `libxkbcommon`, `libudev`, `libatspi`, `libpango`, `libnspr4`…
+#:
+#: Não é configuração: o Chromium **não tem** backend KMS/DRM. Ele desenha por
+#: X11 ou Wayland, e a imagem do console tem nenhum dos dois de propósito (foi o
+#: que permitiu 10 MiB de RSS no launcher). Trazer o toolkit inteiro para um jogo
+#: de navegador custaria mais que o próprio launcher.
+_ASSINATURA_ELECTRON = (
+    "chrome-sandbox",
+    "icudtl.dat",
+    "resources/app.asar",
+    "chrome_100_percent.pak",
+)
+
+
+def _eh_electron(raiz: Path) -> str | None:
+    """O nome do binário quando a árvore é Electron/Chromium; `None` quando não é.
+
+    A pergunta que isto responde é feita **antes** do `.giochi`: o PolyTrack são
+    303 MB de pacote que instalam, aparecem no launcher, e só então o jogador
+    descobre `error while loading shared libraries`. Detectar depois é a mesma
+    armadilha do "medir a intenção" (§13 do AGENTS): o dado estava no disco desde
+    a primeira listagem.
+
+    A marca é a do pacote do Electron, não o nome do jogo: `chrome-sandbox` +
+    `icudtl.dat` + `resources/app.asar` aparecem juntos em qualquer app Electron,
+    e em praticamente nada mais.
+    """
+    presentes = sum(1 for marca in _ASSINATURA_ELECTRON if (raiz / marca).exists())
+    if presentes < 2:
+        return None
+    for candidato in raiz.iterdir():
+        if candidato.is_file() and _elf_maquina(candidato) is not None:
+            return candidato.name
+    return "?"
+
+
+def _aviso_do_import(aviso_arq: str, arq: str | None, electron: str | None) -> str:
+    """A ressalva do pacote importado, em uma frase — e a mais grave primeiro.
+
+    ## Por que Electron vem antes de arquitetura
+
+    As duas são "instalou e não abre", mas custam diferente: arquitetura errada é
+    um download de 100 MB que nunca ia servir; Electron é um jogo que **rodaria**
+    noutro aparelho e aqui não tem como desenhar. Quem lê o aviso precisa saber
+    da segunda antes de gastar 300 MB no cartão.
+    """
+    if electron is not None:
+        return (
+            "jogo Electron/Chromium: ele desenha por X11 ou Wayland, e este console "
+            "tem só KMS/DRM — vai instalar e falhar com bibliotecas ausentes "
+            f"(medido: 20, inclusive libX11 e libnspr4). O binário é `{electron}`"
+        )
+    if aviso_arq:
+        return aviso_arq
+    if arq == "aarch64":
+        return ""
+    return (
+        "entrypoint é script sem ELF na árvore: a arquitetura do que ele executa não "
+        "foi verificada — o pacote vai como aarch64 por destino"
+    )
 
 
 # `e_machine` do cabeçalho ELF, para as arquiteturas que importam aqui.

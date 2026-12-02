@@ -28,7 +28,7 @@
 | Star Dust / launcher-teste | **193** / **95** Rust |
 | `compilar-musica.sh --testes` | **166** Rust (120 núcleo sem SDL + 46 binário) |
 | `compilar-loja.sh --testes` | **147** Rust (100 núcleo + 47 interface) |
-| `testar-apps-pc.sh` | **189** Python (58 forge + 32 store + **99 painel**) |
+| `testar-apps-pc.sh` | **193** Python (58 forge + 34 store + **103 painel**) |
 | apps no catálogo do aparelho | **4** — 3 jogos (`/user/games`) + `musica` (`/opt/giochi/apps`), detectados do disco (§8) — **mais um cartão por port do PortMaster** (§6.11) |
 | `/user` no X55 (p3) | **115 GiB desde a imagem `main-64b7d0d6`** (01/12/2026) — partição e filesystem com o mesmo tamanho, medido; antes eram 702 MiB de exFAT numa partição de 115 GiB (§17 pedido 7) |
 | idiomas da interface | **10** (os do site), padrão **inglês**, escolhidos na primeira abertura e em Config › Aparência (§6.10) |
@@ -1053,6 +1053,7 @@ armadilha aqui; o caso completo em
 | GPU que estoura timeout leva o fence junto | `panfrost` 6.12 no X55: job timeout → `Panfrost Dump: BO has no sgt` → Oops em `panfrost_gpu_soft_reset`, e o app fica em `dma_fence_default_wait` para sempre (0 % de CPU, não é lentidão). `dmesg` é a única fonte — o jogo não escreve erro |
 | `BatchMode` e a imagem recém-gravada | regravar apaga `authorized_keys`, e `BatchMode=yes` proíbe o ssh de pedir senha: o painel dizia "nenhum console respondeu" com o aparelho a 0,5 s, mandando conferir o cabo. Senha no cabeçalho, `SSH_ASKPASS` temporário apagado no `finally`, e um botão que instala a chave |
 | gravar e supor que funcionou | o "instalar chave" confere **pela chave**, não pela senha: reautenticar com a senha que acabou de funcionar provaria que a senha funciona, não que a chave foi instalada |
+| entrega que falha no loader, depois de 300 MB | o PolyTrack é Electron: instala, cria cartão, aparece no launcher e só então diz `libnspr4.so: cannot open`. A assinatura (`chrome-sandbox` + `icudtl.dat` + `resources/app.asar`) estava no disco desde a primeira listagem. Detectar no import é barato; detectar no console custa o `scp` |
 | campo de metadado tomado por interruptor | `runtime: retroarch` no `metadata.json` não instala nem escolhe runtime: o launcher faz `exec` do `entrypoint`, e o erro é `retroarch: not found` **dentro** do processo filho. Declarar não é entregar |
 | bind que exige uma fonte que ninguém cria | `giochi-ports` monta `--bind /user/home /root` para o `$HOME` do sandbox, e `/user/home` não existe em nenhum script do sistema: `bwrap: Can't find source path` e o cartão não abre, sem mensagem na tela. Quem monta um bind tem de garantir a fonte — e o erro do `bwrap` não nomeia o wrapper |
 | fixture com `(` no caminho | o diretório de teste vinha de `ThreadId(2)`, e `echo x >> /tmp/.../ThreadId(2)/log` é **erro de sintaxe** no `sh`: o stub falhava antes de anotar e o teste acusava o código, que estava certo. Aspas simples no caminho |
@@ -1138,6 +1139,7 @@ versões que foram de fato compiladas; o CI usa `--locked`.
 | idioma | **feito**: os dez do site, padrão inglês (§6.10) |
 | fonte para `zh`/`hi`/`bn` | **falta na imagem** — pedido nº 5 de `docs/issues-para-outros-repos.md` |
 | shaping de `ar`/`ur` | **funciona**; bidi de parágrafo e layout espelhado **não existem** |
+| **jogos Electron/Chromium** do itch.io | **não rodam, e não é configuração**: medido com o PolyTrack 0.6.3 (`linux-arm64`, 124.959.180 bytes) — instalou, apareceu no launcher e falhou em `libnspr4.so`; o `ldd` acusa **20** bibliotecas ausentes (X11 e família, xcb, xkbcommon, udev, atspi, pango, nspr/nss). O Chromium não tem backend KMS/DRM. O importador **reconhece** a assinatura do Electron e avisa antes de instalar (`docs/retroarch.md` §7) |
 | **RetroArch** (família libretro do PortMaster) | **não roda** — não está na imagem (GPL-3.0), o PortMaster não o traz (`runtimes/` = `love`), e o nightly oficial aarch64 falha no loader com **16** bibliotecas ausentes. `runtime: retroarch` no `metadata.json` **não** instala nada: medido, o launcher executa o `entrypoint` e ele falha com `retroarch: not found`. Pedido 10 do §17, [`docs/retroarch.md`](docs/retroarch.md) |
 | teclado de senha em outros alfabetos | **não existe** — `KEYBOARD` é QWERTY latino fixo |
 | `bash -n` no `build-device.sh` | fica no **Giochi System**, outro repositório |

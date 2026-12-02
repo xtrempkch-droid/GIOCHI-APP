@@ -807,6 +807,58 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class TestDetectorDeElectron(unittest.TestCase):
+    """O PolyTrack instala, aparece no launcher, e só então falha no loader.
+
+    Medido no X55 em 01/12/2026: 303 MB de pacote, `error while loading shared
+    libraries: libnspr4.so`, e outras 19 ausentes. O dado estava no disco desde
+    a primeira listagem dos arquivos — detectar depois é medir a intenção.
+    """
+
+    def _arvore(self, tmp: Path, marcas=("chrome-sandbox", "icudtl.dat",
+                                        "resources/app.asar")) -> Path:
+        raiz = tmp / "jogo"
+        (raiz / "resources").mkdir(parents=True)
+        for m in marcas:
+            alvo = raiz / m
+            alvo.parent.mkdir(parents=True, exist_ok=True)
+            alvo.write_bytes(b"x")
+        # ELF mínimo: só o `e_ident` e o `e_machine` importam aqui.
+        elf = bytearray(20)
+        elf[0:4] = b"\x7fELF"
+        elf[5] = 1          # 64 bits
+        elf[18:20] = (0xB7).to_bytes(2, "little")   # aarch64
+        (raiz / "PolyTrack").write_bytes(bytes(elf))
+        return raiz
+
+    def test_arvore_electron_e_reconhecida(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = self._arvore(Path(tmp))
+            self.assertEqual(acoes._eh_electron(raiz), "PolyTrack")
+
+    def test_jogo_nativo_nao_e_electron(self):
+        """Duas marcas bastam; uma sozinha não — senão todo jogo com `icudtl.dat`
+        (qualquer um que embuta o ICU) seria acusado."""
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = self._arvore(Path(tmp), marcas=("icudtl.dat",))
+            self.assertIsNone(acoes._eh_electron(raiz))
+
+    def test_o_aviso_diz_que_nao_abre_e_por_que(self):
+        aviso = acoes._aviso_do_import("", "aarch64", "PolyTrack")
+        self.assertIn("X11", aviso)
+        self.assertIn("PolyTrack", aviso)
+        # Electron e arquitetura errada são problemas diferentes; o grave vem
+        # primeiro, porque é o que custa 300 MB no cartão.
+        aviso2 = acoes._aviso_do_import("script sem ELF", "aarch64", "PolyTrack")
+        self.assertIn("X11", aviso2)
+        self.assertNotIn("script sem ELF", aviso2)
+
+    def test_sem_electron_o_aviso_de_arquitetura_continua(self):
+        aviso = acoes._aviso_do_import("", None, None)
+        self.assertIn("não foi verificada", aviso)
+        self.assertEqual(acoes._aviso_do_import("", "aarch64", None), "")
+
+
 class TestItchImportar(unittest.TestCase):
     """Baixar do itch.io e montar `.giochi` — sem a internet.
 
