@@ -951,12 +951,19 @@ Relato do dono (02/12/2026): *"o jogo instala mas nao abre testei alguns"*. Com 
 lista de 1526 ports funcionando e o relógio certo, instalei quatro e testei cada
 um. São **três** defeitos diferentes, e só um é nosso.
 
-| Port | O que ele pede | O que acontece | Causa |
+| Port | O que ele pede | O que acontecia | Causa |
 | --- | --- | --- | --- |
-| **Bloboats** | ELF nativo + gl4es | **abre** — `LIBGL: Current folder is /user/ports/bloboats` | — |
+| **Bloboats** | ELF nativo + gl4es | **abria** — `LIBGL: Current folder is /user/ports/bloboats` | — |
 | **Dust Racing 2D** | Qt6 + OpenAL + runtime | `mount: permission denied` **e** `libopenal.so.1: not found` | sandbox **+** imagem |
 | **Mythos** | Godot (`frt` squashfs) | `mount: permission denied` → `frt_3.2.3: command not found` | sandbox |
-| **SuperTuxKart** | idem | idem | sandbox |
+| **SuperTuxKart** | idem, + `libsqlite3` | idem | sandbox **+** imagem |
+
+**Estado em 02/12/2026, depois da correção do sistema** (`GIOCHI-SYSTEM#17`,
+commit `2dd1f39`): o `mount` funciona, o **Mythos abre** e roda — medido no X55,
+`frt_3.2.3 --main-pack gamedata/mythos.pc`, pid segurando `/dev/dri/card0` **e**
+`renderD128`, **1min14s** de vida, **0** erros fatais, e o launcher de volta com o
+DRM quando ele sai. O que continua faltando é o **segundo** item da tabela: a
+imagem sem as bibliotecas (§7.9).
 
 ### 1. O sandbox não deixa `mount` (é de todos, e é do sistema)
 
@@ -1034,3 +1041,64 @@ não funciona:  port que linka Qt6/OpenAL — depende da imagem E do pedido 16
 Ou seja: **não é o launcher, não é o cartão, não é a instalação**. Os três
 funcionam — o cartão foi criado, o `giochi-ports` liberou o DRM, e o jogo
 começou a subir. O que para é o primeiro passo *dentro* do sandbox.
+
+## 7.9 Depois do `mount`: as bibliotecas que a imagem não tem
+
+O `GIOCHI-SYSTEM#17` liberou `mount` para o port que monta (a escalada escolhe o
+namespace por port, e `--com-mount` força). Verificado no X55 em 02/12/2026, na
+imagem `main-32767e1` com os três scripts corrigidos instalados à mão:
+
+```text
+bwrap … --unshare-all        mount -t squashfs …  → mount: permission denied (are you root?)
+bwrap … (sem --unshare-user) mount -t squashfs …  → MOUNT_OK
+```
+
+Lado a lado, no mesmo aparelho, com o mesmo `frt_3.2.3.squashfs` (10,9 MB). E o
+ponta a ponta: **Mythos abre** — pid do `frt_3.2.3` com `card0` e `renderD128`,
+1min14s sem morrer, 0 erros fatais, launcher de volta com o DRM depois.
+
+O que sobra é uma **camada separada**, e ela custa a outro port:
+
+| Port | Biblioteca que falta | Onde ela existe |
+| --- | --- | --- |
+| SuperTuxKart | `libopenal.so.1` | no runtime `qt6-eglfs-6.6.3.squashfs`, em `/lib` |
+| SuperTuxKart | `libsqlite3.so.0` | **em lugar nenhum** — nem na imagem, nem nos 51 runtimes |
+
+Medido com `ldd` no binário do port:
+
+```text
+$ ldd /user/ports/SuperTuxKart/supertuxkart | grep "not found"
+        libcrypto.so.1.1 => not found      ← está em SuperTuxKart/libs/ (o script põe no LD_LIBRARY_PATH)
+        libjpeg.so.62    => not found      ← idem
+        libopenal.so.1   => not found      ← qt6-eglfs tem
+        libsqlite3.so.0  => not found      ← ninguém tem
+```
+
+Com o `qt6-eglfs` montado e no `LD_LIBRARY_PATH`, o port passa do `libopenal` e
+para no `libsqlite3` — ou seja, **cada biblioteca ausente é uma rodada**, e é por
+isso que a imagem precisa do conjunto, não de uma.
+
+**O que isso NÃO é:** não é o launcher, nem o cartão, nem a instalação, e não é o
+sandbox. É a imagem — `libopenal` e `libsqlite3` são bibliotecas que qualquer CFW
+que roda PortMaster tem, e os ports assumem que existem (o script do SuperTuxKart
+traz `libcrypto` e `libjpeg` e **não** traz essas duas: o autor contou com o
+sistema).
+
+### A armadilha do port sem dado
+
+Os quatro ports foram instalados pelo caminho da lista, que indexa o catálogo —
+e **não** baixa o `.zip` de cada um. O resultado medido: `/user/ports/Mythos`
+tinha `conf/` e `log.txt`, mais nada. O Godot subia, o mount funcionava, e ele
+morria com
+
+```text
+Error: Couldn't load project data at path "." — Is the .pck file missing?
+```
+
+O `.pck` de 49,8 MB estava no `.zip` de 44 MB que ninguém baixou. Depois de
+extrair o `mythos.zip` (`md5 3ec5fd8d71ceb05d61fca739cfff132c`) em `/user/ports`,
+o mesmo comando abriu o jogo.
+
+**Instalar o cartão não é instalar o jogo** — é a mesma família do §13 "o que o
+pacote não leva é descartado calado", agora do lado do PortMaster: o `.sh` sozinho
+é meia instalação, e a tela não distingue as duas.
