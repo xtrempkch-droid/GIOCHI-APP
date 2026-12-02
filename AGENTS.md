@@ -185,8 +185,9 @@ app/
 ├── device/                # o que roda no CONSOLE  (target: device)
 │   ├── launcher/          # Rust + SDL2 — a interface do aparelho
 │   │   ├── Cargo.toml     # workspace: crates/core + crates/ui-sdl
-│   │   ├── crates/core/   # 10 módulos, sem SDL
+│   │   ├── crates/core/   # 16 módulos, sem SDL (`reduce/` é 7 arquivos)
 │   │   └── crates/ui-sdl/ # KMSDRM + evdev + catálogo + ports
+│   │                      #   `views/` 5 arquivos, `main` + avulsos/apoio/cenarios
 │   ├── launcher-star-dust/ # o launcher + camada de efeitos (ready)
 │   └── musica/            # tocador (imagem, app) — o primeiro `image` que não é tema
 └── pc/                    # o que roda no COMPUTADOR (target: pc)
@@ -1069,6 +1070,7 @@ armadilha aqui; o caso completo em
 | gravar e supor que funcionou | o "instalar chave" confere **pela chave**, não pela senha: reautenticar com a senha que acabou de funcionar provaria que a senha funciona, não que a chave foi instalada |
 | nome de interface do lado errado do cabo | no console o gadget é `usb0`; no PC é `enx0247494f4348` (nome previsível do MAC). Procurar `usb0` no PC respondeu "este PC não tem endereço em usb0" com o aparelho a 10.55.0.2 respondendo. Quem sabe o caminho é `ip route get <ip>`, que devolve `dev` e `src` |
 | sandbox que bloqueia o que o port precisa | `--unshare-all` inclui `--unshare-user`; dentro de user namespace `mount` dá **`permission denied`**, e quase todo port monta o squashfs do runtime. O isolamento estava certo no propósito e errado no detalhe: `--ro-bind / /` já impede escrever no sistema, e quem precisa de `mount` é o conteúdo que ele deveria deixar rodar |
+| refactor "obviamente igual" medido com o relógio solto | a primeira comparação dos 39 quadros acusou **todos** diferentes: a barra de status desenha a hora. Sem `GIOCHI_HORA_FIXA`/`BATERIA`/`TEMPERATURA`, o relógio "prova" que o refactor quebrou o desenho — e o contrário também vale, um refactor que quebrasse passaria despercebido na janela seguinte |
 | relógio errado disfarçado de certificado | `SSL: CERTIFICATE_VERIFY_FAILED / certificate is not yet valid` com ping, DNS e TCP funcionando: o relógio do aparelho estava em **2017**, e o `notBefore` do certificado fica no futuro. A mensagem nomeia CA/certificado e manda olhar o lugar errado. Antes de investigar TLS num handheld, rodar `date` |
 | lista vazia que parece defeito | a aba de ports vinha vazia e não era erro de código: `020_portmaster.source.json` tinha `data: {}` e `last_checked: null`, porque a lista é **remota** e o console não tem rede. O `base.py:45-49` chama `load()` (cache) quando está offline — cache vazio, lista vazia. Antes de procurar defeito, ler `last_checked`: `null` diz que nunca baixou |
 | pasta que recebe arquivo e ninguém processa | `/user/ports/PortMaster/autoinstall` é a pasta oficial de autoinstall, e o PortMaster **não a varre sozinho**: quem lê é o `pugwash`, disparado por **comando de FIFO** que só o `PortMaster.sh` manda (`pm_launch.txt:120-136`). O `giochi-ports` chama o `pugwash` direto, então o zip fica parado e o sintoma é "não atualiza". Pasta de entrada não é gatilho |

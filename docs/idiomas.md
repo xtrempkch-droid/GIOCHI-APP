@@ -29,7 +29,7 @@ duas listas, e o idioma que ela escolheu na página não estaria no aparelho.
 | Camada | Arquivo | O que decide |
 | --- | --- | --- |
 | tabela de textos | `app/device/launcher/crates/core/src/idioma.rs` | uma linha por chave, dez colunas na ordem de `Idioma::TODOS` |
-| desenho | `app/device/launcher/crates/ui-sdl/src/views.rs` | `t(state, Chave::X)` / `tv(state, Chave::X, valor)` |
+| desenho | `app/device/launcher/crates/ui-sdl/src/views/` | `t(state, Chave::X)` / `tv(state, Chave::X, valor)` |
 | escolha e persistência | `ui-sdl/src/preferencias.rs` | `/user/.config/giochi/language`, com `GIOCHI_IDIOMA` de sobreposição |
 | fonte por escrita | `ui-sdl/src/draw.rs` | `cadeia_de_fontes`: a principal primeiro, as do idioma e das outras nove depois |
 
@@ -151,10 +151,10 @@ de desenho o que é limitação declarada.
 | `dicas_do_rodape_sao_curtas` | `core/idioma.rs` | uma dica passa de 18 caracteres e empurra as outras para fora do rodapé |
 | `todo_idioma_indica_fonte` | `core/idioma.rs` | um idioma não declara fonte, ou o DejaVu deixa de fechar a lista |
 | `ciclo_dos_idiomas_da_a_volta_nos_dois_sentidos` | `core/idioma.rs` | `←`/`→` deixam de percorrer os dez |
-| `confirmar_na_boas_vindas_escolhe_o_idioma_em_foco` | `core/reduce.rs` | a escolha não grava o idioma ou não fecha a tela |
-| `voltar_na_boas_vindas_escolhe_ingles` | `core/reduce.rs` | `B` fica morto numa tela sem saída |
-| `seta_em_aparencia_percorre_os_dez_idiomas` | `core/reduce.rs` | a linha da Config deixa de trocar o idioma |
-| `linha_de_idioma_mostra_o_idioma_escolhido` | `ui-sdl/views.rs` | a linha mostra o rótulo traduzido e o valor errado |
+| `confirmar_na_boas_vindas_escolhe_o_idioma_em_foco` | `core/reduce/` | a escolha não grava o idioma ou não fecha a tela |
+| `voltar_na_boas_vindas_escolhe_ingles` | `core/reduce/` | `B` fica morto numa tela sem saída |
+| `seta_em_aparencia_percorre_os_dez_idiomas` | `core/reduce/` | a linha da Config deixa de trocar o idioma |
+| `linha_de_idioma_mostra_o_idioma_escolhido` | `ui-sdl/views/` | a linha mostra o rótulo traduzido e o valor errado |
 | `cadeia_de_fontes_comeca_pela_principal` / `…_so_aponta_arquivo_que_existe` | `ui-sdl/draw.rs` | a cadeia repete fonte ou aponta caminho inexistente |
 | `grava_e_le_de_volta` | `ui-sdl/preferencias.rs` | a gravação deixa `.tmp` para trás ou não relê |
 
