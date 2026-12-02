@@ -1424,9 +1424,12 @@ cmd_internet() {
       echo "    · «atualizar» não baixa a lista de ports"
       echo "    · «instalar» não baixa port nenhum"
       echo
+      # `grep -c` devolve **1 quando conta zero** e imprime `0`: com `|| echo 0`
+      # a linha saía "0\n0 servidor(es)". Medido ao rodar isto no X55 em
+      # 02/12/2026 — o `awk` conta sem código de saída para interpretar.
       no_aparelho 'echo "  rota:  $(ip route 2>/dev/null | head -2 | tr "\n" " ")"
-                  echo "  dns:   $(grep -c nameserver /etc/resolv.conf 2>/dev/null || echo 0) servidor(es)"
-                  echo "  wi-fi: $(command -v wpa_cli >/dev/null && echo "wpa_cli presente" || echo "sem wpa_cli") em $(ip -o link show wlan0 2>/dev/null | grep -o "state [A-Z]*")"'
+                  echo "  dns:   $(awk "/nameserver/{n++} END{print n+0}" /etc/resolv.conf 2>/dev/null) servidor(es) em /etc/resolv.conf"
+                  echo "  wi-fi: wlan0 $(ip -o link show wlan0 2>/dev/null | sed -n "s/.*state \\([A-Z]*\\).*/\\1/p")$(command -v wpa_cli >/dev/null && echo " · wpa_cli presente")"'
       echo
       echo "  dois caminhos:"
       echo "    1. Wi-Fi (não precisa de root no PC):"
@@ -1446,12 +1449,30 @@ cmd_internet() {
         falha "este PC não tem rota default — ligue-o na internet primeiro"
         return 1
       fi
-      local ip_pc_usb
-      ip_pc_usb=$(ip -4 -o addr show usb0 2>/dev/null | awk '{print $4}' | cut -d/ -f1)
-      if [ -z "$ip_pc_usb" ]; then
-        falha "este PC não tem endereço em usb0 — o cabo do console está ligado?"
+      # A interface do PC **não se chama `usb0`**: no aparelho é `usb0`, mas no
+      # PC o gadget USB aparece com nome previsível (`enx0247494f4348` neste
+      # host). Fixar o nome deu "este PC não tem endereço em usb0" com o
+      # aparelho respondendo a 10.55.0.2 — medido em 02/12/2026. Quem sabe o
+      # caminho é o `ip route get`, que devolve a interface e o endereço de
+      # origem da rota até **este** console.
+      local ip_pc_usb dev_pc_usb
+      ip_pc_usb=$(ip route get "$HOST" 2>/dev/null | sed -n 's/.*src \([0-9.]*\).*/\1/p' | head -1)
+      dev_pc_usb=$(ip route get "$HOST" 2>/dev/null | sed -n 's/.*dev \([^ ]*\).*/\1/p' | head -1)
+      if [ -z "$ip_pc_usb" ] || [ -z "$dev_pc_usb" ]; then
+        falha "não achei o caminho até $HOST — o cabo do console está ligado?"
         return 1
       fi
+      # O NAT só faz sentido na interface do cabo. Se a rota até o console sai
+      # pelo Wi-Fi do PC, o console já está na mesma rede — ligar NAT ali
+      # mandaria o tráfego para o lugar errado.
+      case "$dev_pc_usb" in
+        usb0|enx*|eth*)
+          ;;
+        *)
+          aviso "a rota até o console sai por $dev_pc_usb, que não parece ser o cabo"
+          aviso "o NAT abaixo deve ser ajustado à mão se isso não for o esperado"
+          ;;
+      esac
       no_aparelho 'ip route replace default via '"$ip_pc_usb"' dev usb0 2>&1 || true
                   printf "nameserver 1.1.1.1\nnameserver 8.8.8.8\n" > /etc/resolv.conf' >/dev/null
       ok "rota default e DNS postos no console (via $ip_pc_usb)"
@@ -1459,10 +1480,10 @@ cmd_internet() {
       echo "  falta o NAT no PC, que exige root. Rode:"
       echo "    sudo sysctl -w net.ipv4.ip_forward=1"
       echo "    sudo iptables -t nat -A POSTROUTING -o $saida_pc -j MASQUERADE"
-      echo "    sudo iptables -A FORWARD -i usb0 -o $saida_pc -j ACCEPT"
-      echo "    sudo iptables -A FORWARD -i $saida_pc -o usb0 -m state --state RELATED,ESTABLISHED -j ACCEPT"
+      echo "    sudo iptables -A FORWARD -i $dev_pc_usb -o $saida_pc -j ACCEPT"
+      echo "    sudo iptables -A FORWARD -i $saida_pc -o $dev_pc_usb -m state --state RELATED,ESTABLISHED -j ACCEPT"
       echo
-      echo "  (o PC sai por $saida_pc)"
+      echo "  (o PC sai por $saida_pc; o console entra por $dev_pc_usb, com $ip_pc_usb)"
       echo "  depois confira: bash scripts/aparelho.sh internet"
       ;;
     desligar)

@@ -655,3 +655,17 @@ sudo iptables -A FORWARD -i <saída-do-PC> -o usb0 -m state --state RELATED,ESTA
 
 E `aparelho.sh portmaster` passou a avisar quando não há rede, **antes** de o
 usuário abrir a GUI e concluir que o pacote está quebrado.
+
+### A interface do PC **não** se chama `usb0`
+
+Do lado do console é `usb0`; do lado do PC o gadget aparece com nome previsível
+(`enx0247494f4348` no host medido). A primeira versão de `--ligar` procurava
+`usb0` no PC e respondia *"este PC não tem endereço em usb0"* com o aparelho
+respondendo a `10.55.0.2` — o mesmo defeito de "o padrão embutido não é o
+aparelho" (§13 do `AGENTS.md`). Hoje a interface e o endereço de origem saem do
+`ip route get <console>`, que é a única fonte que sabe o caminho até **este**
+aparelho.
+
+O NAT continua sendo impresso, não executado: `iptables` exige root, e um script
+que tenta e falha em silêncio deixaria o usuário achando que a internet está
+ligada.
