@@ -23,7 +23,7 @@
 | --- | --- |
 | apps em `app/apps.json` | **7**: `launcher`, `launcher-star-dust` (imagem, tema) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
 | `validate-app.mjs --all` | **7 válidos** (nenhum em scaffold) |
-| `tests/run-all.mjs` | **274/274** JS |
+| `tests/run-all.mjs` | **279/279** JS |
 | `compilar-launcher.sh --testes` | **375** Rust (192 ui-sdl + 183 core) |
 | Star Dust | **196** Rust |
 | `compilar-musica.sh --testes` | **166** Rust (120 núcleo sem SDL + 46 binário) |
@@ -210,7 +210,7 @@ schemas/                   # metadata.schema.json + forge.schema.json
 # `aparelho.sh diagnostico` diz na linha `user/dados:` qual dos dois mundos é.
 
 scripts/                   # validador, empacotadores, ferramentas do aparelho e de issue
-tests/                     # 253 testes JS + suites Python de forge, store e painel
+tests/                     # 279 testes JS + suites Python de forge, store e painel
 docs/                      # 28+ páginas (inclui idiomas.md, portmaster.md, historico/)
 .github/workflows/         # validate.yml, pc-apps.yml, loja.yml
 ```
@@ -221,6 +221,7 @@ docs/                      # 28+ páginas (inclui idiomas.md, portmaster.md, his
 app/<slug>/
 ├── metadata.json     # identidade do pacote (obrigatório)
 ├── forge.json        # requisitos de hardware (opcional)
+├── fonte.sha256      # hash do fonte que gerou o bin/ (gerado pelo build; não editar)
 ├── capa.png          # 320x320, capa da loja
 ├── src/              # CÓDIGO-FONTE
 ├── bin/              # O QUE VAI PARA O APARELHO
@@ -337,7 +338,7 @@ Detalhe de cada campo e o motivo:
 ```bash
 node scripts/validate-app.mjs --all         # valida todos
 node scripts/validate-app.mjs app/pc/loja      # valida um
-node tests/run-all.mjs                      # 274 testes JS (lista vem de readdir)
+node tests/run-all.mjs                      # 279 testes JS (lista vem de readdir)
 bash scripts/testar-apps-pc.sh              # 180 testes Python (forge + store + painel)
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
@@ -1094,6 +1095,7 @@ armadilha aqui; o caso completo em
 | `select_network` que responde OK | não conectou nada: é o pedido aceito, não a associação. Devolver sucesso ali fazia a rede **salva** "conectar" na hora, com senha errada guardada desde meses. Esperar `COMPLETED` é o que separa pedido de conexão — nos dois caminhos, não só no da senha nova |
 | teclado sem a tecla que a senha precisa | a grade de 28 teclas não tinha **um dígito**: senha de Wi-Fi é `wpa-psk` e quase sempre leva número. E a camada base era maiúscula, então `casa123` era impossível de digitar. ABNT com 10 colunas e duas camadas — e o teste pergunta pela tecla, não pela concatenação |
 | teclado que só digita maiúscula | a senha é *case-sensitive*; um teclado sem camada minúscula recusa a senha certa e o usuário culpa a rede |
+| hash do fonte calculado de dois jeitos | o registro do build e o teste que o confere precisam da **mesma** conta, e quatro divergências apareceram: `sha256sum` inclui o caminho na saída, o `$(…)` come o newline final, concatenar listas com `$(…)` funde o último de um diretório com o primeiro do seguinte (16 `.rs` viravam 15, calado), e o shell ordena por raiz enquanto o JS ordenava tudo junto. A correção foi **array**, não string |
 | `bin/` commitado e código mais novo que ele | o teclado ABNT entrou em `a3f7e5c` (02/12 07:22) e o `bin/giochi-launcher` commitado era de **01/12 19:56**: o repo tinha o código, o aparelho tinha o binário velho, e o relato foi "as mudanças do teclado ABNT não apareceram na imagem". Conferir pelo **conteúdo** do binário (a fileira `1..0` em `char` de 4 bytes), não pela data do commit — `bin/` é entregável e envelhece calado |
 
 ## 14. O que está provado e o que é afirmação
@@ -1177,10 +1179,26 @@ Então o `bin/` versionado é artefato de build local — reprodutível enquanto
 toolchain do `.cargo/config` estiver fixo, e **não verificado pelo CI**.
 
 Isso é uma lacuna honesta, não um defeito escondido: quem quiser fechá-la
-acrescenta um job `aarch64` que compila e compara `sha256` com o `bin/`
-commitado. Enquanto ele não existir, "o binário do Git é o do fonte" é afirmação
-do autor do commit, não do CI — e é assim que o `bin/` de 01/12 ficou um dia
-inteiro sem o teclado ABNT (§13).
+acrescenta um job `aarch64` que **recompila** e compara `sha256` com o `bin/`
+commitado. Enquanto ele não existir, "o binário do Git é o do fonte" continua
+sendo afirmação do autor do commit.
+
+**O que já existe, e cobre a outra metade:** o build grava o hash do fonte em
+`app/device/<app>/fonte.sha256` (`scripts/lib/fonte-do-bin.sh`) e
+`tests/bin-atualizado.test.mjs` recalcula no CI. Ele não prova que o binário veio
+daquele fonte — prova que **ninguém mexeu no fonte depois do build**, que é o
+defeito real: em 02/12/2026 os três `bin/` estavam defasados (o do Star Dust desde
+26/11, o da música desde 15/11) e o `verificar-star-dust.sh` passava, porque o
+binário existia e desenhava.
+
+A conta cobre o que cada app **compila de fato**, e isso não é detalhe: o Star Dust
+inclui 17 arquivos do launcher por `#[path]` e depende de `giochi-launcher-core`
+por caminho, então o hash dele inclui `app/device/launcher/crates`. Hashear só a
+pasta dele daria "atualizado" com o núcleo mudado.
+
+O arquivo fica na **raiz do app** de propósito: `ehDeDesenvolvimento` do
+`GIOCHI-OS` só reconhece `metadata.json` e `capa.png` como conteúdo de pacote na
+raiz, então o registro não viaja para a imagem (conferido com a função deles).
 
 ## 16. O que falta
 
