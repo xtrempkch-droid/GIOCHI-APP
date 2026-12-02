@@ -676,3 +676,97 @@ aparelho.
 O NAT continua sendo impresso, não executado: `iptables` exige root, e um script
 que tenta e falha em silêncio deixaria o usuário achando que a internet está
 ligada.
+
+## 7.5 O `autoinstall/` não instala sozinho — e por que
+
+Relato do dono (02/12/2026): *"peguei o arquivo `cromagrally.zip` e coloquei na
+pasta `user/ports/portmaster/autoinstall` e quando abro o portmaster ele não
+atualiza"*.
+
+O arquivo estava no lugar certo. O que não existe é **quem diga ao PortMaster
+para instalá-lo**.
+
+### O caminho oficial, e o elo que o `giochi-ports` pula
+
+```text
+PortMaster.sh
+  └─ utils/pm_launch.txt:120-136   monta PM_AUTOINSTALL_DIRS
+       └─ PortMasterDialog "autoinstall" "${PM_AUTOINSTALL_DIRS[@]}"
+            └─ PortMasterDialog.txt:76-86  sobe `pugwash --quiet fifo_control $PIPE $DONE`
+                 └─ pugwash/app_fifo.py:317 (fifo_autoinstall)
+                      └─ pugwash/autoinstall.py  instala e mostra o resumo
+```
+
+O `giochi-ports` chama `python3 ./pugwash` **direto**, sem passar pelo
+`PortMaster.sh` — então ninguém manda o comando pelo FIFO, e o zip fica parado
+para sempre. É a mesma família do `PYSDL2_DLL_PATH` e do `.pugwash-reboot`
+(pedido 6): o caminho oficial tem etapas que o wrapper pula.
+
+E não dá para "só mandar o FIFO": `pugwash fifo_control` instancia a
+`PortMasterGUI` (`main.py:104`), que inicializa SDL **vídeo** — precisa do DRM
+livre e de uma janela para extrair um arquivo.
+
+### O que o comando faz
+
+```bash
+bash scripts/aparelho.sh portmaster --autoinstalar
+```
+
+Ele reproduz as três categorias do `find_autoinstall_files`
+(`autoinstall.py:52-69`), que classifica **pelo nome**:
+
+| Nome | Categoria | Destino (medido) |
+| --- | --- | --- |
+| `PortMaster.zip` | a loja | extrai em `/user/ports` |
+| `runtimes*.zip` | runtimes | extrai em `PortMaster/libs` (`harbour.py:86`) |
+| `*.squashfs` | runtime avulso | **move** para `PortMaster/libs` — squashfs é montado, não extraído |
+| outro `.zip` | port | extrai em `/user/ports` |
+
+E duas regras do oficial que o comando preserva:
+
+- **runtime da arquitetura errada é apagado** — a arquitetura vem do
+  **comentário do zip** (`runtimes_zip_arch`, `autoinstall.py:78-89`), não do
+  nome. É o único caso em que o PortMaster apaga um arquivo que falhou, porque
+  ele nunca vai instalar;
+- **o zip só sai depois de a extração dar certo** — a docstring do
+  `run_autoinstall` é explícita: *"files that installed are deleted, files that
+  failed stay so they can be looked at"*.
+
+A prova de extração é o **efeito** (existe `.sh` novo na raiz de ports?), não o
+código de saída do `unzip`: ele sai com `0` quando não extraiu nada.
+
+### Medido com o pack real
+
+`runtimes.all.aarch64.zip`, 2.067.605.635 bytes (1,9 GiB), 51 membros, comentário
+do zip = `aarch64`:
+
+```console
+$ scp runtimes.all.aarch64.zip root@10.55.0.2:/user/ports/PortMaster/autoinstall/
+# 98 s no cabo USB
+$ bash scripts/aparelho.sh portmaster --autoinstalar
+  runtimes runtimes.all.aarch64.zip
+  ok       extraído em /user/ports/PortMaster/libs
+  ok   1 item(ns) instalado(s)
+$ ls /user/ports/PortMaster/libs/*.squashfs | wc -l
+52
+$ df -h /user | tail -1
+/dev/mmcblk1p3   114.8G   2.2G   112.6G   2% /user
+```
+
+O zip é apagado depois, como o oficial faz. 52 runtimes: `ags`, `dotnet` 3.1 a
+9.0, `frt` 2.1 a 3.6, `love`, `mono`, `python`, `sdl2`, …
+
+### O que **ainda** falta para um port usar o runtime
+
+`/user/ports/PortMaster/config/runtimes.json` está **`{}`**. É esse arquivo que
+diz a um port qual runtime usar (`hm_runtimes.py:15-40` lê dali, e
+`harbour.py:198` grava). Ele é populado pelo PortMaster **a partir da fonte
+remota**, na primeira execução da GUI com internet — e o console está sem
+internet (§7.4).
+
+Consequência: os 52 squashfs estão no disco, e um port que declare
+`"runtime": "love_11.5"` ainda responde *"Unknown runtime"* até a GUI rodar
+online uma vez. O arquivo está no lugar; falta o catálogo que o indexa.
+
+Por isso o `--autoinstalar` **não** é a última etapa: ele põe os arquivos, e o
+PortMaster precisa de rede **uma vez** para reconhecê-los.

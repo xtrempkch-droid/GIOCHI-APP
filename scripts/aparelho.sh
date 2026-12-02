@@ -37,6 +37,9 @@
 #   bash scripts/aparelho.sh portmaster [--zip arquivo]
 #                                       (baixa o PortMaster.zip de terceiro,
 #                                        confere o sha256, extrai em /user/ports)
+#   bash scripts/aparelho.sh portmaster --autoinstalar
+#                                       (instala os .zip largados em
+#                                        /user/ports/PortMaster/autoinstall)
 #
 # Variáveis:
 #   GIOCHI_DEVICE      host do aparelho (padrão: descobre sozinho)
@@ -1498,6 +1501,153 @@ cmd_internet() {
   esac
 }
 
+cmd_autoinstalar() {
+  # Os `autoinstall/` do PortMaster — a pasta em que se larga um `.zip` e ele se
+  # instala sozinho. **Medido no X55 em 02/12/2026: não se instala sozinho**,
+  # e o motivo não é caminho errado.
+  #
+  # ## Quem dispara o autoinstall, e por que ele nunca dispara
+  #
+  # `PortMaster/utils/pm_launch.txt:120-136` monta a lista de pastas e chama
+  #
+  #     PortMasterDialog "autoinstall" "${PM_AUTOINSTALL_DIRS[@]}"
+  #
+  # que **fala com o pugwash por FIFO** (`PortMasterDialog.txt:76-86`: o
+  # `pugwash --quiet fifo_control $PIPE $DONE`). O instalador roda dentro da
+  # GUI, atendendo esse comando.
+  #
+  # O `giochi-ports` chama `python3 ./pugwash` **direto**, sem passar pelo
+  # `PortMaster.sh` — então ninguém manda o comando, e o zip fica parado na
+  # pasta para sempre. É a mesma família do `PYSDL2_DLL_PATH` e do
+  # `.pugwash-reboot` (pedido 6 do §17 do AGENTS.md): o caminho oficial tem
+  # etapas que o wrapper pula.
+  #
+  # E não dá para "só chamar o FIFO": `pugwash fifo_control` instancia a
+  # `PortMasterGUI` (`main.py:104`), que inicializa SDL **vídeo** — precisa do
+  # DRM livre e de uma janela para instalar um arquivo.
+  #
+  # ## O que este comando faz, então
+  #
+  # Reproduz o que o `hm.install_port` faz para um port (`hm_install.py:246-290`):
+  # extrai preservando os caminhos — o `.sh` do topo vai para a raiz de ports,
+  # o resto para `<ports>/<pasta>/` — e apaga o zip **só quando a extração deu
+  # certo** (o oficial faz igual: "files that installed are deleted, files that
+  # failed stay so they can be looked at").
+  #
+  # O que ele **não** faz, de propósito: rodar hooks do port, e conferir
+  # arquitetura. A arquitetura o PortMaster confere em `runtimes`, não em port;
+  # e hook é código de terceiro que só o PortMaster sabe chamar.
+  exigir_aparelho
+  titulo "autoinstall do PortMaster"
+
+  # As duas pastas que o `pm_hook_autoinstall_dirs` do deles declara
+  # (`pm_launch.txt:40-43`): a do PortMaster e a da raiz de ports.
+  local base="${GIOCHI_PORTS:-/user/ports}"
+  local zips
+  zips=$(no_aparelho "
+    for d in '$base/PortMaster/autoinstall' '$base/autoinstall'; do
+      [ -d \"\$d\" ] || continue
+      for f in \"\$d\"/*.zip \"\$d\"/*.squashfs; do
+        [ -f \"\$f\" ] && echo \"\$f\"
+      done
+    done" 2>/dev/null || true)
+
+  if [ -z "$zips" ]; then
+    ok "nada para instalar"
+    echo "  pastas conferidas: $base/PortMaster/autoinstall, $base/autoinstall"
+    echo "  largue os .zip de port numa delas e rode de novo"
+    return 0
+  fi
+
+  # ## As três categorias, e por que cada uma vai para um lugar diferente
+  #
+  # O `find_autoinstall_files` do deles (`autoinstall.py:52-69`) classifica
+  # **pelo nome do arquivo**, não pelo conteúdo:
+  #
+  # | nome | categoria | destino |
+  # | --- | --- | --- |
+  # | `PortMaster.zip` | a loja | `install_port` (extrai em `/user/ports`) |
+  # | `runtimes*.zip` | runtimes | extrai em `PortMaster/libs` |
+  # | `*.squashfs` | squashfs | **move** para `PortMaster/libs` |
+  # | qualquer outro `.zip` | port | extrai em `/user/ports` |
+  #
+  # E o `runtimes*.zip` tem uma conferência a mais: o **comentário do zip**
+  # declara a arquitetura (`runtimes_zip_arch`, `autoinstall.py:78-89`), e
+  # runtime da arquitetura errada é **apagado**, porque nunca vai instalar.
+  # Isso é o único caso em que o oficial apaga um arquivo que falhou.
+  local ports_dir="${GIOCHI_PORTS:-/user/ports}"
+  local libs_dir="$ports_dir/PortMaster/libs"
+  local arq_aparelho
+  arq_aparelho=$(no_aparelho 'uname -m' 2>/dev/null || echo aarch64)
+
+  local quantos=0 falhou=0
+  # `while read` com o ssh de dentro lendo `</dev/null`: sem isso o `ssh` come o
+  # stdin do laço e só a primeira linha é processada (§13 do AGENTS).
+  while IFS= read -r z <&3; do
+    [ -n "$z" ] || continue
+    local nome baixo
+    nome=$(basename "$z")
+    baixo=$(printf '%s' "$nome" | tr '[:upper:]' '[:lower:]')
+    quantos=$((quantos + 1))
+
+    case "$baixo" in
+      *.squashfs)
+        # O oficial **move**: squashfs é montado, não extraído.
+        echo "  runtime $nome (squashfs)"
+        no_aparelho "mkdir -p '$libs_dir' && mv -f '$z' '$libs_dir/' && echo OK" 2>/dev/null | grep -q OK \
+          && ok "    movido para $libs_dir" \
+          || { falhou=$((falhou + 1)); aviso "    não movi $nome"; }
+        ;;
+      runtimes*.zip)
+        echo "  runtimes $nome"
+        # A arquitetura declarada no comentário do zip — a mesma regra deles.
+        local arq_zip
+        arq_zip=$(no_aparelho "unzip -z '$z' 2>/dev/null | sed -n '2p' | awk '{print \$1}'" 2>/dev/null || true)
+        if [ -n "$arq_zip" ] && [ "$arq_zip" != "$arq_aparelho" ]; then
+          # Apaga: runtime de outra arquitetura **nunca** vai instalar, e ficar
+          # na pasta faria o autoinstall falhar em toda tentativa futura.
+          no_aparelho "rm -f '$z'" >/dev/null 2>&1 || true
+          falhou=$((falhou + 1))
+          aviso "    $nome é para $arq_zip, o aparelho é $arq_aparelho — apagado"
+          continue
+        fi
+        no_aparelho "mkdir -p '$libs_dir' && cd '$libs_dir' && unzip -oq '$z' && rm -f '$z' && echo OK" 2>/dev/null \
+          | grep -q OK && ok "    extraído em $libs_dir" \
+          || { falhou=$((falhou + 1)); aviso "    não extraí $nome"; }
+        ;;
+      *)
+        # Port (e o `PortMaster.zip`, que também é `.zip`): extrai na raiz de
+        # ports. O `.sh` do topo é o lançador; a pasta é o jogo.
+        echo "  port $nome"
+        no_aparelho "cd '$ports_dir' && unzip -oq '$z' -d '$ports_dir' && echo OK" 2>/dev/null | grep -q OK \
+          || { falhou=$((falhou + 1)); aviso "    não extraí $nome"; continue; }
+        # A prova é o efeito, não o código de saída do `unzip`: ele sai com 0
+        # quando não extraiu nada.
+        if [ "$(no_aparelho "ls '$ports_dir'/*.sh 2>/dev/null | wc -l" 2>/dev/null || echo 0)" -eq 0 ]; then
+          falhou=$((falhou + 1))
+          aviso "    $nome não produziu nenhum .sh em $ports_dir"
+          echo "    o zip fica onde está, para você conferir"
+          continue
+        fi
+        no_aparelho "rm -f '$z'" >/dev/null 2>&1 || true
+        ok "    instalado"
+        ;;
+    esac
+  done 3<<<"$zips"
+
+  echo
+  if [ "$falhou" -gt 0 ]; then
+    aviso "$falhou de $quantos não instalaram"
+  else
+    ok "$quantos item(ns) instalado(s)"
+  fi
+  # O cartão quem cria é o launcher (`portmaster::sincronizar`), na revisão de
+  # catálogo seguinte. Criá-lo aqui duplicaria a regra de layout — a mesma
+  # escolha do `aparelho.sh portmaster`.
+  aviso "o cartão de cada port aparece na aba Apps na próxima revisão (2 s)"
+  aviso "port é conteúdo de terceiro: roda no bwrap, rootfs somente-leitura"
+}
+
 cmd_portmaster() {
   # O que **é** e o que **não é** este comando.
   #
@@ -1518,6 +1668,17 @@ cmd_portmaster() {
   # subcomando faz — baixa no PC, confere o sha256 do manifesto, envia e
   # extrai no aparelho. O launcher cria o cartão da loja sozinho depois.
   exigir_aparelho
+  # `--autoinstalar` não abre a GUI: é operação de arquivo, e o PortMaster só
+  # instala pela GUI — que exige DRM e janela para extrair um zip. Ver
+  # `cmd_autoinstalar`, que também explica por que o autoinstall dele não roda.
+  local _a
+  for _a in "$@"; do
+    if [ "$_a" = "--autoinstalar" ] || [ "$_a" = "--autoinstall" ]; then
+      cmd_autoinstalar
+      return $?
+    fi
+  done
+
   # `--zip <arquivo>`: usar um zip já baixado (cache, ou PC sem rede).
   local zip=""
   while [ "$#" -gt 0 ]; do
@@ -2183,7 +2344,7 @@ case "${1:-ajuda}" in
     ;;
   *)
     falha "subcomando desconhecido: $1"
-    printf 'use: procurar | diagnostico | bluetooth | parear <MAC> | instalar | subir | parar | verificar | log | boot-log | catalogo | instalar-pacote [--aceitar-sideload] | portmaster [--zip arquivo] | internet [--ligar|--wifi SSID]\n'
+    printf 'use: procurar | diagnostico | bluetooth | parear <MAC> | instalar | subir | parar | verificar | log | boot-log | catalogo | instalar-pacote [--aceitar-sideload] | portmaster [--zip arquivo|--autoinstalar] | internet [--ligar|--wifi SSID]\n'
     exit 1
     ;;
 esac

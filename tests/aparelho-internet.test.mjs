@@ -117,3 +117,57 @@ test("o diagnóstico do launcher morto nomeia a causa e o conserto", () => {
   assert.doesNotMatch(codigo, /pidof giochi-init/,
     "`pidof` não acha script `sh` nesta imagem: usar `/proc/<pid>/cmdline`");
 });
+
+// ── autoinstall ────────────────────────────────────────────
+//
+// Medido no X55 em 02/12/2026: o dono pôs `cromagrally.zip` em
+// `/user/ports/PortMaster/autoinstall` e **nada aconteceu**. Não era caminho
+// errado: o autoinstall do PortMaster é disparado por **comando de FIFO** que o
+// `PortMaster.sh` manda (`utils/pm_launch.txt:120-136` → `PortMasterDialog` →
+// `pugwash fifo_control`), e o `giochi-ports` chama o `pugwash` direto.
+
+const autoinstalar = bloco("cmd_autoinstalar() {", "cmd_portmaster() {");
+
+test("as duas pastas de autoinstall são as que o PortMaster declara", () => {
+  // `pm_launch.txt:40-43` — a do controlfolder e a da raiz de ports.
+  assert.match(autoinstalar, /PortMaster\/autoinstall/, "falta a pasta do PortMaster");
+  assert.match(autoinstalar, /\$base\/autoinstall|ports\/autoinstall/, "falta a pasta da raiz de ports");
+});
+
+test("classifica por nome, como o find_autoinstall_files deles", () => {
+  // `autoinstall.py:52-69`: a categoria vem do **nome**, não do conteúdo.
+  assert.match(autoinstalar, /runtimes\*?\.zip|runtimes\*\)/, "não reconhece `runtimes*.zip`");
+  assert.match(autoinstalar, /\.squashfs/, "não reconhece `.squashfs`");
+});
+
+test("runtime vai para libs, e squashfs é movido, não extraído", () => {
+  // `autoinstall.py:146-148`: squashfs é **mount**, não unzip.
+  assert.match(autoinstalar, /libs_dir="\$ports_dir\/PortMaster\/libs"/,
+    "o destino dos runtimes é `PortMaster/libs` (harbour.py:86)");
+  assert.match(autoinstalar, /mv -f '\$z' '\$libs_dir\/'/, "squashfs tem de ser movido");
+});
+
+test("runtime de outra arquitetura é apagado, e é o único caso", () => {
+  // `autoinstall.py:114-122`: arquitetura errada **nunca** instala, então fica
+  // sendo lixo que falha em toda tentativa futura.
+  assert.match(autoinstalar, /unzip -z '\$z'/, "a arquitetura vem do comentário do zip");
+  assert.match(autoinstalar, /rm -f '\$z'/, "runtime da arquitetura errada tem de sair");
+});
+
+test("o zip só é apagado depois de a extração dar certo", () => {
+  // A regra é do oficial (`run_autoinstall` docstring): "files that installed
+  // are deleted, files that failed stay so they can be looked at".
+  assert.match(autoinstalar, /o zip fica onde está/,
+    "falha tem de preservar o zip para conferência");
+  // E a prova é o **efeito** (existe `.sh` novo?), não o código do `unzip`,
+  // que sai com 0 quando não extraiu nada.
+  assert.match(autoinstalar, /\.sh 2>\/dev\/null \| wc -l/,
+    "conferir pelo código do unzip mede a intenção, não a extração");
+});
+
+test("diz por que o autoinstall do PortMaster não roda sozinho", () => {
+  assert.match(autoinstalar, /FIFO|fifo_control/,
+    "sem esta frase o próximo leitor vai procurar caminho errado");
+  assert.match(autoinstalar, /PortMaster\.sh/,
+    "o elo que falta é o `PortMaster.sh`, que o `giochi-ports` não usa");
+});
