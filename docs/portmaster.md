@@ -594,3 +594,64 @@ $ for p in /proc/[0-9]*; do ls -l $p/fd | grep -q card0 && echo $p; done
 Com o `card0` na mão do `pugwash`, a GUI está desenhando pela KMSDRM — é a
 mesma régua do §3b. E `giochi-ports --status` segue dizendo
 `estado: pronto (com sandbox)`.
+
+## 7.4 "Não atualiza e não instala" — quase sempre é falta de internet
+
+Medido no X55 em 02/12/2026 (imagem `main-b522faa3`), depois de o dono relatar
+que o PortMaster não atualizava nem instalava pelo botão:
+
+```console
+$ ip route
+10.55.0.0/24 dev usb0 proto kernel scope link src 10.55.0.2
+$ ping -c1 1.1.1.1
+ping: sendto: Network is unreachable
+$ cat /etc/resolv.conf
+                                    ← vazio
+```
+
+**Não há rota default nem DNS.** O `udhcpd` do aparelho não anuncia gateway — é
+de propósito (§12.66 do `GIOCHI-SYSTEM`): o console não sai para a internet
+sozinho. O que o PortMaster faz nesse estado:
+
+```text
+pugwash.main:main:102 - No internet connection found, running in offline mode.
+harbourmaster.util.net:fetch - Failed to download '.../version.json'
+pugwash.update:portmaster_check_update - Unable to download ...
+```
+
+Ele **abre** (a GUI funciona, o sandbox funciona) e não consegue nem atualizar a
+lista, nem baixar um port. A mensagem dele fala de conexão; quem lê conclui que
+o PortMaster está quebrado, e vai procurar defeito onde não há.
+
+### Os dois caminhos, e qual não precisa de root
+
+| Caminho | Como | Precisa de root? |
+| --- | --- | --- |
+| **Wi-Fi** | launcher › Config › Wi-Fi › escolher a rede | **não** — o rádio está no console |
+| **USB compartilhado** | NAT no PC + rota default no console | **sim, no PC** (`iptables`) |
+
+O Wi-Fi é o caminho preferido: o console tem `wlan0` e `wpa_cli`, e conectar
+resolve para sempre (o `update_config=1` da imagem guarda a rede). O cabo é para
+quando não há Wi-Fi à mão.
+
+### O comando
+
+```bash
+bash scripts/aparelho.sh internet            # tem internet? se não, o que quebra
+bash scripts/aparelho.sh internet --ligar    # põe rota + DNS no console e diz o que falta no PC
+bash scripts/aparelho.sh internet --desligar # tira rota e DNS
+```
+
+`--ligar` faz o lado do **aparelho** (rota default via `usb0`, `nameserver`) e
+imprime os quatro comandos do lado do **PC**, porque `iptables` exige root — o
+script não finge que fez o que não pode:
+
+```bash
+sudo sysctl -w net.ipv4.ip_forward=1
+sudo iptables -t nat -A POSTROUTING -o <saída-do-PC> -j MASQUERADE
+sudo iptables -A FORWARD -i usb0 -o <saída-do-PC> -j ACCEPT
+sudo iptables -A FORWARD -i <saída-do-PC> -o usb0 -m state --state RELATED,ESTABLISHED -j ACCEPT
+```
+
+E `aparelho.sh portmaster` passou a avisar quando não há rede, **antes** de o
+usuário abrir a GUI e concluir que o pacote está quebrado.

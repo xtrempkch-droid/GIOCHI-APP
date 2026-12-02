@@ -31,6 +31,8 @@
 #                                       (pacote SEM assinatura, ex.: itch.io)
 #   bash scripts/aparelho.sh instalar-do-cartao
 #                                       (instala os .giochi da partição do cartão)
+#   bash scripts/aparelho.sh internet [--ligar|--desligar]
+#                                       (o console tem internet? e como dar)
 #   bash scripts/aparelho.sh portmaster [--zip arquivo]
 #                                       (baixa o PortMaster.zip de terceiro,
 #                                        confere o sha256, extrai em /user/ports)
@@ -281,6 +283,18 @@ pids_launcher() {
     e=$(readlink -f "$d/exe" 2>/dev/null) || continue
     case "$e" in
       */giochi-launcher|*/giochi-launcher-teste) printf '%s ' "${d#/proc/}" ;;
+    esac
+  done
+}
+
+# O supervisor é `sh /usr/bin/giochi-init`: `pidof` não acha script `sh`
+# (armadilha do §13), então o `exe` é o do `sh` e o que identifica é a linha de
+# comando — lida de `/proc/<pid>/cmdline`, que existe nesta imagem.
+pids_init() {
+  for d in /proc/[0-9]*; do
+    c=$(tr "\0" " " < "$d/cmdline" 2>/dev/null) || continue
+    case "$c" in
+      *giochi-init*) printf '%s ' "${d#/proc/}" ;;
     esac
   done
 }
@@ -920,7 +934,19 @@ cmd_diagnostico() {
   no_aparelho "$TRECHO_MATAR_LAUNCHER"'
     p=$(pids_launcher)
     if [ -z "$p" ]; then
+      # "não está rodando" não é diagnóstico: a tela está preta e o usuário não
+      # sabe se é cabo, imagem ou software. Medido no X55 em 02/12/2026, imagem
+      # `main-b522faa3`: o launcher caiu 5 vezes no boot com `No available video
+      # device`, o `giochi-init` desistiu (`RESTART_MAX`) e passou a dormir —
+      # e a tela ficou preta **sem uma palavra**. O supervisor está vivo, então
+      # `pidof giochi-init` respondendo não é sinal de saúde.
       echo "  rodando:   NÃO"
+      if [ -n "$(pids_init)" ]; then
+        echo "  supervisor: vivo (pid $(pids_init)) — mas sem launcher: a cota"
+        echo "              de reinício pode ter esgotado (RESTART_MAX), e nesse"
+        echo "              caso ele dorme por 1 h sem tocar na tela"
+      fi
+      echo "  conserto:  bash scripts/aparelho.sh subir"
     else
       echo "  rodando:   sim (pid $p)"
       echo "  DRM:       $(ls -l /proc/$p/fd 2>/dev/null | grep -c dri) descritores"
@@ -1341,6 +1367,113 @@ cmd_instalar_pacote() {
 #
 # Montagem **somente leitura**: o app não tem o que escrever no cartão, e um
 # `rw` num FAT32 com o sistema rodando do mesmo cartão é risco sem retorno.
+cmd_internet() {
+  # O console **não tem internet por construção**, e isso não é defeito até
+  # alguém tentar atualizar o PortMaster.
+  #
+  # Medido no X55 em 02/12/2026 (imagem `main-b522faa3`):
+  #
+  #     $ ip route
+  #     10.55.0.0/24 dev usb0 proto kernel scope link src 10.55.0.2
+  #     $ ping -c1 1.1.1.1
+  #     ping: sendto: Network is unreachable
+  #     $ cat /etc/resolv.conf        # vazio
+  #
+  # Não há rota default nem DNS: o `udhcpd` do aparelho não anuncia gateway (é
+  # de propósito, §12.66 do GIOCHI-SYSTEM — o console não deve sair para a
+  # internet sozinho). Consequência: o PortMaster abre em **modo offline**
+  # (`No internet connection found`), não atualiza a si mesmo e não instala
+  # port nenhum pelo botão. A mensagem dele fala de conexão; o usuário conclui
+  # que o PortMaster está quebrado.
+  #
+  # Dois caminhos, e este comando cobre os dois:
+  #
+  #   1. **Wi-Fi** — o console tem rádio; conectar em Config › Wi-Fi resolve
+  #      sozinho, sem tocar no PC. É o caminho que não precisa de root.
+  #   2. **USB compartilhado** — o PC faz NAT e o aparelho ganha rota default
+  #      pelo `usb0`. Exige root **no PC** para o `iptables`; o lado do
+  #      aparelho este script faz.
+  local acao="estado"
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --ligar) acao="ligar" ;;
+      --desligar) acao="desligar" ;;
+      -*) falha "opção desconhecida: $1" ; return 1 ;;
+      *) falha "argumento desconhecido: $1" ; return 1 ;;
+    esac
+    shift
+  done
+
+  exigir_aparelho
+  titulo "internet do console"
+
+  local tem_internet
+  tem_internet=$(no_aparelho 'timeout 6 ping -c1 -W4 1.1.1.1 >/dev/null 2>&1 && echo SIM || echo NAO')
+
+  case "$acao" in
+    estado)
+      if [ "$tem_internet" = "SIM" ]; then
+        ok "o console alcança a internet"
+        no_aparelho 'ip route | grep default | head -1' | sed 's/^/  /'
+        return 0
+      fi
+      aviso "o console NÃO alcança a internet"
+      echo
+      echo "  o que isso quebra, e não é o PortMaster estar quebrado:"
+      echo "    · ele abre em modo offline («No internet connection found»)"
+      echo "    · «atualizar» não baixa a lista de ports"
+      echo "    · «instalar» não baixa port nenhum"
+      echo
+      no_aparelho 'echo "  rota:  $(ip route 2>/dev/null | head -2 | tr "\n" " ")"
+                  echo "  dns:   $(grep -c nameserver /etc/resolv.conf 2>/dev/null || echo 0) servidor(es)"
+                  echo "  wi-fi: $(command -v wpa_cli >/dev/null && echo "wpa_cli presente" || echo "sem wpa_cli") em $(ip -o link show wlan0 2>/dev/null | grep -o "state [A-Z]*")"'
+      echo
+      echo "  dois caminhos:"
+      echo "    1. Wi-Fi (não precisa de root no PC):"
+      echo "         launcher › Config › Wi-Fi › escolher a rede"
+      echo "    2. USB compartilhado (precisa de root no PC):"
+      echo "         bash scripts/aparelho.sh internet --ligar"
+      ;;
+    ligar)
+      if [ "$tem_internet" = "SIM" ]; then
+        ok "já tem internet — nada a fazer"
+        return 0
+      fi
+      # Qual interface do PC tem a internet? É por ela que o NAT sai.
+      local saida_pc
+      saida_pc=$(ip route show default 2>/dev/null | awk 'NR==1{print $5}')
+      if [ -z "$saida_pc" ]; then
+        falha "este PC não tem rota default — ligue-o na internet primeiro"
+        return 1
+      fi
+      local ip_pc_usb
+      ip_pc_usb=$(ip -4 -o addr show usb0 2>/dev/null | awk '{print $4}' | cut -d/ -f1)
+      if [ -z "$ip_pc_usb" ]; then
+        falha "este PC não tem endereço em usb0 — o cabo do console está ligado?"
+        return 1
+      fi
+      no_aparelho 'ip route replace default via '"$ip_pc_usb"' dev usb0 2>&1 || true
+                  printf "nameserver 1.1.1.1\nnameserver 8.8.8.8\n" > /etc/resolv.conf' >/dev/null
+      ok "rota default e DNS postos no console (via $ip_pc_usb)"
+      echo
+      echo "  falta o NAT no PC, que exige root. Rode:"
+      echo "    sudo sysctl -w net.ipv4.ip_forward=1"
+      echo "    sudo iptables -t nat -A POSTROUTING -o $saida_pc -j MASQUERADE"
+      echo "    sudo iptables -A FORWARD -i usb0 -o $saida_pc -j ACCEPT"
+      echo "    sudo iptables -A FORWARD -i $saida_pc -o usb0 -m state --state RELATED,ESTABLISHED -j ACCEPT"
+      echo
+      echo "  (o PC sai por $saida_pc)"
+      echo "  depois confira: bash scripts/aparelho.sh internet"
+      ;;
+    desligar)
+      no_aparelho 'ip route del default 2>/dev/null; : > /etc/resolv.conf' >/dev/null
+      ok "rota default e DNS removidos do console"
+      echo "  o NAT no PC continua até você removê-lo:"
+      echo "    sudo iptables -t nat -D POSTROUTING -o <saída> -j MASQUERADE"
+      ;;
+  esac
+}
+
 cmd_portmaster() {
   # O que **é** e o que **não é** este comando.
   #
@@ -1394,6 +1527,14 @@ cmd_portmaster() {
       return 1
     }
   ok "runtime presente: python3 + bubblewrap (é da imagem, não se baixa)"
+
+  # O PortMaster **abre** sem rede (modo offline), mas não atualiza e não
+  # instala port. Dizer isso aqui evita a conclusão "o PortMaster está
+  # quebrado" — que é o que a mensagem dele sugere.
+  if no_aparelho 'timeout 6 ping -c1 -W4 1.1.1.1 >/dev/null 2>&1 && echo SIM || echo NAO' | grep -q NAO; then
+    aviso "o console está SEM internet: o PortMaster abre, mas não atualiza nem instala port"
+    aviso "para dar internet: bash scripts/aparelho.sh internet"
+  fi
 
   local tmp
   tmp=$(mktemp -d)
@@ -2298,6 +2439,9 @@ case "${1:-ajuda}" in
   portmaster)
     shift
     cmd_portmaster "$@" ;;
+  internet)
+    shift
+    cmd_internet "$@" ;;
   verificar-teste|teste)
     shift
     cmd_verificar_teste "$@" ;;
@@ -2309,7 +2453,7 @@ case "${1:-ajuda}" in
     ;;
   *)
     falha "subcomando desconhecido: $1"
-    printf 'use: procurar | diagnostico | bluetooth | parear <MAC> | instalar | subir | parar | verificar | log | boot-log | catalogo | instalar-pacote [--aceitar-sideload] | portmaster [--zip arquivo]\n'
+    printf 'use: procurar | diagnostico | bluetooth | parear <MAC> | instalar | subir | parar | verificar | log | boot-log | catalogo | instalar-pacote [--aceitar-sideload] | portmaster [--zip arquivo] | internet [--ligar]\n'
     exit 1
     ;;
 esac

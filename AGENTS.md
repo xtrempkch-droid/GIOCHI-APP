@@ -23,7 +23,7 @@
 | --- | --- |
 | apps em `app/apps.json` | **8**: `launcher`, `launcher-teste`, `launcher-star-dust` (imagem, tema) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
 | `validate-app.mjs --all` | **8 válidos** (1 em scaffold: `launcher-teste`) |
-| `tests/run-all.mjs` | **253/253** JS |
+| `tests/run-all.mjs` | **260/260** JS |
 | `compilar-launcher.sh --testes` | **363** Rust (190 ui-sdl + 173 core) |
 | Star Dust / launcher-teste | **193** / **95** Rust |
 | `compilar-musica.sh --testes` | **166** Rust (120 núcleo sem SDL + 46 binário) |
@@ -337,7 +337,7 @@ Detalhe de cada campo e o motivo:
 ```bash
 node scripts/validate-app.mjs --all         # valida todos
 node scripts/validate-app.mjs app/pc/loja      # valida um
-node tests/run-all.mjs                      # 253 testes JS (lista vem de readdir)
+node tests/run-all.mjs                      # 260 testes JS (lista vem de readdir)
 bash scripts/testar-apps-pc.sh              # 180 testes Python (forge + store + painel)
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
@@ -360,6 +360,8 @@ bash scripts/compilar-launcher-teste-arm64.sh --instalar
 giochi-store terceiros --listar --src dist/pacotes
 giochi-store terceiros --src dist/pacotes --ponto /media/$USER/GIOCHI_USER
 bash scripts/aparelho.sh portmaster             # o mesmo, por SSH, no aparelho
+bash scripts/aparelho.sh internet                # o console tem internet? (sem ela o PortMaster não atualiza)
+bash scripts/aparelho.sh internet --ligar        # rota+DNS no console; o NAT do PC exige root e ele imprime
 
 node scripts/empacotar.mjs app/device/launcher --saida dist/pacotes  # .giochi assinado
 node scripts/verificar-pacote.mjs dist/pacotes/launcher.giochi
@@ -1054,6 +1056,7 @@ armadilha aqui; o caso completo em
 | GPU que estoura timeout leva o fence junto | `panfrost` 6.12 no X55: job timeout → `Panfrost Dump: BO has no sgt` → Oops em `panfrost_gpu_soft_reset`, e o app fica em `dma_fence_default_wait` para sempre (0 % de CPU, não é lentidão). `dmesg` é a única fonte — o jogo não escreve erro |
 | `BatchMode` e a imagem recém-gravada | regravar apaga `authorized_keys`, e `BatchMode=yes` proíbe o ssh de pedir senha: o painel dizia "nenhum console respondeu" com o aparelho a 0,5 s, mandando conferir o cabo. Senha no cabeçalho, `SSH_ASKPASS` temporário apagado no `finally`, e um botão que instala a chave |
 | gravar e supor que funcionou | o "instalar chave" confere **pela chave**, não pela senha: reautenticar com a senha que acabou de funcionar provaria que a senha funciona, não que a chave foi instalada |
+| "não atualiza" que não é o programa | o PortMaster diz `No internet connection found` e o usuário lê "está quebrado". O console **não tem rota default nem DNS** por desenho (o `udhcpd` não anuncia gateway): ele abre em modo offline e não baixa nada. `aparelho.sh internet` mede e explica; o caminho sem root é o Wi-Fi do launcher |
 | duas falhas com o mesmo nome | "é Python e não roda" junta **falta `python3`** (build: `GIOCHI_WITH_PORTMASTER=1`) com **falta backend de janela** (upstream: o pyglet não tem KMSDRM). A primeira tem conserto daqui, a segunda não — e a frase única manda procurar o problema errado |
 | entrega que falha no loader, depois de 300 MB | o PolyTrack é Electron: instala, cria cartão, aparece no launcher e só então diz `libnspr4.so: cannot open`. A assinatura (`chrome-sandbox` + `icudtl.dat` + `resources/app.asar`) estava no disco desde a primeira listagem. Detectar no import é barato; detectar no console custa o `scp` |
 | campo de metadado tomado por interruptor | `runtime: retroarch` no `metadata.json` não instala nem escolhe runtime: o launcher faz `exec` do `entrypoint`, e o erro é `retroarch: not found` **dentro** do processo filho. Declarar não é entregar |
