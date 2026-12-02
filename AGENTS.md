@@ -23,7 +23,7 @@
 | --- | --- |
 | apps em `app/apps.json` | **7**: `launcher`, `launcher-star-dust` (imagem, tema) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
 | `validate-app.mjs --all` | **7 válidos** (nenhum em scaffold) |
-| `tests/run-all.mjs` | **268/268** JS |
+| `tests/run-all.mjs` | **274/274** JS |
 | `compilar-launcher.sh --testes` | **375** Rust (192 ui-sdl + 183 core) |
 | Star Dust | **196** Rust |
 | `compilar-musica.sh --testes` | **166** Rust (120 núcleo sem SDL + 46 binário) |
@@ -336,7 +336,7 @@ Detalhe de cada campo e o motivo:
 ```bash
 node scripts/validate-app.mjs --all         # valida todos
 node scripts/validate-app.mjs app/pc/loja      # valida um
-node tests/run-all.mjs                      # 268 testes JS (lista vem de readdir)
+node tests/run-all.mjs                      # 274 testes JS (lista vem de readdir)
 bash scripts/testar-apps-pc.sh              # 180 testes Python (forge + store + painel)
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
@@ -358,6 +358,7 @@ bash scripts/compilar-launcher-arm64.sh --instalar            # e instala no apa
 giochi-store terceiros --listar --src dist/pacotes
 giochi-store terceiros --src dist/pacotes --ponto /media/$USER/GIOCHI_USER
 bash scripts/aparelho.sh portmaster             # o mesmo, por SSH, no aparelho
+bash scripts/aparelho.sh portmaster --lista        # baixa ports.json no PC e indexa no console
 bash scripts/aparelho.sh portmaster --autoinstalar  # instala os .zip/.squashfs de autoinstall/
 bash scripts/aparelho.sh internet                # o console tem internet? (delega ao `giochi-net`)
 bash scripts/aparelho.sh internet --wifi SSID S  # conecta no Wi-Fi (não precisa de root)
@@ -1065,6 +1066,7 @@ armadilha aqui; o caso completo em
 | `BatchMode` e a imagem recém-gravada | regravar apaga `authorized_keys`, e `BatchMode=yes` proíbe o ssh de pedir senha: o painel dizia "nenhum console respondeu" com o aparelho a 0,5 s, mandando conferir o cabo. Senha no cabeçalho, `SSH_ASKPASS` temporário apagado no `finally`, e um botão que instala a chave |
 | gravar e supor que funcionou | o "instalar chave" confere **pela chave**, não pela senha: reautenticar com a senha que acabou de funcionar provaria que a senha funciona, não que a chave foi instalada |
 | nome de interface do lado errado do cabo | no console o gadget é `usb0`; no PC é `enx0247494f4348` (nome previsível do MAC). Procurar `usb0` no PC respondeu "este PC não tem endereço em usb0" com o aparelho a 10.55.0.2 respondendo. Quem sabe o caminho é `ip route get <ip>`, que devolve `dev` e `src` |
+| lista vazia que parece defeito | a aba de ports vinha vazia e não era erro de código: `020_portmaster.source.json` tinha `data: {}` e `last_checked: null`, porque a lista é **remota** e o console não tem rede. O `base.py:45-49` chama `load()` (cache) quando está offline — cache vazio, lista vazia. Antes de procurar defeito, ler `last_checked`: `null` diz que nunca baixou |
 | pasta que recebe arquivo e ninguém processa | `/user/ports/PortMaster/autoinstall` é a pasta oficial de autoinstall, e o PortMaster **não a varre sozinho**: quem lê é o `pugwash`, disparado por **comando de FIFO** que só o `PortMaster.sh` manda (`pm_launch.txt:120-136`). O `giochi-ports` chama o `pugwash` direto, então o zip fica parado e o sintoma é "não atualiza". Pasta de entrada não é gatilho |
 | sonda que existe e não responde | `command -v nc` acha o `nc` do busybox, e ele **não tem `-z`**: o teste "existe" e devolve `invalid option`, que o `&&` lê como falha. Junto com um `ping` de reserva bloqueado em rede pública, o veredito é **NÃO ALCANÇA** com a internet de pé. Perguntar se a ferramenta existe não é perguntar se ela funciona |
 | contorno que fica pior que a correção | o `aparelho.sh internet --ligar` deixava a rota default posta **mesmo sem NAT**, transformando "sem internet" em "tráfego que some". O `giochi-net` do sistema prova com `nc -z 1.1.1.1 443` e **desfaz**. Depois da correção, o script do PC **delega** em vez de reimplementar — duas implementações da mesma regra envelhecem diferente |
@@ -1144,6 +1146,7 @@ versões que foram de fato compiladas; o CI usa `--locked`.
 | ports do PortMaster na aba Apps | **feito** (26/11/2026) — cartão por port, lançado por `giochi-ports` (§6.11) |
 | a GUI do PortMaster na aba Apps | **feito** (26/11/2026) — cartão `portmaster`, com crédito no título/metadata/script, aberto por `giochi-ports --liberar-drm` (§6.11) |
 | PortMaster como item da **loja do PC** (`app/pc/store`), declarado **sideload** | **feito** (01/12/2026): `sideload.json` ao lado dos pacotes vira a chave `sideload` do `store.json`, separada de `itens`; `instalar` recusa pacote sem `.sig` sem `--aceitar-sideload`; o PortMaster está **declarado** em `app/pc/store/sideload.exemplo.json` (URL, SHA-256 e tamanho do pacote completo do `PortMaster-GUI` 2026.11.17-0700, 24.642.993 bytes); e **`giochi-store terceiros` baixa** o artefato (tamanho + sha256 conferidos, `.zip`/`.tar.*` extraídos no `destino` declarado) — antes o manifesto declarava e nada baixava. `bash scripts/aparelho.sh portmaster` faz o mesmo por SSH, com o runtime conferido no aparelho antes de mover um byte (`docs/portmaster.md` §7.2) |
+| **lista de ports** do PortMaster (`ports.json`) | **feita** (`aparelho.sh portmaster --lista`): baixa o `ports.json` (2,5 MB, 1526 ports) no PC e indexa no console chamando as funções **deles**, para a aba de ports funcionar offline. Medido: a GUI desenha sem rede (`_load_images` reclamou de 1520 capas — prova de que a lista estava carregada). Capas e instalação continuam precisando de rede (`docs/portmaster.md` §7.6) |
 | `autoinstall/` do PortMaster | **implementado** (`aparelho.sh portmaster --autoinstalar`): classifica por nome como o `find_autoinstall_files` deles — `runtimes*.zip` → `PortMaster/libs`, `*.squashfs` movido para lá, outro `.zip` → `/user/ports`; apaga só quando a extração deu certo, e runtime de arquitetura errada sai. **Medido** com o pack real de 1,9 GiB: 52 squashfs em `libs`. Falta: `config/runtimes.json` está `{}` e só é populado pela GUI **com internet** — sem isso um port responde "Unknown runtime" (`docs/portmaster.md` §7.5) |
 | aba "Ports" própria e `args` no `Alvo` | **não feito** — é UX; a aba Apps já mostra os ports |
 | **interface do PC** (catálogo, ficha, enviar) | **feita** (01/12/2026) no `app/pc/painel`: `POST /api/enviar` com SSH (instala) e cartão (copia e avisa), `GET /api/ficha` com manifesto e membros. Copiar não é instalar — a tela diz qual modo instala |

@@ -40,6 +40,9 @@
 #   bash scripts/aparelho.sh portmaster --autoinstalar
 #                                       (instala os .zip largados em
 #                                        /user/ports/PortMaster/autoinstall)
+#   bash scripts/aparelho.sh portmaster --lista
+#                                       (baixa o ports.json no PC e indexa no
+#                                        aparelho — a aba de ports sem rede)
 #
 # Variáveis:
 #   GIOCHI_DEVICE      host do aparelho (padrão: descobre sozinho)
@@ -1501,6 +1504,75 @@ cmd_internet() {
   esac
 }
 
+cmd_lista_ports() {
+  # A aba de ports do PortMaster vinha **vazia**, e não era caminho errado.
+  #
+  # Medido no X55 em 02/12/2026: `config/020_portmaster.source.json` tinha
+  # `"data": {}` e `"last_checked": null`. A lista é **remota**
+  # (`…/PortMaster-New/releases/latest/download/ports.json`), e o console não
+  # tem internet (§7.4). O `source/base.py:45-49` então chama `load()`, que lê o
+  # cache — vazio, lista vazia.
+  #
+  # Este comando baixa o `ports.json` **no PC** (que tem internet), manda para o
+  # aparelho e roda lá a transformação que o PortMaster faria, chamando as
+  # funções **deles** (`scripts/lib/pm-lista.py`). Com o cache preenchido a lista
+  # aparece offline — medido: 1526 ports.
+  exigir_aparelho
+  titulo "lista de ports do PortMaster"
+
+  local url="https://github.com/PortsMaster/PortMaster-New/releases/latest/download/ports.json"
+  local cfg="/user/ports/PortMaster/config/020_portmaster.source.json"
+
+  if ! no_aparelho "test -f '$cfg' && echo SIM" | grep -q SIM; then
+    falha "o PortMaster não está instalado ($cfg ausente)"
+    echo "  rode antes: bash scripts/aparelho.sh portmaster"
+    return 1
+  fi
+
+  # O `trap ... RETURN` roda **depois** de a função sair, quando um `local` já
+  # não existe — com `set -u` isso vira `tmp: variável não associada`, medido ao
+  # rodar o comando. Variável global de nome improvável evita a colisão.
+  _PM_LISTA_TMP=$(mktemp -d)
+  trap 'rm -rf "${_PM_LISTA_TMP:-}"' RETURN
+  local tmp="$_PM_LISTA_TMP"
+
+  echo "  baixando ports.json (o PC tem internet, o console não)"
+  if ! timeout 180 curl -sL "$url" -o "$tmp/ports.json" 2>/dev/null; then
+    falha "não baixei $url"
+    echo "  este comando precisa de internet **no PC**"
+    return 1
+  fi
+  local tamanho
+  tamanho=$(wc -c < "$tmp/ports.json" | tr -d ' ')
+  if [ "${tamanho:-0}" -lt 1000 ]; then
+    falha "o download saiu com $tamanho bytes — não é o ports.json"
+    return 1
+  fi
+  ok "ports.json: $((tamanho / 1024)) KB"
+
+  "${SCP_BIN[@]}" "${SCP_OPTS[@]}" -q "$tmp/ports.json" "root@$HOST:/user/.ports.json" 2>/dev/null \
+    || { falha "não consegui enviar o ports.json"; return 1; }
+  "${SCP_BIN[@]}" "${SCP_OPTS[@]}" -q "$RAIZ/scripts/lib/pm-lista.py" "root@$HOST:/user/.pm-lista.py" 2>/dev/null \
+    || { falha "não consegui enviar o indexador"; return 1; }
+
+  echo "  indexando no aparelho (com as funções do próprio PortMaster)"
+  local saida
+  saida=$(no_aparelho "PYTHONPATH=/user/ports/PortMaster/pylibs:/user/ports/PortMaster/exlibs \
+    python3 /user/.pm-lista.py /user/.ports.json '$cfg' 2>&1 | grep -v '^20[0-9][0-9]-'" || true)
+  no_aparelho "rm -f /user/.ports.json /user/.pm-lista.py" >/dev/null 2>&1 || true
+
+  if printf '%s' "$saida" | grep -q "^ports: "; then
+    ok "$saida"
+  else
+    falha "não indexou"
+    printf '%s\n' "$saida" | tail -6 | sed 's/^/    /'
+    return 1
+  fi
+
+  aviso "as capas das portas NÃO vêm sem rede: só a lista"
+  aviso "instalar um port continua precisando de internet (§7.4)"
+}
+
 cmd_autoinstalar() {
   # Os `autoinstall/` do PortMaster — a pasta em que se larga um `.zip` e ele se
   # instala sozinho. **Medido no X55 em 02/12/2026: não se instala sozinho**,
@@ -1673,10 +1745,10 @@ cmd_portmaster() {
   # `cmd_autoinstalar`, que também explica por que o autoinstall dele não roda.
   local _a
   for _a in "$@"; do
-    if [ "$_a" = "--autoinstalar" ] || [ "$_a" = "--autoinstall" ]; then
-      cmd_autoinstalar
-      return $?
-    fi
+    case "$_a" in
+      --autoinstalar|--autoinstall) cmd_autoinstalar ; return $? ;;
+      --lista|--listar) cmd_lista_ports ; return $? ;;
+    esac
   done
 
   # `--zip <arquivo>`: usar um zip já baixado (cache, ou PC sem rede).
@@ -2344,7 +2416,7 @@ case "${1:-ajuda}" in
     ;;
   *)
     falha "subcomando desconhecido: $1"
-    printf 'use: procurar | diagnostico | bluetooth | parear <MAC> | instalar | subir | parar | verificar | log | boot-log | catalogo | instalar-pacote [--aceitar-sideload] | portmaster [--zip arquivo|--autoinstalar] | internet [--ligar|--wifi SSID]\n'
+    printf 'use: procurar | diagnostico | bluetooth | parear <MAC> | instalar | subir | parar | verificar | log | boot-log | catalogo | instalar-pacote [--aceitar-sideload] | portmaster [--zip|--autoinstalar|--lista] | internet [--ligar|--wifi SSID]\n'
     exit 1
     ;;
 esac

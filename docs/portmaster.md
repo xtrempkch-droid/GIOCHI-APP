@@ -770,3 +770,100 @@ online uma vez. O arquivo está no lugar; falta o catálogo que o indexa.
 
 Por isso o `--autoinstalar` **não** é a última etapa: ele põe os arquivos, e o
 PortMaster precisa de rede **uma vez** para reconhecê-los.
+
+## 7.6 A lista de ports vinha vazia — e era a internet, provada
+
+Relato do dono (02/12/2026): *"a lista de ports tbm nao vem, pode ser culpa da
+internet ou erro mesmo"*.
+
+**Era a internet** — e a prova é o estado do cache:
+
+```console
+$ cat /user/ports/PortMaster/config/020_portmaster.source.json
+{
+    "name": "PortMaster",
+    "url": "https://github.com/PortsMaster/PortMaster-New/releases/latest/download/ports.json",
+    "last_checked": null,
+    "version": 1,
+    "data": {}
+}
+$ for f in ports_info.json featured_ports.json porters.json runtimes.json; do
+      printf "%-20s %s bytes\n" "$f" "$(wc -c < $f)"; done
+ports_info.json      56 bytes     {"items": {}, "md5": {}, "ports": {}, "portsmd_fix": {}}
+featured_ports.json   2 bytes     {}
+porters.json          2 bytes     {}
+runtimes.json         2 bytes     {}
+```
+
+`last_checked: null`, `data: {}`. **Nunca baixou** — e não há erro nenhum no
+código: a lista é remota e o console não tem rede.
+
+### O mecanismo, no código deles
+
+`harbourmaster/source/base.py:45-49`:
+
+```python
+if not self.hm.config['no-check'] and not self.hm.config['offline']:
+    self.auto_update()      # baixa
+else:
+    self.load()             # usa o cache
+```
+
+Offline → `load()` → lê `config['data']` → vazio → **lista vazia**. Não é falha:
+é o caminho de cache, com o cache vazio.
+
+### O comando que enche o cache
+
+```bash
+bash scripts/aparelho.sh portmaster --lista
+```
+
+Ele faz a única coisa que o console não pode fazer sozinho: **baixa no PC**, que
+tem internet.
+
+```console
+$ bash scripts/aparelho.sh portmaster --lista
+  baixando ports.json (o PC tem internet, o console não)
+  ok   ports.json: 2555 KB
+  indexando no aparelho (com as funções do próprio PortMaster)
+  ok   ports: 1526 · utils: 113 · info: 1526
+```
+
+### Por que a indexação roda no aparelho, com o Python deles
+
+A transformação de `ports.json` em `{ports, utils, data, info}` mora em
+`source/portmaster.py:40-160`, e é deles. `scripts/lib/pm-lista.py` **chama as
+funções deles** (`name_cleaner`, `port_info_load`, `is_safe_file_name`), que já
+estão em `PortMaster/pylibs`. Repetir o laço aqui, sem a parte de rede, é o
+mínimo de reimplementação — e está escrito no cabeçalho do arquivo qual versão
+ele espelha (`2026.11.17-0700`).
+
+O que fica de fora, e é honesto dizer: `_update_images` (as capas) e
+`runtimes_info`. Sem rede, sem imagem.
+
+### Medido: a lista aparece offline
+
+Com o cache preenchido, a GUI roda sem rede e **desenha a lista**:
+
+```console
+$ cd /user/ports/PortMaster && ./pugwash &
+$ # pid 4672, 6 descritores de /dev/dri
+$ grep -c "Port image .*missing" /user/pm-lista.log
+1520
+```
+
+O número importa: esses avisos vêm de `_load_images`, que **itera `self.ports`**
+— 1520 avisos é a prova de que a lista de 1526 estava carregada. Sem cache,
+`_load_images` não teria sobre o que reclamar.
+
+### O que continua precisando de rede
+
+| O que | Precisa de internet? |
+| --- | --- |
+| ver a lista de ports | **não** — com este comando |
+| ver as capas | **sim** — vêm de `raw.githubusercontent.com` |
+| instalar um port | **sim** — o `.zip` vem do GitHub |
+| o catálogo de runtimes (`runtimes.json`) | **sim** — §7.5 |
+
+Ou seja: o `--lista` resolve *ver*. *Instalar continua* dependendo de rede, e é
+por isso que o §7.4 (a internet do console) é o pedido que fecha o conjunto.
