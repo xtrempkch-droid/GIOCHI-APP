@@ -65,7 +65,7 @@ const TELAS = [
 ];
 
 function argumentos(argv) {
-  const opcoes = { tamanhos: [], telas: [], bin: null, saida: join(raiz, "dist/telas"), demo: true };
+  const opcoes = { tamanhos: [], telas: [], bin: null, saida: join(raiz, "dist/telas"), demo: true, idioma: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const proximo = () => {
@@ -79,9 +79,17 @@ function argumentos(argv) {
     else if (a === "--saida") opcoes.saida = resolve(proximo());
     else if (a === "--demo") opcoes.demo = true;
     else if (a === "--sem-demo") opcoes.demo = false;
+    // `--idioma` não grava nada (é o `--idioma` do launcher): existe para o CI
+    // poder fixar o idioma e para uma pessoa reproduzir a mesma medição.
+    //
+    // Medido: com `--demo` o idioma **muda o desenho** (BMPs de `en` e `ru`
+    // diferem no mesmo 640×480), mas não muda as duas métricas daqui —
+    // margens e ocupação deram 70/69/69 % nos dois. Quem compara quadro no PC
+    // com idioma gravado precisa da flag; quem lê a tabela, não.
+    else if (a === "--idioma") opcoes.idioma = proximo();
     else if (a === "-h" || a === "--ajuda") {
       console.log(
-        "uso: node scripts/verificar-telas.mjs [--tamanho LxA]... [--tela nome]... [--bin caminho] [--saida dir] [--sem-demo]",
+        "uso: node scripts/verificar-telas.mjs [--tamanho LxA]... [--tela nome]... [--bin caminho] [--saida dir] [--idioma en] [--sem-demo]",
       );
       process.exit(0);
     } else throw new Error(`argumento desconhecido: ${a}`);
@@ -184,9 +192,10 @@ function ambiente(bin) {
   };
 }
 
-function renderizar(bin, tamanho, tela, destino, demo) {
+function renderizar(bin, tamanho, tela, destino, demo, idioma) {
   const args = ["--tamanho", tamanho, "--tela", tela, "--dump-frame", destino];
   if (demo) args.push("--demo");
+  if (idioma) args.push("--idioma", idioma);
   const r = spawnSync(
     bin,
     args,
@@ -249,7 +258,7 @@ function main() {
 
     for (const tela of opcoes.telas) {
       const bmp = join(dir, `${tela}.bmp`);
-      const erro = renderizar(bin, tamanho, tela, bmp, opcoes.demo);
+      const erro = renderizar(bin, tamanho, tela, bmp, opcoes.demo, opcoes.idioma);
       if (erro) {
         console.log(`  ${tela.padEnd(12)}  ${erro}`);
         falhas++;

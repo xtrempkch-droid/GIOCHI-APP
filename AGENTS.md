@@ -1146,6 +1146,40 @@ documentada não prova que o código a lê.
 **`app/device/launcher/Cargo.lock` também** — o launcher é binário e o lock fixa as
 versões que foram de fato compiladas; o CI usa `--locked`.
 
+### Quem consome o `bin/`, medido — a issue #11 pediu para conferir
+
+O item 3 da #11 propõe "binários gerados exclusivamente via CI/Releases,
+repositório livre de artefatos compilados". Isso **contradiz** a linha acima, e a
+contradição se resolve lendo o consumidor, não escolhendo lado:
+
+| elo | onde | o que faz |
+| --- | --- | --- |
+| recorte | `GIOCHI-OS/.github/workflows/release.yml` | `sparse-checkout` inclui **`/app/**/bin/`** |
+| regra | `GIOCHI-OS/scripts/lib/checkout.mjs` | `DIRS_DE_DESENVOLVIMENTO` lista `src`, `crates`, `target` — **`bin` não está lá**: é conteúdo do pacote |
+| guarda | `check-checkout.mjs` | reprova quando um arquivo commitado e não-desenvolvimento **ficou fora** do recorte |
+
+Consequência: tirar `bin/` do Git não muda só a origem do artefato — ele deixa de
+ser commitado e o `release.yml` não tem o que materializar. O `check-checkout`
+reprova a release com a lista do que faltou, e o sintoma aparece como
+"release sem apps", que é o que ele existe para impedir.
+
+**Decisão, com a medição acima:** o `bin/` continua versionado. "CI/Releases" e
+"`bin/` no Git" **não são o mesmo eixo** — o que o item 3 quer evitar é binário
+gerado à mão e não reprodutível.
+
+**O que este repositório faz hoje, e o que ele não faz:** nenhum workflow
+constrói `aarch64`. O `validate.yml` roda `cargo build --workspace` e `clippy` no
+x86-64, os testes de tela e os dois `--no-default-features`; o
+`compilar-launcher-arm64.sh` é **local** e chamado por `aparelho.sh instalar`.
+Então o `bin/` versionado é artefato de build local — reprodutível enquanto o
+toolchain do `.cargo/config` estiver fixo, e **não verificado pelo CI**.
+
+Isso é uma lacuna honesta, não um defeito escondido: quem quiser fechá-la
+acrescenta um job `aarch64` que compila e compara `sha256` com o `bin/`
+commitado. Enquanto ele não existir, "o binário do Git é o do fonte" é afirmação
+do autor do commit, não do CI — e é assim que o `bin/` de 01/12 ficou um dia
+inteiro sem o teclado ABNT (§13).
+
 ## 16. O que falta
 
 | Item | Estado |

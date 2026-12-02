@@ -182,7 +182,19 @@ jobs:
       # telas vem do próprio `--tela` (12 telas); uma tela nova que não entre
       # nela deixa o teste cego — e é o que o script documenta.
       - name: Telas em múltiplas resoluções
-        run: node scripts/verificar-telas.mjs --bin app/device/launcher/target/debug/giochi-launcher
+        # Relógio, bateria e temperatura congelados: a barra de status desenha os
+        # três, e eles entram na conta de "ocupação do painel". Sem congelar, o
+        # número muda entre duas execuções do mesmo commit — e um limite que
+        # oscila é um teste que reprova por horário.
+        #
+        # `--idioma en` porque o runner não tem `/user/.config/giochi/idioma` e
+        # cai no padrão; fixar é o que garante que a medição local de uma pessoa
+        # (com idioma gravado) bata com a do CI.
+        env:
+          GIOCHI_HORA_FIXA: "12:00"
+          GIOCHI_BATERIA_FIXA: "50"
+          GIOCHI_TEMPERATURA_FIXA: "40"
+        run: node scripts/verificar-telas.mjs --bin app/device/launcher/target/debug/giochi-launcher --idioma en
 
       - name: Build com e sem texto
         working-directory: app/device/launcher/crates/ui-sdl
