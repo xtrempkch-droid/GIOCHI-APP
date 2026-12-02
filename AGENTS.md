@@ -24,8 +24,8 @@
 | apps em `app/apps.json` | **8**: `launcher`, `launcher-teste`, `launcher-star-dust` (imagem, tema) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
 | `validate-app.mjs --all` | **8 válidos** (1 em scaffold: `launcher-teste`) |
 | `tests/run-all.mjs` | **260/260** JS |
-| `compilar-launcher.sh --testes` | **363** Rust (190 ui-sdl + 173 core) |
-| Star Dust / launcher-teste | **193** / **95** Rust |
+| `compilar-launcher.sh --testes` | **374** Rust (192 ui-sdl + 182 core) |
+| Star Dust / launcher-teste | **196** / **95** Rust |
 | `compilar-musica.sh --testes` | **166** Rust (120 núcleo sem SDL + 46 binário) |
 | `compilar-loja.sh --testes` | **147** Rust (100 núcleo + 47 interface) |
 | `testar-apps-pc.sh` | **199** Python (58 forge + 34 store + **109 painel**) |
@@ -341,7 +341,7 @@ node tests/run-all.mjs                      # 260 testes JS (lista vem de readdi
 bash scripts/testar-apps-pc.sh              # 180 testes Python (forge + store + painel)
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
-bash scripts/compilar-launcher.sh --testes  # 362 testes
+bash scripts/compilar-launcher.sh --testes  # 374 testes
 bash scripts/compilar-loja.sh --testes      # 147 testes
 bash scripts/compilar-musica.sh --testes    # 166 testes (120 núcleo + 46 binário)
 bash scripts/compilar-musica.sh --clippy    # -D warnings nos dois crates
@@ -573,7 +573,16 @@ imagem, não do app (§17, pedido 2 do documento). Quando `save_config` falha, a
 tela diz *"a rede não foi salva: vai pedir a senha de novo"* em vez de silêncio.
 **Esperar a associação é o que separa "aceitou" de "conectou"**: 12 s, e ao
 falhar devolve o **último estado do supplicant** (`4-WAY_HANDSHAKE` = senha
-recusada; `SCANNING` = fora de alcance).
+recusada; `SCANNING` = fora de alcance). A espera vale para os **dois**
+caminhos: rede nova e rede `salva` — esta última fazia `select_network` e
+devolvia sucesso na hora, o que "conectava" com a senha errada guardada desde
+meses.
+
+**"Conectado" é `wpa_state=COMPLETED`, e nada mais.** O `wpa_cli status` traz
+`ssid=` durante toda a negociação; ler essa linha transformava *tentando* em
+*conectado* (§13). Numa credencial salva recusada, a entrada é **removida** do
+supplicant e o teclado reabre com o SSID (`Cmd::RedeSalvaRecusada`) — sem a
+remoção o próximo `select_network` repetiria a senha velha.
 
 **Bluetooth como entrada**: o kernel está completo para clássico (`CONFIG_HID`,
 `HID_GENERIC`, `BT_HIDP`) e o `CONFIG_UHID=y` já está no fragmento da x55
@@ -1066,6 +1075,11 @@ armadilha aqui; o caso completo em
 | comando que aceita argumentos e não faz nada | `python3 -m giochi_store.cli` importava o módulo e não chamava `main`: saía com `0` e o `if !` do shell viu sucesso. A mensagem culpou o manifesto do sideload, que estava certo. `-m <módulo>` só executa com guarda de `__main__` |
 | manifesto que declara e nada baixa | o `sideload.json` tinha `url`, `sha256` e `tamanho_bytes` desde 26/11, e a instrução era `instalar --aceitar-sideload`, que só lê `.giochi` e responde `nenhum .giochi` — verdade e inútil. Agora `giochi-store terceiros` baixa e confere |
 | o padrão embutido não é o aparelho | `default_map()` tem **13** nomes e só roda quando `/etc/giochi/buttons.map` não existe; concluir "o mapa não tem `thumbl`" por ele é medir o fallback — o mapa do R35S tem 19. Conferir com `grep`, no aparelho |
+| `ssid=` no `wpa_cli status` não é conexão | o supplicant informa o SSID da rede **em uso** também em `ASSOCIATING`/`4-WAY_HANDSHAKE`: ler essa linha dizia "conectado" para uma senha errada. Só `wpa_state=COMPLETED` significa chave instalada — o resto é "tentando", e a tela tem de dizer isso |
+| dois fatos com um campo só | `RedesWifi` levava o SSID conectado **e** a mensagem de erro no mesmo `Option<String>`: estar conectado fazia a tela dizer "Erro: MinhaRede", e o `conectado` nunca era atualizado por uma varredura. Campos separados, senão o significado depende de quem preencheu |
+| `select_network` que responde OK | não conectou nada: é o pedido aceito, não a associação. Devolver sucesso ali fazia a rede **salva** "conectar" na hora, com senha errada guardada desde meses. Esperar `COMPLETED` é o que separa pedido de conexão — nos dois caminhos, não só no da senha nova |
+| teclado sem a tecla que a senha precisa | a grade de 28 teclas não tinha **um dígito**: senha de Wi-Fi é `wpa-psk` e quase sempre leva número. E a camada base era maiúscula, então `casa123` era impossível de digitar. ABNT com 10 colunas e duas camadas — e o teste pergunta pela tecla, não pela concatenação |
+| teclado que só digita maiúscula | a senha é *case-sensitive*; um teclado sem camada minúscula recusa a senha certa e o usuário culpa a rede |
 
 ## 14. O que está provado e o que é afirmação
 

@@ -38,8 +38,9 @@ pub use idioma::{texto, texto_com, Chave, Idioma};
 pub use tema::Tema;
 pub use gamepad::{GamepadFrame, Mapper};
 pub use state::{
-    settings_ajustavel, settings_rows, App, DispositivoBt, Game, Overlay, Pedido, Perf, Rede, Screen, SemFio,
-    Settings, State, Tab, Toast, HUD, KEYBOARD, KEYBOARD_COLS, SETTINGS_CATEGORIES,
+    com_shift, settings_ajustavel, settings_rows, App, DispositivoBt, Game, Overlay,
+    Pedido, Perf, Rede, Screen, SemFio, Settings, State, Tab, Toast, BACKSPACE, HUD,
+    KEYBOARD, KEYBOARD_COLS, KEYBOARD_ROWS, SETTINGS_CATEGORIES, SHIFT,
 };
 pub use viewport::{grade_de, grade_para, Grade, Viewport};
 

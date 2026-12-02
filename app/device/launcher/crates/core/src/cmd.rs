@@ -147,14 +147,42 @@ pub enum Cmd {
 
     /// Abre a lista de redes. Dispara `Cmd::PediScanWifi` do lado da UI.
     AbrirWifi,
-    /// Uma varredura terminou. `redes` vazia + `erro` explica o motivo.
-    RedesWifi(Vec<crate::state::Rede>, Option<String>),
+    /// Uma varredura terminou.
+    ///
+    /// ## Por que `conectado` e `erro` são campos separados
+    ///
+    /// Eram **um** `Option<String>` só, e os dois produtores o preenchiam com
+    /// significados diferentes: `escanear_wifi` punha ali o SSID conectado, e
+    /// `com_erro` punha a mensagem de falha. O reducer chamava o campo de
+    /// `erro` e o guardava em `sem_fio.erro` — então estar conectado fazia a
+    /// tela dizer **"Erro: MinhaRede"**, e o `sem_fio.conectado` nunca era
+    /// atualizado pela varredura.
+    ///
+    /// Era o defeito relatado em 27/11/2026: *"o wifi finge que conecta — ele
+    /// aparece conectado na aba Config/Rede e BT mas não conecta"*. Dois fatos
+    /// com um campo só produziam os dois sintomas ao mesmo tempo.
+    RedesWifi {
+        redes: Vec<crate::state::Rede>,
+        /// SSID **de fato** conectado (`wpa_state=COMPLETED`), ou `None`.
+        conectado: Option<String>,
+        /// Por que a varredura não produziu lista. Separado do anterior.
+        erro: Option<String>,
+    },
     /// Começou a varrer: a UI mostra "procurando…" em vez de lista vazia.
     EscaneandoWifi(bool),
     /// Escolheu a linha da lista. Rede protegida abre o teclado; aberta conecta.
     EscolherRede(usize),
     /// Confirmou a senha digitada.
     ConectarSenha,
+    /// A rede **salva** não autenticou: a credencial guardada está errada.
+    ///
+    /// Existe porque "senha recusada" numa rede já salva não tem onde ser
+    /// digitada de novo: a lista conecta direto em rede `salva`, e sem este
+    /// comando o usuário via o erro e não tinha ação. O reducer reabre o
+    /// teclado com o SSID e o motivo, e o `ui-sdl` já removeu a entrada velha
+    /// do supplicant — sem isso o próximo `select_network` repetiria a mesma
+    /// senha e falharia igual.
+    RedeSalvaRecusada { ssid: String, motivo: String },
     /// Cancelou a senha (não conecta).
     CancelarSenha,
     /// Alterna mostrar a senha em claro. Não muda o valor, só o desenho.
@@ -280,9 +308,10 @@ impl Cmd {
             // e o próprio despertar não vêm de um dedo ou de um botão.
             Cmd::TickHud
             | Cmd::CapacidadesSemFio { .. }
-            | Cmd::RedesWifi(_, _)
+            | Cmd::RedesWifi { .. }
             | Cmd::EscaneandoWifi(_)
             | Cmd::ResultadoWifi(_)
+            | Cmd::RedeSalvaRecusada { .. }
             | Cmd::ConectarSemSalvar(_)
             | Cmd::DispositivosBt(_, _)
             | Cmd::EscaneandoBt(_)

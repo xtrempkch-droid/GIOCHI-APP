@@ -7,7 +7,8 @@
 use crate::cmd::{Cmd, Dir};
 use crate::focus::{navigate, Focus, Zone};
 use crate::state::{
-    Filter, Pedido, HUD, Overlay, Screen, Settings, State, Toast, KEYBOARD, KEYBOARD_COLS,
+    com_shift, Filter, Pedido, HUD, Overlay, Screen, Settings, State, Toast, BACKSPACE,
+    KEYBOARD, KEYBOARD_COLS, SHIFT,
 };
 // `Game` só aparece na construção de estado de teste (`demo` e `mod tests`);
 // importá-lo sempre geraria aviso no build de produção. `Tab` passou a ser
@@ -15,9 +16,6 @@ use crate::state::{
 #[cfg(test)]
 use crate::state::Game;
 use crate::state::Tab;
-
-/// Backspace no teclado virtual.
-const BACKSPACE: char = '\u{8}';
 
 pub fn reduce(state: State, cmd: Cmd) -> State {
     // Fora de `Running`, entrada do usuário acorda — e é consumida pelo
@@ -135,11 +133,20 @@ pub fn reduce(state: State, cmd: Cmd) -> State {
         // As leituras reais vêm do sistema; ver `TickHud` em `docs/arquitetura.md`.
         Cmd::TickHud => state,
         // ── Wi-Fi / Bluetooth ────────────────────────────────
-        Cmd::RedesWifi(redes, erro) => State {
+        // O resultado da varredura é o **retrato do agora**: as três
+        // informações vêm juntas do supplicant. Antes, `conectado` não vinha, e
+        // o que o usuário via era o último "deu certo" ou "deu errado" desta
+        // sessão — a rede caía, e a tela continuava dizendo "conectado".
+        Cmd::RedesWifi {
+            redes,
+            conectado,
+            erro,
+        } => State {
             sem_fio: crate::state::SemFio {
                 redes,
                 escaneando: false,
                 erro,
+                conectado,
                 ..state.sem_fio
             },
             ..state
@@ -173,8 +180,43 @@ pub fn reduce(state: State, cmd: Cmd) -> State {
                     s.sem_fio.limpar_senha();
                     toast_chave(s, crate::idioma::Chave::ToastConnected)
                 }
-                Some(motivo) => toast(s, &motivo),
+                Some(motivo) => {
+                    // Falhou: o aparelho **não** está conectado a esta rede.
+                    // Manter o "conectado" anterior era o outro lado de "o
+                    // wifi finge que conecta" — a tela continuava com o selo
+                    // verde enquanto o supplicant tentava e desistia.
+                    let s = State {
+                        sem_fio: crate::state::SemFio {
+                            conectado: None,
+                            ..s.sem_fio
+                        },
+                        ..s
+                    };
+                    toast(s, &motivo)
+                }
             }
+        }
+        // A credencial **salva** não autenticou: o teclado volta com o SSID,
+        // porque sem isso não há onde digitar a senha certa.
+        //
+        // O `ui-sdl` já removeu a entrada velha do supplicant antes de emitir
+        // este comando — sem essa remoção o próximo `conectar` acharia a rede
+        // em `list_networks` e faria `select_network` com a mesma senha errada,
+        // repetindo a falha para sempre.
+        Cmd::RedeSalvaRecusada { ssid, motivo } => {
+            let s = State {
+                sem_fio: crate::state::SemFio {
+                    alvo: Some(ssid),
+                    senha: String::new(),
+                    senha_visivel: false,
+                    erro: None,
+                    conectado: None,
+                    ..state.sem_fio
+                },
+                ..state
+            };
+            let s = push(s, Overlay::WifiPassword);
+            toast(s, &motivo)
         }
         // Conectar com a senha digitada.
         //
@@ -915,33 +957,23 @@ fn confirm(state: State) -> State {
         // digitado, `A` digitava, e a senha nunca entrava em vigor.
         Zone::PasswordActions => reduce(state, Cmd::ConectarSenha),
 
-        // Teclado da senha: mesma grade da busca, destino diferente.
-        Zone::PasswordKeys => {
-            let row = index / crate::state::KEYBOARD_COLS;
-            let col = index % crate::state::KEYBOARD_COLS;
-            match crate::state::KEYBOARD
-                .get(row)
-                .and_then(|r| r.get(col))
-                .copied()
-            {
-                Some(BACKSPACE) => State {
-                    sem_fio: crate::state::SemFio {
-                        senha: {
-                            let mut s = state.sem_fio.senha.clone();
-                            s.pop();
-                            s
-                        },
-                        ..state.sem_fio
-                    },
-                    ..state
-                },
-                Some(c) => State {
-                    sem_fio: crate::state::SemFio {
-                        senha: format!("{}{c}", state.sem_fio.senha),
-                        ..state.sem_fio
-                    },
-                    ..state
-                },
+        // Teclado virtual: mesma grade para a busca e para a senha; o destino
+        // do caractere é que muda (`push_char` decide pelo overlay).
+        //
+        // Os dois braços eram separados e **divergiam** — o da senha tinha o
+        // próprio `pop` e nunca aplicava camada nenhuma. Com o ABNT, um braço
+        // só garante que a tecla que o desenho mostra é a que os dois caminhos
+        // digitam.
+        Zone::PasswordKeys | Zone::SearchKeyboard => {
+            let row = index / KEYBOARD_COLS;
+            let col = index % KEYBOARD_COLS;
+            match KEYBOARD.get(row).and_then(|r| r.get(col)).copied() {
+                Some(SHIFT) => State { shift: !state.shift, ..state },
+                Some(BACKSPACE) => pop_char(state),
+                Some(c) => {
+                    let c = if state.shift { com_shift(c) } else { c };
+                    push_char(state, c)
+                }
                 None => state,
             }
         }
@@ -974,16 +1006,6 @@ fn confirm(state: State) -> State {
         }
 
         Zone::LibraryFilters => state,
-
-        Zone::SearchKeyboard => {
-            let row = index / KEYBOARD_COLS;
-            let col = index % KEYBOARD_COLS;
-            match KEYBOARD.get(row).and_then(|r| r.get(col)).copied() {
-                Some(BACKSPACE) => pop_char(state),
-                Some(c) => push_char(state, c),
-                None => state,
-            }
-        }
 
         Zone::SearchResults => {
             let results = state.search_results();
@@ -1088,6 +1110,9 @@ fn push(state: State, overlay: Overlay) -> State {
         overlays,
         saved_focus,
         focus: Focus::at(overlay.zone(), 0),
+        // A camada de Shift é do teclado em uso: sobreviver à tela faria a
+        // próxima senha abrir em maiúsculas sem o usuário ter pedido.
+        shift: false,
         ..state
     }
 }
@@ -1155,7 +1180,7 @@ fn desempilhar(state: State) -> State {
     };
     let index = state.saved_focus.get(&zone).copied().unwrap_or(0);
 
-    let s = State { overlays, ..state };
+    let s = State { overlays, shift: false, ..state };
     focus_on(s, zone, index)
 }
 
@@ -2994,5 +3019,145 @@ mod tests {
     #[test]
     fn categoria_controle_tem_a_linha_do_testador() {
         assert_eq!(crate::state::settings_rows(3), 8);
+    }
+
+    // ── teclado ABNT: dígitos, camadas e senha ──────────────
+
+    /// Índice da tecla que produz `ch` na grade atual.
+    fn tecla(ch: char) -> usize {
+        KEYBOARD
+            .iter()
+            .flatten()
+            .position(|c| *c == ch)
+            .unwrap_or_else(|| panic!("a tecla {ch:?} não existe na grade"))
+    }
+
+    /// Digita uma tecla pelo caminho do jogador: foco nela, depois `A`.
+    fn apertar(s: State, ch: char) -> State {
+        let mut s = State {
+            focus: Focus::at(Zone::PasswordKeys, tecla(ch)),
+            ..s
+        };
+        s = reduce(s, Cmd::Confirm);
+        s
+    }
+
+    #[test]
+    fn o_teclado_de_senha_digita_numero() {
+        // O defeito relatado em 27/11/2026: *"ele só tem letras sem números"*.
+        // Senha de Wi-Fi quase sempre leva dígito, e a grade não tinha nenhum:
+        // não havia como digitar `casa1234`. O teste percorre o caminho real
+        // (foco na tecla + `A`), porque o que faltava era a **tecla**, não a
+        // concatenação.
+        let mut s = no_teclado_de_senha();
+        for ch in "casa1234".chars() {
+            s = apertar(s, ch);
+        }
+        assert_eq!(s.sem_fio.senha, "casa1234");
+    }
+
+    #[test]
+    fn a_camada_base_e_minuscula() {
+        // Antes o teclado só produzia maiúsculas, e uma senha escrita em
+        // minúsculas era impossível de digitar — o usuário via "senha
+        // recusada" sem ter errado nada.
+        let mut s = no_teclado_de_senha();
+        for ch in "senha".chars() {
+            s = apertar(s, ch);
+        }
+        assert_eq!(s.sem_fio.senha, "senha");
+    }
+
+    #[test]
+    fn o_shift_produz_maiuscula_e_simbolo_do_abnt() {
+        let mut s = no_teclado_de_senha();
+        s = apertar(s, SHIFT);
+        assert!(s.shift, "o shift tem de ligar");
+        s = apertar(s, 'c');
+        s = apertar(s, '2');
+        assert_eq!(
+            s.sem_fio.senha, "C@",
+            "com shift, `c` vira `C` e `2` vira `@` (ABNT)"
+        );
+
+        // Desligar volta à camada base.
+        s = apertar(s, SHIFT);
+        assert!(!s.shift);
+        s = apertar(s, '2');
+        assert_eq!(s.sem_fio.senha, "C@2");
+    }
+
+    #[test]
+    fn o_shift_nao_sobrevive_ao_teclado_fechar() {
+        // A camada é do teclado em uso: ficar ligada faria a próxima senha
+        // abrir em maiúsculas sem ninguém ter pedido — e o usuário digitaria
+        // a senha certa no lugar errado.
+        let mut s = no_teclado_de_senha();
+        s = apertar(s, SHIFT);
+        assert!(s.shift);
+        let s = reduce(s, Cmd::Back);
+        assert!(!s.shift, "sair do teclado tem de voltar à camada base");
+    }
+
+    #[test]
+    fn a_rede_salva_recusada_reabre_o_teclado_com_o_ssid() {
+        // Sem isto, "senha recusada" numa rede já salva não tinha onde ser
+        // digitada: a lista conecta direto, e o usuário via o erro sem ação
+        // possível. O `ui-sdl` remove a entrada velha antes de emitir este
+        // comando, então a senha nova é aplicada de fato.
+        let mut s = demo();
+        s = reduce(
+            s,
+            Cmd::RedeSalvaRecusada {
+                ssid: "Kill.exe".into(),
+                motivo: "senha recusada pela rede".into(),
+            },
+        );
+        assert_eq!(s.top_overlay(), Some(Overlay::WifiPassword));
+        assert_eq!(s.sem_fio.alvo.as_deref(), Some("Kill.exe"));
+        assert!(s.sem_fio.senha.is_empty(), "o campo abre vazio");
+        assert!(s.sem_fio.conectado.is_none(), "não pode seguir 'conectado'");
+        assert!(s.toast.visible && s.toast.message.contains("recusada"), "{:?}", s.toast);
+    }
+
+    #[test]
+    fn a_varredura_traz_o_conectado_de_verdade() {
+        // O segundo campo de `RedesWifi` era o SSID conectado e o reducer o
+        // guardava em `erro` — a tela dizia "Erro: MinhaRede" com a rede
+        // funcionando, e `conectado` nunca era atualizado por uma varredura.
+        let mut s = demo();
+        s.sem_fio.conectado = Some("Velha".into());
+        s = reduce(
+            s,
+            Cmd::RedesWifi {
+                redes: vec![],
+                conectado: Some("Nova".into()),
+                erro: None,
+            },
+        );
+        assert_eq!(s.sem_fio.conectado.as_deref(), Some("Nova"));
+        assert!(s.sem_fio.erro.is_none(), "conectado não é erro: {:?}", s.sem_fio.erro);
+
+        // E quando o supplicant não completa, a varredura **tira** o selo.
+        s = reduce(
+            s,
+            Cmd::RedesWifi {
+                redes: vec![],
+                conectado: None,
+                erro: None,
+            },
+        );
+        assert!(s.sem_fio.conectado.is_none(), "não conectado é um fato do agora");
+    }
+
+    #[test]
+    fn a_falha_de_conexao_tira_o_conectado() {
+        // Era o "finge que conecta": o sucesso ficava no estado para sempre,
+        // porque nada o apagava quando a tentativa seguinte falhava.
+        let mut s = demo();
+        s.sem_fio.conectado = Some("Kill.exe".into());
+        s = reduce(s, Cmd::ResultadoWifi(Some("senha recusada pela rede".into())));
+        assert!(s.sem_fio.conectado.is_none());
+        assert!(s.toast.message.contains("recusada"));
     }
 }

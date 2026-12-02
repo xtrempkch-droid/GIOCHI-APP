@@ -63,7 +63,7 @@ impl Zone {
             Zone::PasswordKeys => KEYBOARD_COLS,
             Zone::PasswordActions => 1,
             Zone::BtDevices => 1,
-            Zone::SearchKeyboard => 7,
+            Zone::SearchKeyboard => KEYBOARD_COLS,
             Zone::SearchResults => 1,
             Zone::QuickSettings => 1,
             Zone::GameDetailActions => 4,
@@ -593,8 +593,10 @@ mod tests {
         let mut s = state_with(8, 0);
         s.search_query = "G1".to_string();
         s.overlays.push(crate::state::Overlay::Search);
-        // Linha 0, coluna 6 (última coluna).
-        s.focus = Focus::at(Zone::SearchKeyboard, 6);
+        // Linha 0, última coluna. O índice vem da grade, não de um 6 escrito
+        // à mão: era assim que este teste continuava passando com a grade
+        // mudando de 7 para 10 colunas.
+        s.focus = Focus::at(Zone::SearchKeyboard, super::KEYBOARD_COLS - 1);
 
         let next = navigate(&s, Dir::Right).unwrap();
         assert_eq!(next.zone, Zone::SearchResults);
@@ -605,7 +607,7 @@ mod tests {
         let mut s = state_with(8, 0);
         s.search_query = "zzzz".to_string();
         s.overlays.push(crate::state::Overlay::Search);
-        s.focus = Focus::at(Zone::SearchKeyboard, 6);
+        s.focus = Focus::at(Zone::SearchKeyboard, super::KEYBOARD_COLS - 1);
 
         assert!(navigate(&s, Dir::Right).is_none());
     }

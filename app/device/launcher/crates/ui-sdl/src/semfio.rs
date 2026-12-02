@@ -221,28 +221,76 @@ fn ligar_interface(iface: &str) {
     }
 }
 
+/// SSID **de fato** conectado, a partir da saída de `wpa_cli status`.
+///
+/// A condição é `wpa_state=COMPLETED`, não a presença de `ssid=`.
+///
+/// ## O defeito que isto corrige
+///
+/// O `wpa_supplicant` informa `ssid=` da rede **em uso** durante toda a
+/// negociação: `SCANNING`, `ASSOCIATING`, `4-WAY_HANDSHAKE` e
+/// `GROUP_HANDSHAKE`. Ler a primeira linha `ssid=` transformava "está
+/// tentando" em "está conectado" — e a tela mostrava o selo verde, o topo
+/// mostrava o nome da rede, e a internet não funcionava. Relato do dono em
+/// 27/11/2026: *"o wifi finge que conecta"*.
+///
+/// `COMPLETED` é o único estado em que o supplicant tem chave instalada e
+/// tráfego liberado. Qualquer outro é "não conectado" — e dizer isso é mais
+/// útil que dizer o nome da rede que se está tentando.
+fn ssid_conectado(status: &str) -> Option<String> {
+    let completa = status
+        .lines()
+        .any(|l| l.trim() == "wpa_state=COMPLETED");
+    if !completa {
+        return None;
+    }
+    status
+        .lines()
+        .find_map(|l| l.strip_prefix("ssid="))
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
 fn escanear_wifi(iface: Option<&str>) -> Cmd {
     let Some(iface) = iface else {
-        return Cmd::RedesWifi(Vec::new(), None).com_erro("nenhuma interface sem fio");
+        return Cmd::RedesWifi {
+            redes: Vec::new(),
+            conectado: None,
+            erro: None,
+        }
+        .com_erro("nenhuma interface sem fio");
     };
     ligar_interface(iface);
 
     // `FAIL-BUSY` só quer dizer que já havia varredura em curso — não é erro.
     if let Err(e) = wpa(iface, &["scan"]) {
-        return Cmd::RedesWifi(Vec::new(), None).com_erro(&e);
+        return Cmd::RedesWifi {
+            redes: Vec::new(),
+            conectado: None,
+            erro: None,
+        }
+        .com_erro(&e);
     }
     thread::sleep(std::time::Duration::from_millis(ESPERA_VARREDURA_MS));
 
     let brutos = match wpa(iface, &["scan_results"]) {
         Ok(t) => t,
-        Err(e) => return Cmd::RedesWifi(Vec::new(), None).com_erro(&e),
+        Err(e) => {
+            return Cmd::RedesWifi {
+                redes: Vec::new(),
+                conectado: None,
+                erro: None,
+            }
+            .com_erro(&e)
+        }
     };
     let salvas = wpa(iface, &["list_networks"]).unwrap_or_default();
-    let conectado = wpa(iface, &["status"])
-        .unwrap_or_default()
-        .lines()
-        .find_map(|l| l.strip_prefix("ssid=").map(|s| s.to_string()))
-        .filter(|s| !s.is_empty());
+    // `status`, e não a primeira linha `ssid=`: o `wpa_cli` informa o SSID da
+    // rede **em uso** também enquanto associa ou troca chaves (`ASSOCIATING`,
+    // `4-WAY_HANDSHAKE`). Ler só o `ssid=` dizia "conectado" para uma senha
+    // errada — o relato "o wifi finge que conecta".
+    let conectado = ssid_conectado(&wpa(iface, &["status"]).unwrap_or_default());
 
     let redes = juntar_redes(&brutos, &salvas, conectado.as_deref());
     eprintln!(
@@ -253,7 +301,11 @@ fn escanear_wifi(iface: Option<&str>) -> Cmd {
             None => String::new(),
         }
     );
-    Cmd::RedesWifi(redes, conectado)
+    Cmd::RedesWifi {
+        redes,
+        conectado,
+        erro: None,
+    }
 }
 
 /// Converte o dBm do `wpa_cli` em 0..=100.
@@ -344,8 +396,11 @@ fn conectar(iface: Option<&str>, ssid: &str, senha: &str) -> Cmd {
     );
     ligar_interface(iface);
 
-    // Rede já salva: basta selecionar. Reescrever a senha a cada conexão
-    // encheria o `wpa_supplicant.conf` de entradas repetidas.
+    // Rede já salva: selecionar em vez de reescrever a senha a cada conexão,
+    // que encheria o `wpa_supplicant.conf` de entradas repetidas.
+    //
+    // "Selecionar" **não** é "conectar": o `select_network` só pede, e a
+    // associação vem depois — é o que o bloco abaixo espera.
     let salvas = wpa(iface, &["list_networks"]).unwrap_or_default();
     if let Some(id) = salvas
         .lines()
@@ -357,13 +412,41 @@ fn conectar(iface: Option<&str>, ssid: &str, senha: &str) -> Cmd {
             (nome == ssid).then(|| id.to_string())
         })
     {
-        return match wpa(iface, &["select_network", &id]) {
-            Ok(t) if t.contains("OK") => {
-                eprintln!("wi-fi: selecionada a rede salva {ssid} (id {id})");
-                Cmd::ResultadoWifi(None)
+        match wpa(iface, &["select_network", &id]) {
+            Ok(t) if t.contains("OK") => {}
+            Ok(t) => return Cmd::ResultadoWifi(Some(limpar(&t))),
+            Err(e) => return Cmd::ResultadoWifi(Some(e)),
+        }
+        eprintln!("wi-fi: selecionada a rede salva {ssid} (id {id})");
+
+        // Aqui estava o defeito: `select_network` responde `OK` e a função
+        // devolvia **sucesso na hora**, sem esperar a associação. Como rede
+        // salva conecta direto da lista (sem teclado), o usuário via
+        // "Conectado" e a senha guardada podia estar errada há meses.
+        //
+        // É o mesmo motivo pelo qual o caminho da senha nova espera — e a
+        // espera tem de valer para os dois, senão um deles mente.
+        let estado = aguardar_conexao(iface);
+        if estado == "COMPLETED" {
+            return Cmd::ResultadoWifi(None);
+        }
+
+        // A credencial salva não autenticou. Sem esquecê-la, o próximo
+        // `conectar` a encontra em `list_networks` e repete o
+        // `select_network` com a mesma senha — o usuário digita a senha certa
+        // e nada muda.
+        let _ = wpa(iface, &["remove_network", &id]);
+        let _ = wpa(iface, &["save_config"]);
+        eprintln!("wi-fi: a rede salva {ssid} não autenticou ({estado}) — entrada removida");
+
+        let motivo = descrever_falha(&estado);
+        return if precisa_da_senha(&estado) {
+            Cmd::RedeSalvaRecusada {
+                ssid: ssid.to_string(),
+                motivo,
             }
-            Ok(t) => Cmd::ResultadoWifi(Some(limpar(&t))),
-            Err(e) => Cmd::ResultadoWifi(Some(e)),
+        } else {
+            Cmd::ResultadoWifi(Some(motivo))
         };
     }
 
@@ -466,6 +549,12 @@ fn resultado_da_conexao(salvou: bool, ssid: &str) -> Cmd {
 /// Esperar mais só faria o usuário olhar "conectando…" sem motivo.
 fn aguardar_conexao(iface: &str) -> String {
     let mut ultimo = String::new();
+    // Quantas leituras seguidas viram `DISCONNECTED`. **Uma não basta**: no
+    // instante entre o `select_network` e a associação começar, o supplicant
+    // reporta `DISCONNECTED` — e desistir ali dizia "rede fora de alcance"
+    // para uma rede que ia conectar no meio segundo seguinte.
+    let mut desconectado_seguidas = 0u8;
+
     for _ in 0..24 {
         thread::sleep(std::time::Duration::from_millis(500));
         let status = wpa(iface, &["status"]).unwrap_or_default();
@@ -479,9 +568,17 @@ fn aguardar_conexao(iface: &str) -> String {
             continue;
         }
         ultimo = estado.clone();
-        if estado == "COMPLETED" || estado == "DISCONNECTED" {
+        if estado == "COMPLETED" {
             return estado;
         }
+        if estado == "DISCONNECTED" {
+            desconectado_seguidas += 1;
+            if desconectado_seguidas >= 3 {
+                return estado;
+            }
+            continue;
+        }
+        desconectado_seguidas = 0;
         // `4-WAY_HANDSHAKE` é onde uma senha errada costuma parar.
         if estado == "4-WAY_HANDSHAKE" {
             thread::sleep(std::time::Duration::from_millis(2_000));
@@ -502,10 +599,15 @@ fn aguardar_conexao(iface: &str) -> String {
     }
 }
 
-/// Traduz o estado do supplicant em algo que o usuário possa usar.
+/// O estado indica **credencial errada** (e não rede fora de alcance)?
 ///
-/// "Falhou" não ajuda: `4-WAY_HANDSHAKE` é senha errada, `SCANNING` é a rede
-/// fora de alcance depois de aceitar a senha. São ações diferentes.
+/// Só nestes casos vale reabrir o teclado: pedir a senha de novo numa rede que
+/// está simplesmente desligada faria o usuário digitar à toa e desconfiar da
+/// senha que estava certa.
+fn precisa_da_senha(estado: &str) -> bool {
+    matches!(estado, "4-WAY_HANDSHAKE" | "ASSOCIATED" | "ASSOCIATING")
+}
+
 fn descrever_falha(estado: &str) -> String {
     match estado {
         "4-WAY_HANDSHAKE" => "senha recusada pela rede".into(),
@@ -706,7 +808,11 @@ impl ComErro for Cmd {
     fn com_erro(self, motivo: &str) -> Cmd {
         eprintln!("aviso: {motivo}");
         match self {
-            Cmd::RedesWifi(redes, _) => Cmd::RedesWifi(redes, Some(motivo.to_string())),
+            Cmd::RedesWifi { redes, conectado, .. } => Cmd::RedesWifi {
+                redes,
+                conectado,
+                erro: Some(motivo.to_string()),
+            },
             Cmd::DispositivosBt(d, _) => Cmd::DispositivosBt(d, Some(motivo.to_string())),
             outro => outro,
         }
@@ -867,8 +973,13 @@ aa:bb:cc:dd:ee:ff\t2412\t-55\t[ESS]\tCafe Aberto\n";
 
     #[test]
     fn erro_viaja_dentro_do_cmd_de_resultado() {
-        match Cmd::RedesWifi(Vec::new(), None).com_erro("sem suporte") {
-            Cmd::RedesWifi(_, Some(m)) => assert_eq!(m, "sem suporte"),
+        let sem_erro = Cmd::RedesWifi {
+            redes: Vec::new(),
+            conectado: None,
+            erro: None,
+        };
+        match sem_erro.com_erro("sem suporte") {
+            Cmd::RedesWifi { erro: Some(m), .. } => assert_eq!(m, "sem suporte"),
             outro => panic!("esperava Rede sem sucesso, veio {outro:?}"),
         }
         match Cmd::DispositivosBt(Vec::new(), None).com_erro("sem hci") {
@@ -876,4 +987,39 @@ aa:bb:cc:dd:ee:ff\t2412\t-55\t[ESS]\tCafe Aberto\n";
             outro => panic!("esperava DispositivosBt, veio {outro:?}"),
         }
     }
+    #[test]
+    fn conexao_so_existe_quando_o_supplicant_completa() {
+        // O defeito: `wpa_cli status` informa `ssid=` enquanto **tenta**
+        // associar (`ASSOCIATING`, `4-WAY_HANDSHAKE`). Ler a primeira linha
+        // `ssid=` dizia "conectado" para uma senha errada, e era o relato
+        // "o wifi finge que conecta".
+        let tentando = "wpa_state=ASSOCIATING\nbssid=00:11:22:33:44:55\nssid=MinhaRede\n";
+        assert_eq!(ssid_conectado(tentando), None, "tentar não é conectar");
+
+        let trocando_chaves = "wpa_state=4-WAY_HANDSHAKE\nssid=MinhaRede\n";
+        assert_eq!(ssid_conectado(trocando_chaves), None, "senha errada não é conexão");
+
+        let varrendo = "wpa_state=SCANNING\nssid=MinhaRede\n";
+        assert_eq!(ssid_conectado(varrendo), None);
+
+        let conectado = "wpa_state=COMPLETED\nbssid=00:11:22:33:44:55\nssid=MinhaRede\n";
+        assert_eq!(ssid_conectado(conectado).as_deref(), Some("MinhaRede"));
+
+        // `COMPLETED` sem SSID não é conexão a nada utilizável.
+        assert_eq!(ssid_conectado("wpa_state=COMPLETED\nssid=\n"), None);
+        assert_eq!(ssid_conectado(""), None);
+    }
+
+    #[test]
+    fn so_credencial_errada_pede_a_senha_de_novo() {
+        // Reabrir o teclado numa rede fora de alcance faria o usuário digitar
+        // à toa e desconfiar de uma senha que estava certa.
+        assert!(precisa_da_senha("4-WAY_HANDSHAKE"));
+        assert!(precisa_da_senha("ASSOCIATED"));
+        assert!(precisa_da_senha("ASSOCIATING"));
+        assert!(!precisa_da_senha("DISCONNECTED"));
+        assert!(!precisa_da_senha("SCANNING"));
+        assert!(!precisa_da_senha("sem resposta"));
+    }
+
 }

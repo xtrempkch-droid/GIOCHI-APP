@@ -199,6 +199,16 @@ Duas conclusões medidas, e nenhuma delas é "funcionou":
    guarda funcionando: uma senha errada não é persistida, então o aparelho não
    tenta sozinho no próximo boot e falha sem ninguém entender por quê.
 
+> **Atualizado em 27/11/2026.** A regra vale para **os dois caminhos**, e o
+> caminho da rede **salva** não a cumpria: ele fazia `select_network` e devolvia
+> sucesso na hora. Como rede salva conecta direto da lista (sem teclado), a senha
+> guardada podia estar errada há meses e a tela dizia "Conectado" — o relato "o
+> wifi finge que conecta". Uma credencial salva recusada agora é **removida** do
+> supplicant (senão o próximo `select_network` repetiria a senha velha) e o
+> teclado reabre com o SSID. E "conectado" passou a exigir
+> `wpa_state=COMPLETED`: o `wpa_cli status` traz `ssid=` durante toda a
+> negociação, e ler essa linha confundia *tentando* com *conectado*.
+
 **Esperar a associação é o que separa "os comandos aceitaram" de "conectou".**
 Sem essa espera, `select_network` respondendo OK devolveria sucesso e a tela diria
 "Conectado" para uma rede que nunca conectou.

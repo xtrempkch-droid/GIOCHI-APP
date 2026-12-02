@@ -413,6 +413,14 @@ pub struct State {
     /// Índice em `games`, não cópia. Evita ficar com dois objetos divergentes.
     pub selected_game: Option<usize>,
     pub search_query: String,
+    /// Camada do teclado virtual: `false` = base (minúsculas, dígitos),
+    /// `true` = shift (maiúsculas e símbolos do ABNT).
+    ///
+    /// Vale para os dois teclados (busca e senha) porque ambos desenham o
+    /// mesmo [`KEYBOARD`]. Fica no estado, e não no `Painter`, para o reducer
+    /// poder testar a tecla sem tela — e para não existir uma segunda cópia
+    /// da regra em `ui-sdl`.
+    pub shift: bool,
     pub settings: Settings,
     pub hud: HUD,
     pub toast: Toast,
@@ -476,6 +484,7 @@ impl State {
             settings_category: 0,
             selected_game: None,
             search_query: String::new(),
+            shift: false,
             settings: Settings::default(),
             hud: HUD::default(),
             toast: Toast::default(),
@@ -639,42 +648,96 @@ pub const SETTINGS_CATEGORIES: [&str; 6] = [
     "about",
 ];
 
-/// Teclado virtual: 4 linhas de 7, em ordem **QWERTY**.
+/// Teclado virtual: 5 linhas de 10, em ordem **ABNT**.
 ///
-/// ## Por que QWERTY e não alfabético
+/// ## Por que ABNT, e por que com dígitos
 ///
-/// Até 14/11/2026 a grade era `ABCDEFG / HIJKLMN / OPQRSTU / VWXYZ`, isto é,
-/// **alfabética**. Quem digita no PC não procura a letra pelo alfabeto — a mão
-/// vai direto para onde o QWERTY põe a tecla. Numa grade alfabética essa memória
-/// muscular erra sempre, e digitar uma senha de 12 caracteres vira caça.
+/// Até 27/11/2026 a grade era QWERTY pura — `QWERTYUI / OPASDFG / HJKLZXC /
+/// VBNM _ ⌫` — e **não tinha um único dígito**. Senha de Wi-Fi é
+/// `wpa-psk`: 8 a 63 caracteres, e as que existem no mundo quase sempre levam
+/// número (`casa1234`, `minha.senha2024`). Foi o relato do dono: *"o teclado
+/// só tem letras sem números"*. Não havia como digitar a senha.
 ///
-/// A grade é fixa em 7 colunas por causa do painel de 640×480 (7 teclas legíveis
-/// é o máximo que cabe com fonte de toque). O QWERTY verdadeiro tem 10 colunas,
-/// então ele é **quebrado em leitura**: a sequência `Q W E R T Y U I O P A S D F
-/// G H J K L Z X C V B N M` preenche a grade da esquerda para a direita, de
-/// cima para baixo. Isso preserva a ordem e a vizinhança horizontal; o que se
-/// perde é o deslocamento da segunda linha, que exigiria larguras desiguais.
+/// A grade passou a ser o **ABNT** (o teclado brasileiro): a fileira de cima é
+/// `1 2 3 4 5 6 7 8 9 0`, e `ç` mora ao lado do `l`, onde a mão procura. Quem
+/// digita no PC brasileiro reconhece a posição; uma grade que só tem letras
+/// não tem posição nenhuma para o número.
 ///
-/// A ordem é verificada por teste — `o_teclado_esta_em_qwerty` reprova se
-/// alguém reverter para alfabético.
-pub const KEYBOARD_ROWS: usize = 4;
-pub const KEYBOARD_COLS: usize = 7;
+/// ## As duas camadas
+///
+/// O ABNT tem maiúsculas e símbolos na mesma tecla, com Shift. Aqui é igual:
+/// [`SHIFT`] alterna a camada, e [`com_shift`] faz o mapeamento — `1` vira `!`,
+/// `2` vira `@` (como no ABNT), `6` vira `¨`, `ç` vira `Ç` e as letras viram
+/// maiúsculas. **A camada base é minúscula**, porque é assim que senha de
+/// Wi-Fi se escreve; a maiúscula é a exceção e precisa de um toque.
+///
+/// Antes disto o teclado **só produzia maiúsculas**: uma senha `casa123` era
+/// impossível de digitar, e o usuário via "senha recusada" sem entender por
+/// quê.
+///
+/// ## As colunas
+///
+/// Eram 7 porque "7 é o máximo que cabe com fonte de toque" — verdade para uma
+/// grade de 4 linhas num painel de 640 px. Com o painel do teclado de senha
+/// ocupando a largura segura (~600 px em 640×480), 10 colunas dão ~57 px por
+/// tecla, que é acima do alvo de toque; o número 7 deixou de ser limite.
+pub const KEYBOARD_ROWS: usize = 5;
+pub const KEYBOARD_COLS: usize = 10;
+
+/// Apagar. O mesmo código que o teclado de busca já usava.
+pub const BACKSPACE: char = '\u{8}';
+
+/// Alterna maiúsculas/símbolos. **Não é caractere**: é o mapeamento da camada.
+pub const SHIFT: char = '\u{7}';
+
 pub const KEYBOARD: [[char; KEYBOARD_COLS]; KEYBOARD_ROWS] = [
-    ['Q', 'W', 'E', 'R', 'T', 'Y', 'U'],
-    ['I', 'O', 'P', 'A', 'S', 'D', 'F'],
-    ['G', 'H', 'J', 'K', 'L', 'Z', 'X'],
-    ['C', 'V', 'B', 'N', 'M', ' ', '\u{8}'],
+    // Fileira de números do ABNT. Com Shift vira `! @ # $ % ¨ & * ( )`.
+    ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
+    ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
+    ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', 'ç'],
+    ['z', 'x', 'c', 'v', 'b', 'n', 'm', '.', ',', BACKSPACE],
+    // Símbolos que o Shift do ABNT não alcança, direto na camada base: `_`,
+    // `@`, `/`, `:`, `;` — os que aparecem em senha de verdade. `+` e `=`
+    // completam a linha.
+    [SHIFT, ' ', '_', '@', '/', ':', ';', '-', '=', '+'],
 ];
 
-/// As 26 letras na ordem em que o teclado as apresenta.
+/// As letras na ordem em que o ABNT as apresenta — para o teste afirmar a
+/// **ordem**, e não só o conjunto.
+pub const ABNT_LETRAS: [char; 27] = [
+    'q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p', 'a', 's', 'd', 'f', 'g',
+    'h', 'j', 'k', 'l', 'ç', 'z', 'x', 'c', 'v', 'b', 'n', 'm',
+];
+
+/// Os dígitos na ordem do ABNT.
+pub const ABNT_DIGITOS: [char; 10] = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
+
+/// O que a tecla produz com a camada de Shift ligada (ABNT).
 ///
-/// Existe para o teste poder afirmar a **ordem**, não só o conjunto: um teclado
-/// com as 26 letras em ordem alfabética também teria todas elas.
-pub const QWERTY: [char; 26] = [
-    'Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', 'A', 'S', 'D', 'F', 'G',
-    'H', 'J', 'K', 'L', 'Z', 'X', 'C', 'V', 'B', 'N', 'M',
-];
-
+/// Pura e sem estado de propósito: é a regra que o reducer aplica e o desenho
+/// mostra no rótulo. Duas implementações divergiriam no dia em que uma
+/// mudasse — e o usuário digitaria uma coisa vendo outra.
+pub fn com_shift(c: char) -> char {
+    match c {
+        // Fileira de números do ABNT. O `6` é `¨` (trema), não `^`: é o que
+        // está impresso na tecla do teclado brasileiro.
+        '1' => '!',
+        '2' => '@',
+        '3' => '#',
+        '4' => '$',
+        '5' => '%',
+        '6' => '¨',
+        '7' => '&',
+        '8' => '*',
+        '9' => '(',
+        '0' => ')',
+        'ç' => 'Ç',
+        c if c.is_ascii_lowercase() => c.to_ascii_uppercase(),
+        // Símbolos e teclas de função ficam como estão: `_` não vira outra
+        // coisa no ABNT por causa do Shift.
+        outro => outro,
+    }
+}
 
 /// Linhas focáveis do painel rápido: 6 controles + 2 botões.
 pub const QUICK_SETTINGS_ROWS: usize = 8;
@@ -685,42 +748,73 @@ pub const POWER_ACTIONS: usize = 4;
 
 #[cfg(test)]
 mod testes_teclado {
-    use super::{KEYBOARD, KEYBOARD_COLS, KEYBOARD_ROWS, QWERTY};
+    use super::{com_shift, ABNT_DIGITOS, ABNT_LETRAS, KEYBOARD, KEYBOARD_COLS, KEYBOARD_ROWS, SHIFT};
 
     #[test]
-    fn o_teclado_esta_em_qwerty() {
-        // Reverter a grade para `ABCDEFG…` reprova aqui. É a contraprova do
-        // pedido do dono em 14/11/2026: "teclado modo qwert".
+    fn o_teclado_segue_o_abnt() {
+        // Reverter a grade para `ABCDEFG…` reprova aqui (a queixa de
+        // 14/11/2026), e voltar para QWERTY sem dígitos reprova também
+        // (a queixa de 27/11/2026: "só tem letras sem números").
         let letras: Vec<char> = KEYBOARD
             .iter()
             .flatten()
             .copied()
-            .filter(|c| c.is_ascii_alphabetic())
+            .filter(|c| c.is_alphabetic())
             .collect();
+        assert_eq!(letras, ABNT_LETRAS.to_vec(), "a ordem das letras é a do ABNT");
         assert_eq!(
-            letras,
-            QWERTY.to_vec(),
-            "a ordem das letras na grade tem de ser a do QWERTY"
+            KEYBOARD[0].to_vec(),
+            ABNT_DIGITOS.to_vec(),
+            "a primeira fileira é a de números, como no ABNT"
         );
     }
 
     #[test]
-    fn as_26_letras_aparecem_uma_vez_cada() {
+    fn as_27_letras_aparecem_uma_vez_cada() {
         // Nem falta letra (senha impossível de digitar) nem sobra repetida
-        // (duas teclas para a mesma letra, e o foco passa por duas).
-        let mut letras: Vec<char> = KEYBOARD
+        // (duas teclas para a mesma letra, e o foco passa por duas). São 27:
+        // as 26 do alfabeto mais o `ç`.
+        let letras: Vec<char> = KEYBOARD
             .iter()
             .flatten()
             .copied()
-            .filter(|c| c.is_ascii_alphabetic())
+            .filter(|c| c.is_alphabetic())
             .collect();
         let total = letras.len();
         let mut unicas = letras.clone();
         unicas.sort_unstable();
         unicas.dedup();
-        assert_eq!(total, 26, "faltam letras: {letras:?}");
-        assert_eq!(unicas.len(), 26, "há letra repetida: {letras:?}");
-        letras.clear();
+        assert_eq!(total, 27, "faltam letras: {letras:?}");
+        assert_eq!(unicas.len(), 27, "há letra repetida: {letras:?}");
+    }
+
+    #[test]
+    fn os_dez_digitos_estao_na_grade() {
+        // Era o defeito relatado: senha de Wi-Fi sem como digitar número.
+        let digitos: Vec<char> = KEYBOARD
+            .iter()
+            .flatten()
+            .copied()
+            .filter(|c| c.is_ascii_digit())
+            .collect();
+        assert_eq!(digitos, ABNT_DIGITOS.to_vec(), "os 10 dígitos, na ordem");
+    }
+
+    #[test]
+    fn o_shift_produz_a_camada_de_cima_do_abnt() {
+        // O que o rótulo mostra tem de ser o que a tecla digita: sem este
+        // teste, o desenho poderia exibir `!` e a senha receber `1`.
+        assert_eq!(com_shift('1'), '!');
+        assert_eq!(com_shift('2'), '@', "no ABNT o @ é Shift+2");
+        assert_eq!(com_shift('3'), '#');
+        assert_eq!(com_shift('6'), '¨', "a tecla é trema, não circunflexo");
+        assert_eq!(com_shift('0'), ')');
+        assert_eq!(com_shift('c'), 'C');
+        assert_eq!(com_shift('ç'), 'Ç');
+        // Símbolos não mudam, e o Shift de uma maiúscula é ela mesma.
+        assert_eq!(com_shift('_'), '_');
+        assert_eq!(com_shift('C'), 'C');
+        assert_eq!(com_shift(' '), ' ');
     }
 
     #[test]
@@ -729,7 +823,14 @@ mod testes_teclado {
         // (basta segurar `→`): é onde o apagar precisa estar, porque é a tecla
         // usada com mais frequência numa senha digitada errado.
         let ultima = KEYBOARD[KEYBOARD_ROWS - 1];
-        assert_eq!(ultima[KEYBOARD_COLS - 1], '\u{8}', "apagar na última coluna");
-        assert_eq!(ultima[KEYBOARD_COLS - 2], ' ', "espaço ao lado do apagar");
+        assert_eq!(ultima[KEYBOARD_COLS - 1], '+', "fecha a linha");
+        assert!(
+            KEYBOARD.iter().flatten().any(|c| *c == super::BACKSPACE),
+            "o apagar tem de existir na grade"
+        );
+        assert!(
+            KEYBOARD.iter().flatten().any(|c| *c == SHIFT),
+            "o shift tem de existir na grade"
+        );
     }
 }

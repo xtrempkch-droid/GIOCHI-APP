@@ -370,6 +370,39 @@ A regra de `pede_conexao` fica em **uma definição**, consultada pelo reducer e
 pelo `ui-sdl` — duas cópias da condição envelheceriam diferente, que é o mesmo
 motivo pelo qual `settings_ajustavel` é consultada pelo desenho e pelo reducer.
 
+#### 27/11/2026 — o teclado não tinha dígito, e o Wi-Fi "conectava" sem conectar
+
+Dois relatos do dono, e os dois eram de verdade:
+
+1. *"o teclado quando se digita a senha pro wifi não é alfanumérico, ele só tem
+   letras sem números — use o formato ABNT"*. A grade era o QWERTY em 4×7
+   **sem um único dígito**, e a camada base era maiúscula. Senha de Wi-Fi é
+   `wpa-psk` (8–63 caracteres, quase sempre com número) e é *case-sensitive*:
+   `casa123` era **impossível de digitar**. A grade passou a ser o ABNT em 5×10
+   — `1…0` na fileira de cima, `ç` ao lado do `l` — com duas camadas: `⇧`
+   alterna e `state::com_shift` faz o mapeamento (`2`→`@`, `6`→`¨`, `ç`→`Ç`).
+   A camada base é minúscula. O painel do teclado ocupa a largura segura (10
+   teclas de ~42 px num 640×480, acima do alvo de toque).
+2. *"o wifi finge que conecta — aparece conectado na aba Config/Rede e BT mas
+   não conecta na rede"*. Três defeitos somados:
+
+   | Defeito | Efeito |
+   | --- | --- |
+   | `Cmd::RedesWifi` levava o SSID conectado **e** a mensagem de erro no mesmo `Option<String>`, e o reducer o guardava em `sem_fio.erro` | conectado fazia a tela dizer **"Erro: MinhaRede"**, e uma varredura nunca atualizava o `conectado` |
+   | `escanear_wifi` lia a primeira linha `ssid=` do `wpa_cli status` | o supplicant informa o SSID da rede em uso também em `ASSOCIATING`/`4-WAY_HANDSHAKE` — **tentar** virava **conectado** |
+   | rede `salva` fazia `select_network` e devolvia sucesso na hora, sem esperar | a senha guardada podia estar errada há meses: a lista nunca pedia a senha de novo, e o usuário via "Conectado" com a rede fora |
+
+   A correção separa os fatos (`RedesWifi { redes, conectado, erro }`), exige
+   `wpa_state=COMPLETED` para dizer conectado (`ssid_conectado`, pura), espera a
+   associação **nos dois caminhos**, e numa credencial salva recusada
+   (`4-WAY_HANDSHAKE`) **remove a entrada** do supplicant e reabre o teclado com
+   o SSID (`Cmd::RedeSalvaRecusada`) — sem a remoção, o `select_network`
+   seguinte reencontraria a senha velha e falharia igual. Rede fora de alcance
+   **não** pede senha: só `4-WAY_HANDSHAKE`/`ASSOCIATED`/`ASSOCIATING` pedem.
+   A espera também deixou de aceitar um único `DISCONNECTED` como veredito
+   (três leituras seguidas), porque entre o `select_network` e a associação
+   começar o estado é justamente esse.
+
 #### O núcleo do Star Dust era uma cópia, e ficou para trás
 
 `app/launcher-star-dust/crates/core/` era uma **cópia** do núcleo do launcher:

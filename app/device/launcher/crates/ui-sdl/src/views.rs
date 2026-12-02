@@ -1846,13 +1846,7 @@ fn search(p: &mut Painter, state: &State, layout: &mut Layout) {
             p.stroke_round_rect(kx, ky, key_w, key_h, r_tecla, if focused { theme::accent() } else { theme::line() });
 
 
-            let label = if ch == ' ' {
-                t(state, Chave::SearchSpace).to_string()
-            } else if ch == '\u{8}' {
-                "<".to_string()
-            } else {
-                ch.to_string()
-            };
+            let label = rotulo_da_tecla(state, ch);
             let color = if focused { theme::accent() } else { theme::text() };
             let ty = vcenter(ky, key_h, p.text_size(&label, theme::F_SMALL).1);
             p.text_center(kx + key_w / 2, ty, &label, theme::F_SMALL, color);
@@ -2317,11 +2311,41 @@ fn teste_controle(
 /// Reusa o `KEYBOARD` da busca — mesma grade, mesmas teclas, `Cmd` diferente.
 /// Inventar um teclado de senha separado duplicaria 40 linhas de layout para
 /// ganhar nada: os caracteres são os mesmos.
+/// Rótulo de uma tecla da grade — o que o reducer vai produzir com ela.
+///
+/// Existe para o desenho e a digitação não divergirem: com duas camadas, uma
+/// tecla pode digitar `!` e mostrar `1`. Aqui o rótulo do Shift **não** mostra
+/// a camada (mostrar `@` no lugar do `2` mudaria a posição que a memória
+/// muscular conhece); quem mostra a camada é o destaque do `⇧`.
+fn rotulo_da_tecla(state: &State, ch: char) -> String {
+    match ch {
+        giochi_launcher_core::SHIFT => "⇧".to_string(),
+        giochi_launcher_core::BACKSPACE => {
+            if state.top_overlay() == Some(Overlay::WifiPassword) {
+                "⌫".to_string()
+            } else {
+                "<".to_string()
+            }
+        }
+        ' ' => {
+            if state.top_overlay() == Some(Overlay::WifiPassword) {
+                "␣".to_string()
+            } else {
+                t(state, Chave::SearchSpace).to_string()
+            }
+        }
+        c => c.to_string(),
+    }
+}
+
 fn wifi_password(p: &mut Painter, state: &State, layout: &mut Layout) {
     use giochi_launcher_core::{KEYBOARD, KEYBOARD_COLS};
 
     let m = Moldura::de(p);
-    let w = m.safe_w.min(m.e(600).max(300));
+    // ABNT tem 10 colunas: com o painel em 600 (largura de 4 linhas de 7) as
+    // teclas cairiam para ~30 px num 640×480. O painel ocupa a largura segura,
+    // e 10 teclas ficam com ~57 px — acima do alvo de toque.
+    let w = m.safe_w.min(m.e(900)).max(300);
     let x = m.w / 2 - w / 2;
 
     let ssid = state.sem_fio.alvo.clone().unwrap_or_default();
@@ -2376,13 +2400,23 @@ fn wifi_password(p: &mut Painter, state: &State, layout: &mut Layout) {
             let focado = state.focus.zone == Zone::PasswordKeys && state.focus.index == idx;
             let tx = x + m.e(8).max(4) + c as i32 * (tecla_w + gap);
             let ty2 = ky0 + r as i32 * (tecla_h + gap);
-            p.fill_round_rect(tx, ty2, tecla_w, tecla_h, m.e(6).max(3),
-                if focado { theme::accent() } else { theme::panel2() });
+            let rotulo = rotulo_da_tecla(state, *ch);
+            // O Shift ligado precisa aparecer **mesmo sem foco**: é o estado
+            // que decide se a tecla digita `1` ou `!`, e escondê-lo faria o
+            // usuário digitar a senha errada achando que viu a certa.
+            let shift_ligado = *ch == giochi_launcher_core::SHIFT && state.shift;
+            let fundo_tecla = if focado {
+                theme::accent()
+            } else if shift_ligado {
+                theme::with_alpha(theme::accent(), 120)
+            } else {
+                theme::panel2()
+            };
+            p.fill_round_rect(tx, ty2, tecla_w, tecla_h, m.e(6).max(3), fundo_tecla);
             if focado {
                 p.stroke_round_rect(tx, ty2, tecla_w, tecla_h, m.e(6).max(3), theme::WHITE);
             }
-            let rotulo = if *ch == '\u{8}' { "⌫".to_string() } else { ch.to_string() };
-            let cor = if focado { theme::bg() } else { theme::text() };
+            let cor = if focado || shift_ligado { theme::bg() } else { theme::text() };
             let tcy = vcenter(ty2, tecla_h, p.text_size(&rotulo, theme::F_SMALL).1);
             p.text_center(tx + tecla_w / 2, tcy, &rotulo, theme::F_SMALL, cor);
             layout.hits.push((

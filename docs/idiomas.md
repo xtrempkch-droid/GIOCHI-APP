@@ -306,6 +306,6 @@ ferramenta:
 | shaping de `ar`/`ur` | **funciona** (HarfBuzz medido no aparelho; 99,8% contra o PC) |
 | bidi de parágrafo misto e layout espelhado | **não existe** — `SDL2_ttf` não reordena parágrafo e nenhuma tela inverte âncora |
 | tradução dos diagnósticos de Wi-Fi/Bluetooth | **não traduzidos** — são mensagens do sistema (`wpa_state`, códigos do BlueZ) e citam texto que não se traduz; o prefixo `erro:`/`error:` é traduzido |
-| teclado de senha | **QWERTY fixo** — sem teclado cirílico/árabe; senha de rede com outros alfabetos tem de ser digitada no PC (cardápio: mapear `KEYBOARD` por idioma) |
+| teclado de senha | **ABNT fixo** (10 colunas, dígitos + `ç`, duas camadas com `⇧`) — é o layout brasileiro, e não acompanha o idioma da interface: sem teclado cirílico/árabe, senha de rede com outros alfabetos tem de ser digitada no PC (cardápio: mapear `KEYBOARD` por idioma). Antes de 27/11/2026 era QWERTY **sem dígitos** e só maiúsculas — não havia como digitar `casa123` (AGENTS §13) |
 | `launcher-teste` | desenha em inglês (não tem tela de boas-vindas nem persistência; é banco de prova de desenho) |
 | nomes de jogo e de categoria | **não traduzidos** — vêm do `metadata.json` do próprio app |
