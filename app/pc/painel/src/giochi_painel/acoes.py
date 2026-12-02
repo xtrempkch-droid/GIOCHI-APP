@@ -536,6 +536,7 @@ def itch_importar(
         # A assinatura do Electron é lida **antes** de mover a árvore: depois, o
         # caminho passa a ser `bin/jogo/...` e a checagem teria de saber disso.
         electron = _eh_electron(raiz_jogo)
+        python = _runtime_python(raiz_jogo)
         rel_jogo = executavel.relative_to(raiz_jogo).as_posix()
         shutil.move(str(raiz_jogo), str(raiz / "bin" / "jogo"))
         entrypoint = _entrypoint_wrapper(raiz, rel_jogo, slug)
@@ -585,7 +586,8 @@ def itch_importar(
             # interface mostra a diferença; o `metadata.json` carrega o destino.
             "arquitetura": arq,
             "electron": electron is not None,
-            "aviso": _aviso_do_import(aviso_arq, arq, electron),
+            "python": python,
+            "aviso": _aviso_do_import(aviso_arq, arq, electron, python),
         }
     finally:
         shutil.rmtree(temp, ignore_errors=True)
@@ -632,7 +634,66 @@ def _eh_electron(raiz: Path) -> str | None:
     return "?"
 
 
-def _aviso_do_import(aviso_arq: str, arq: str | None, electron: str | None) -> str:
+#: Backends de janela que o pyglet tem, e o que a imagem tem — medido em 01/12/2026.
+#:
+#: O pyglet 2.1.19 traz `xlib`, `cocoa`, `win32` e `headless`. **Não há KMSDRM
+#: nem Wayland**, e o `headless` é EGL *offscreen* (renderiza para FBO, não põe
+#: pixel na tela). No aparelho:
+#:
+#:     $ python3 -c 'import pyglet; pyglet.window.Window(640,480)'
+#:     ImportError: Library "GL" not found.
+#:
+#: E não é só a janela: no Linux o pyglet liga as funções GL por **GLX**, sempre
+#: (`pyglet/gl/lib.py` escolhe `lib_glx` por `compat_platform`, sem ramo EGL), e
+#: `pyglet/gl/lib_egl.py` **não existe** — o único `lib_egl.py` da árvore é o das
+#: bindings EGL. Ou seja: um backend KMSDRM sozinho não basta; falta também um
+#: caminho de link para `libGLESv2`/`libEGL`.
+_BACKENDS_SEM_JANELA = ("pyglet", "arcade", "pygame")
+
+
+def _runtime_python(raiz: Path) -> dict[str, Any] | None:
+    """Se a árvore é um jogo Python, qual biblioteca ele usa e se tem janela.
+
+    ## Por que detectar isto aqui, e não no console
+
+    É a mesma lição do Electron, um dia depois: o jogo instala, cria cartão, e o
+    jogador descobre com a tela preta. Aqui o dado está no disco do PC.
+
+    E há duas falhas **diferentes** que o mesmo jogo Python pode ter, com
+    consertos diferentes:
+
+    | Falha | Sintoma | Tem saída? |
+    | --- | --- | --- |
+    | falta `python3` | `python3: not found` | **sim** — a imagem o tem com `GIOCHI_WITH_PORTMASTER=1` |
+    | falta backend de janela | `Library "GL" not found` | **não** hoje — o pyglet não tem KMSDRM |
+
+    Dizer só "é Python" juntaria as duas e mandaria procurar o problema errado.
+    """
+    py = [c for c in raiz.rglob("*.py") if c.is_file()]
+    if not py:
+        return None
+    # Qual biblioteca: o `import` aparece no código, e é o que decide se há
+    # janela. Ler o texto é barato e não depende de rodar o jogo.
+    usados: set[str] = set()
+    for arquivo in py:
+        try:
+            texto = arquivo.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        for lib in _BACKENDS_SEM_JANELA:
+            if f"import {lib}" in texto:
+                usados.add(lib)
+    return {
+        "arquivos": len(py),
+        # `pygame` é SDL2 — **este** tem backend que a imagem suporta; a ressalva
+        # é o SDL2 vir junto do jogo ou do sistema, não a janela em si.
+        "bibliotecas": sorted(usados),
+        "precisa_janela": bool(usados & {"pyglet", "arcade"}),
+    }
+
+
+def _aviso_do_import(aviso_arq: str, arq: str | None, electron: str | None,
+                    python: dict[str, Any] | None = None) -> str:
     """A ressalva do pacote importado, em uma frase — e a mais grave primeiro.
 
     ## Por que Electron vem antes de arquitetura
@@ -647,6 +708,14 @@ def _aviso_do_import(aviso_arq: str, arq: str | None, electron: str | None) -> s
             "jogo Electron/Chromium: ele desenha por X11 ou Wayland, e este console "
             "tem só KMS/DRM — vai instalar e falhar com bibliotecas ausentes "
             f"(medido: 20, inclusive libX11 e libnspr4). O binário é `{electron}`"
+        )
+    if python is not None and python.get("precisa_janela"):
+        libs = " e ".join(f"`{x}`" for x in python["bibliotecas"] if x in ("pyglet", "arcade"))
+        return (
+            f"jogo Python com {libs}: essa biblioteca não tem backend de janela em "
+            "KMS/DRM (só X11, Wayland ou offscreen), e o console não tem servidor "
+            "gráfico — medido no aparelho: `ImportError: Library \"GL\" not found`. "
+            "Vai instalar e não abrir"
         )
     if aviso_arq:
         return aviso_arq

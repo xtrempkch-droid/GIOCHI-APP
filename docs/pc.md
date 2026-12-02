@@ -56,6 +56,7 @@ foram medidas em 01/12/2026 no X55, e o programa de PC avisa sobre a primeira:
 | --- | --- | --- | --- |
 | **Electron/Chromium** | `chrome-sandbox` + `icudtl.dat` + `resources/app.asar` | instala, cria cartão, e falha no loader: `libnspr4.so: cannot open` (20 bibliotecas ausentes) | **não** — o Chromium não desenha em KMS/DRM |
 | **RetroArch** (família libretro) | o port chama `retroarch -L …` | `retroarch: not found` | **sim** — falta um build KMSDRM (§17 pedido 10) |
+| **pyglet / arcade** (jogo Python com janela) | `import pyglet` / `import arcade` no código | `ImportError: Library "GL" not found` | **não hoje** — o pyglet não tem backend KMSDRM nem link GL por EGL ([pyglet.md](pyglet.md)) |
 
 O importador **detecta a assinatura do Electron** e devolve `electron: true` com
 a frase do motivo; a tela mostra em vermelho antes de instalar. Não recusa — o
@@ -63,7 +64,9 @@ pacote é gerado —, mas ninguém descobre o problema depois de mover 300 MB.
 Detalhe medido: [retroarch.md](retroarch.md) §7.
 
 O que roda: jogo **nativo** com ELF aarch64 (o SuperTuxKart, o Terra), port do
-PortMaster que use LÖVE, e apps Giochi.
+PortMaster que use LÖVE, jogo Python com **`pygame`** (é SDL2), e apps Giochi.
+Um entrypoint Python puro também roda — medido: o launcher executa e o processo
+sai com código 0.
 
 ## O que existe hoje
 

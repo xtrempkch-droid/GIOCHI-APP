@@ -28,7 +28,7 @@
 | Star Dust / launcher-teste | **193** / **95** Rust |
 | `compilar-musica.sh --testes` | **166** Rust (120 núcleo sem SDL + 46 binário) |
 | `compilar-loja.sh --testes` | **147** Rust (100 núcleo + 47 interface) |
-| `testar-apps-pc.sh` | **193** Python (58 forge + 34 store + **103 painel**) |
+| `testar-apps-pc.sh` | **199** Python (58 forge + 34 store + **109 painel**) |
 | apps no catálogo do aparelho | **4** — 3 jogos (`/user/games`) + `musica` (`/opt/giochi/apps`), detectados do disco (§8) — **mais um cartão por port do PortMaster** (§6.11) |
 | `/user` no X55 (p3) | **115 GiB desde a imagem `main-64b7d0d6`** (01/12/2026) — partição e filesystem com o mesmo tamanho, medido; antes eram 702 MiB de exFAT numa partição de 115 GiB (§17 pedido 7) |
 | idiomas da interface | **10** (os do site), padrão **inglês**, escolhidos na primeira abertura e em Config › Aparência (§6.10) |
@@ -58,6 +58,7 @@ nenhum passo manual.
 | RSS e draws por quadro, medidos no aparelho | [`docs/desempenho.md`](docs/desempenho.md) |
 | ports do PortMaster | [`docs/portmaster.md`](docs/portmaster.md) |
 | RetroArch — por que não roda, e o que falta | [`docs/retroarch.md`](docs/retroarch.md) |
+| pyglet e arcade — medido no console | [`docs/pyglet.md`](docs/pyglet.md) |
 | idiomas | [`docs/idiomas.md`](docs/idiomas.md) |
 
 ## 1.0 O Giochi é um sistema de **console portátil** — regra do dono, 01/12/2026
@@ -1053,6 +1054,7 @@ armadilha aqui; o caso completo em
 | GPU que estoura timeout leva o fence junto | `panfrost` 6.12 no X55: job timeout → `Panfrost Dump: BO has no sgt` → Oops em `panfrost_gpu_soft_reset`, e o app fica em `dma_fence_default_wait` para sempre (0 % de CPU, não é lentidão). `dmesg` é a única fonte — o jogo não escreve erro |
 | `BatchMode` e a imagem recém-gravada | regravar apaga `authorized_keys`, e `BatchMode=yes` proíbe o ssh de pedir senha: o painel dizia "nenhum console respondeu" com o aparelho a 0,5 s, mandando conferir o cabo. Senha no cabeçalho, `SSH_ASKPASS` temporário apagado no `finally`, e um botão que instala a chave |
 | gravar e supor que funcionou | o "instalar chave" confere **pela chave**, não pela senha: reautenticar com a senha que acabou de funcionar provaria que a senha funciona, não que a chave foi instalada |
+| duas falhas com o mesmo nome | "é Python e não roda" junta **falta `python3`** (build: `GIOCHI_WITH_PORTMASTER=1`) com **falta backend de janela** (upstream: o pyglet não tem KMSDRM). A primeira tem conserto daqui, a segunda não — e a frase única manda procurar o problema errado |
 | entrega que falha no loader, depois de 300 MB | o PolyTrack é Electron: instala, cria cartão, aparece no launcher e só então diz `libnspr4.so: cannot open`. A assinatura (`chrome-sandbox` + `icudtl.dat` + `resources/app.asar`) estava no disco desde a primeira listagem. Detectar no import é barato; detectar no console custa o `scp` |
 | campo de metadado tomado por interruptor | `runtime: retroarch` no `metadata.json` não instala nem escolhe runtime: o launcher faz `exec` do `entrypoint`, e o erro é `retroarch: not found` **dentro** do processo filho. Declarar não é entregar |
 | bind que exige uma fonte que ninguém cria | `giochi-ports` monta `--bind /user/home /root` para o `$HOME` do sandbox, e `/user/home` não existe em nenhum script do sistema: `bwrap: Can't find source path` e o cartão não abre, sem mensagem na tela. Quem monta um bind tem de garantir a fonte — e o erro do `bwrap` não nomeia o wrapper |
@@ -1140,6 +1142,7 @@ versões que foram de fato compiladas; o CI usa `--locked`.
 | fonte para `zh`/`hi`/`bn` | **falta na imagem** — pedido nº 5 de `docs/issues-para-outros-repos.md` |
 | shaping de `ar`/`ur` | **funciona**; bidi de parágrafo e layout espelhado **não existem** |
 | **jogos Electron/Chromium** do itch.io | **não rodam, e não é configuração**: medido com o PolyTrack 0.6.3 (`linux-arm64`, 124.959.180 bytes) — instalou, apareceu no launcher e falhou em `libnspr4.so`; o `ldd` acusa **20** bibliotecas ausentes (X11 e família, xcb, xkbcommon, udev, atspi, pango, nspr/nss). O Chromium não tem backend KMS/DRM. O importador **reconhece** a assinatura do Electron e avisa antes de instalar (`docs/retroarch.md` §7) |
+| **pyglet / arcade** (jogos Python com janela) | **não abrem** — medido no X55: `import pyglet` funciona (2.1.19, Python puro, `python3` 3.12.9 na imagem), mas criar janela dá `ImportError: Library "GL" not found`. O pyglet 2.1.19 não tem backend KMSDRM **nem** caminho de link GL por EGL (`pyglet/gl/lib.py` escolhe `lib_glx` por plataforma, sem ramo EGL, e `pyglet/gl/lib_egl.py` não existe) — são **duas** peças, não uma. O `pygame` (SDL2/KMSDRM) **não** sofre disso. O launcher roda entrypoint Python normalmente (medido). O importador do painel separa "falta python3" de "falta janela" (`docs/pyglet.md`) |
 | **RetroArch** (família libretro do PortMaster) | **não roda** — não está na imagem (GPL-3.0), o PortMaster não o traz (`runtimes/` = `love`), e o nightly oficial aarch64 falha no loader com **16** bibliotecas ausentes. `runtime: retroarch` no `metadata.json` **não** instala nada: medido, o launcher executa o `entrypoint` e ele falha com `retroarch: not found`. Pedido 10 do §17, [`docs/retroarch.md`](docs/retroarch.md) |
 | teclado de senha em outros alfabetos | **não existe** — `KEYBOARD` é QWERTY latino fixo |
 | `bash -n` no `build-device.sh` | fica no **Giochi System**, outro repositório |

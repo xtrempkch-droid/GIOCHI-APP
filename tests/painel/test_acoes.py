@@ -859,6 +859,62 @@ class TestDetectorDeElectron(unittest.TestCase):
         self.assertEqual(acoes._aviso_do_import("", "aarch64", None), "")
 
 
+class TestDetectorDePython(unittest.TestCase):
+    """Duas falhas diferentes, dois consertos diferentes — e uma não tem conserto.
+
+    Medido no X55 em 01/12/2026: `pyglet 2.1.19` importa (é Python puro), mas
+    criar janela dá `ImportError: Library "GL" not found` — e não é só a janela:
+    no Linux o pyglet liga as funções GL por GLX, sempre.
+    """
+
+    def _arvore(self, tmp: Path, imports: tuple[str, ...]) -> Path:
+        raiz = tmp / "jogo"
+        raiz.mkdir()
+        (raiz / "main.py").write_text(
+            "\n".join(f"import {i}" for i in imports) + "\n", encoding="utf-8"
+        )
+        (raiz / "run_game.sh").write_text("#!/bin/sh\nexec python3 main.py\n")
+        return raiz
+
+    def test_pyglet_exige_janela_e_e_acusado(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = acoes._runtime_python(self._arvore(Path(tmp), ("pyglet",)))
+        self.assertEqual(r["bibliotecas"], ["pyglet"])
+        self.assertTrue(r["precisa_janela"])
+
+    def test_arcade_tambem(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = acoes._runtime_python(self._arvore(Path(tmp), ("arcade",)))
+        self.assertTrue(r["precisa_janela"])
+
+    def test_pygame_nao_e_acusado_de_janela(self):
+        """`pygame` é SDL2 — a imagem tem KMSDRM. O problema dele, se houver, é
+        outro (SDL2 vir junto do jogo), e dizer "não abre" seria mentira."""
+        with tempfile.TemporaryDirectory() as tmp:
+            r = acoes._runtime_python(self._arvore(Path(tmp), ("pygame",)))
+        self.assertEqual(r["bibliotecas"], ["pygame"])
+        self.assertFalse(r["precisa_janela"])
+
+    def test_arvore_sem_python_nao_e_python(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp) / "jogo"
+            raiz.mkdir()
+            (raiz / "x.txt").write_text("oi")
+            self.assertIsNone(acoes._runtime_python(raiz))
+
+    def test_o_aviso_nomeia_a_biblioteca_e_o_erro_medido(self):
+        aviso = acoes._aviso_do_import(
+            "", "aarch64", None, {"precisa_janela": True, "bibliotecas": ["pyglet"]})
+        self.assertIn("pyglet", aviso)
+        self.assertIn("Library", aviso)
+        self.assertIn("KMS/DRM", aviso)
+
+    def test_python_sem_janela_nao_gera_aviso(self):
+        aviso = acoes._aviso_do_import(
+            "", "aarch64", None, {"precisa_janela": False, "bibliotecas": ["pygame"]})
+        self.assertEqual(aviso, "")
+
+
 class TestItchImportar(unittest.TestCase):
     """Baixar do itch.io e montar `.giochi` — sem a internet.
 
