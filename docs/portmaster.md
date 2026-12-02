@@ -637,10 +637,17 @@ quando não há Wi-Fi à mão.
 ### O comando
 
 ```bash
-bash scripts/aparelho.sh internet            # tem internet? se não, o que quebra
-bash scripts/aparelho.sh internet --ligar    # põe rota + DNS no console e diz o que falta no PC
-bash scripts/aparelho.sh internet --desligar # tira rota e DNS
+bash scripts/aparelho.sh internet              # tem internet? se não, o que quebra
+bash scripts/aparelho.sh internet --wifi SSID  # conecta no Wi-Fi (NÃO precisa de root)
+bash scripts/aparelho.sh internet --ligar      # rota + DNS pelo cabo; imprime o NAT do PC
+bash scripts/aparelho.sh internet --desligar   # tira rota e DNS
 ```
+
+Desde a imagem `main-32767e1` estes comandos **delegam** ao `/usr/bin/giochi-net`
+do próprio console, que é quem implementa a regra: ele mede, prova com
+`nc -z 1.1.1.1 443` e **desfaz** a rota quando não alcança. O script do PC só
+repassa — duas implementações da mesma regra envelhecem diferente, e a primeira
+versão daqui deixava uma rota default preta quando o PC não fazia NAT.
 
 `--ligar` faz o lado do **aparelho** (rota default via `usb0`, `nameserver`) e
 imprime os quatro comandos do lado do **PC**, porque `iptables` exige root — o

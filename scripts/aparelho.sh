@@ -31,8 +31,9 @@
 #                                       (pacote SEM assinatura, ex.: itch.io)
 #   bash scripts/aparelho.sh instalar-do-cartao
 #                                       (instala os .giochi da partição do cartão)
-#   bash scripts/aparelho.sh internet [--ligar|--desligar]
-#                                       (o console tem internet? e como dar)
+#   bash scripts/aparelho.sh internet [--ligar|--desligar|--wifi "SSID" [senha]]
+#                                       (o console tem internet? e como dar —
+#                                        chama o `giochi-net` do aparelho)
 #   bash scripts/aparelho.sh portmaster [--zip arquivo]
 #                                       (baixa o PortMaster.zip de terceiro,
 #                                        confere o sha256, extrai em /user/ports)
@@ -1366,33 +1367,37 @@ cmd_internet() {
   # O console **não tem internet por construção**, e isso não é defeito até
   # alguém tentar atualizar o PortMaster.
   #
-  # Medido no X55 em 02/12/2026 (imagem `main-b522faa3`):
+  # Medido no X55 em 02/12/2026: `ip route` só mostra o link do `usb0`,
+  # `/etc/resolv.conf` está vazio, e `ping 1.1.1.1` responde `Network is
+  # unreachable`. O `udhcpd` do aparelho não anuncia gateway (§12.66 do
+  # GIOCHI-SYSTEM — o console não sai para a internet sozinho). O PortMaster
+  # então abre em `offline mode`, não atualiza a lista e não instala port, e a
+  # mensagem dele («No internet connection found») faz o usuário concluir que o
+  # programa está quebrado.
   #
-  #     $ ip route
-  #     10.55.0.0/24 dev usb0 proto kernel scope link src 10.55.0.2
-  #     $ ping -c1 1.1.1.1
-  #     ping: sendto: Network is unreachable
-  #     $ cat /etc/resolv.conf        # vazio
+  # ## Quem implementa isto é o `giochi-net`, do sistema
   #
-  # Não há rota default nem DNS: o `udhcpd` do aparelho não anuncia gateway (é
-  # de propósito, §12.66 do GIOCHI-SYSTEM — o console não deve sair para a
-  # internet sozinho). Consequência: o PortMaster abre em **modo offline**
-  # (`No internet connection found`), não atualiza a si mesmo e não instala
-  # port nenhum pelo botão. A mensagem dele fala de conexão; o usuário conclui
-  # que o PortMaster está quebrado.
+  # A primeira versão deste subcomando fazia tudo por conta própria — e ficou
+  # pior que a do sistema: ela deixava a rota default posta mesmo quando o PC
+  # não fazia NAT, o que transforma "sem internet" em "tráfego que some". O
+  # `giochi-net` prova com `nc -z 1.1.1.1 443` e **desfaz** quando não alcança.
   #
-  # Dois caminhos, e este comando cobre os dois:
-  #
-  #   1. **Wi-Fi** — o console tem rádio; conectar em Config › Wi-Fi resolve
-  #      sozinho, sem tocar no PC. É o caminho que não precisa de root.
-  #   2. **USB compartilhado** — o PC faz NAT e o aparelho ganha rota default
-  #      pelo `usb0`. Exige root **no PC** para o `iptables`; o lado do
-  #      aparelho este script faz.
+  # Duas implementações da mesma regra envelhecem diferente — a lição do
+  # `giochi-ports` (§1.1). Aqui o PC **chama** o que já existe no aparelho, e
+  # mantém um caminho de reserva só para imagem anterior ao `giochi-net`.
   local acao="estado"
+  local ssid="" senha=""
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --ligar) acao="ligar" ;;
       --desligar) acao="desligar" ;;
+      --wifi)
+        acao="wifi"
+        shift
+        [ "$#" -gt 0 ] || { falha '--wifi pede o SSID: aparelho.sh internet --wifi "MinhaRede" [senha]'; return 1; }
+        ssid="$1"
+        if [ "$#" -gt 1 ] && [ "${2#-}" = "$2" ]; then shift; senha="$1"; fi
+        ;;
       -*) falha "opção desconhecida: $1" ; return 1 ;;
       *) falha "argumento desconhecido: $1" ; return 1 ;;
     esac
@@ -1402,6 +1407,31 @@ cmd_internet() {
   exigir_aparelho
   titulo "internet do console"
 
+  local tem_giochi_net=""
+  tem_giochi_net=$(no_aparelho 'command -v giochi-net 2>/dev/null' || true)
+
+  if [ -n "$tem_giochi_net" ]; then
+    # `giochi-net` já mede no aparelho, já imprime o que quebra e já traz as
+    # duas saídas (Wi-Fi e NAT do PC, com os comandos de Linux **e** Windows).
+    case "$acao" in
+      estado) no_aparelho 'giochi-net' ;;
+      ligar) no_aparelho 'giochi-net --usb' ;;
+      desligar) no_aparelho 'giochi-net --limpar' ;;
+      wifi)
+        # A senha vai por argumento posicional dentro de aspas simples do `sh`
+        # remoto: `_aspas_sh` escapa o que quebraria a citação.
+        if [ -n "$senha" ]; then
+          no_aparelho "giochi-net --wifi $(_aspas_sh "$ssid") $(_aspas_sh "$senha")"
+        else
+          no_aparelho "giochi-net --wifi $(_aspas_sh "$ssid")"
+        fi
+        ;;
+    esac
+    return $?
+  fi
+
+  # ── imagem anterior ao `giochi-net` ──────────────────────────────────────
+  aviso "esta imagem não tem o giochi-net — usando o caminho de reserva"
   local tem_internet
   tem_internet=$(no_aparelho 'timeout 6 ping -c1 -W4 1.1.1.1 >/dev/null 2>&1 && echo SIM || echo NAO')
 
@@ -1419,58 +1449,34 @@ cmd_internet() {
       echo "    · «atualizar» não baixa a lista de ports"
       echo "    · «instalar» não baixa port nenhum"
       echo
-      # `grep -c` devolve **1 quando conta zero** e imprime `0`: com `|| echo 0`
-      # a linha saía "0\n0 servidor(es)". Medido ao rodar isto no X55 em
-      # 02/12/2026 — o `awk` conta sem código de saída para interpretar.
+      # `grep -c` devolve **1 quando conta zero**: com `|| echo 0` a linha saía
+      # "0\n0 servidor(es)". `awk` conta sem código de saída a interpretar.
       no_aparelho 'echo "  rota:  $(ip route 2>/dev/null | head -2 | tr "\n" " ")"
                   echo "  dns:   $(awk "/nameserver/{n++} END{print n+0}" /etc/resolv.conf 2>/dev/null) servidor(es) em /etc/resolv.conf"
                   echo "  wi-fi: wlan0 $(ip -o link show wlan0 2>/dev/null | sed -n "s/.*state \\([A-Z]*\\).*/\\1/p")$(command -v wpa_cli >/dev/null && echo " · wpa_cli presente")"'
       echo
       echo "  dois caminhos:"
       echo "    1. Wi-Fi (não precisa de root no PC):"
-      echo "         launcher › Config › Wi-Fi › escolher a rede"
+      echo "         bash scripts/aparelho.sh internet --wifi \"SSID\" 'senha'"
       echo "    2. USB compartilhado (precisa de root no PC):"
       echo "         bash scripts/aparelho.sh internet --ligar"
       ;;
     ligar)
-      if [ "$tem_internet" = "SIM" ]; then
-        ok "já tem internet — nada a fazer"
-        return 0
-      fi
-      # Qual interface do PC tem a internet? É por ela que o NAT sai.
-      local saida_pc
-      saida_pc=$(ip route show default 2>/dev/null | awk 'NR==1{print $5}')
-      if [ -z "$saida_pc" ]; then
-        falha "este PC não tem rota default — ligue-o na internet primeiro"
-        return 1
-      fi
-      # A interface do PC **não se chama `usb0`**: no aparelho é `usb0`, mas no
-      # PC o gadget USB aparece com nome previsível (`enx0247494f4348` neste
-      # host). Fixar o nome deu "este PC não tem endereço em usb0" com o
-      # aparelho respondendo a 10.55.0.2 — medido em 02/12/2026. Quem sabe o
-      # caminho é o `ip route get`, que devolve a interface e o endereço de
-      # origem da rota até **este** console.
-      local ip_pc_usb dev_pc_usb
+      local ip_pc_usb dev_pc_usb saida_pc
       ip_pc_usb=$(ip route get "$HOST" 2>/dev/null | sed -n 's/.*src \([0-9.]*\).*/\1/p' | head -1)
       dev_pc_usb=$(ip route get "$HOST" 2>/dev/null | sed -n 's/.*dev \([^ ]*\).*/\1/p' | head -1)
+      saida_pc=$(ip route show default 2>/dev/null | awk 'NR==1{print $5}')
       if [ -z "$ip_pc_usb" ] || [ -z "$dev_pc_usb" ]; then
         falha "não achei o caminho até $HOST — o cabo do console está ligado?"
         return 1
       fi
-      # O NAT só faz sentido na interface do cabo. Se a rota até o console sai
-      # pelo Wi-Fi do PC, o console já está na mesma rede — ligar NAT ali
-      # mandaria o tráfego para o lugar errado.
-      case "$dev_pc_usb" in
-        usb0|enx*|eth*)
-          ;;
-        *)
-          aviso "a rota até o console sai por $dev_pc_usb, que não parece ser o cabo"
-          aviso "o NAT abaixo deve ser ajustado à mão se isso não for o esperado"
-          ;;
-      esac
       no_aparelho 'ip route replace default via '"$ip_pc_usb"' dev usb0 2>&1 || true
                   printf "nameserver 1.1.1.1\nnameserver 8.8.8.8\n" > /etc/resolv.conf' >/dev/null
       ok "rota default e DNS postos no console (via $ip_pc_usb)"
+      if [ -z "$saida_pc" ]; then
+        falha "este PC não tem rota default — ligue-o na internet primeiro"
+        return 1
+      fi
       echo
       echo "  falta o NAT no PC, que exige root. Rode:"
       echo "    sudo sysctl -w net.ipv4.ip_forward=1"
@@ -1479,13 +1485,15 @@ cmd_internet() {
       echo "    sudo iptables -A FORWARD -i $saida_pc -o $dev_pc_usb -m state --state RELATED,ESTABLISHED -j ACCEPT"
       echo
       echo "  (o PC sai por $saida_pc; o console entra por $dev_pc_usb, com $ip_pc_usb)"
-      echo "  depois confira: bash scripts/aparelho.sh internet"
       ;;
     desligar)
       no_aparelho 'ip route del default 2>/dev/null; : > /etc/resolv.conf' >/dev/null
       ok "rota default e DNS removidos do console"
-      echo "  o NAT no PC continua até você removê-lo:"
-      echo "    sudo iptables -t nat -D POSTROUTING -o <saída> -j MASQUERADE"
+      ;;
+    wifi)
+      falha "esta imagem não tem o giochi-net, que é quem conecta no Wi-Fi"
+      echo "  caminho alternativo: launcher › Config › Wi-Fi"
+      return 1
       ;;
   esac
 }
@@ -2175,7 +2183,7 @@ case "${1:-ajuda}" in
     ;;
   *)
     falha "subcomando desconhecido: $1"
-    printf 'use: procurar | diagnostico | bluetooth | parear <MAC> | instalar | subir | parar | verificar | log | boot-log | catalogo | instalar-pacote [--aceitar-sideload] | portmaster [--zip arquivo] | internet [--ligar]\n'
+    printf 'use: procurar | diagnostico | bluetooth | parear <MAC> | instalar | subir | parar | verificar | log | boot-log | catalogo | instalar-pacote [--aceitar-sideload] | portmaster [--zip arquivo] | internet [--ligar|--wifi SSID]\n'
     exit 1
     ;;
 esac

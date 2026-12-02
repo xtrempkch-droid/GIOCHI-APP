@@ -43,10 +43,25 @@ test("o comando existe e está no despacho", () => {
   assert.match(fonte, /cmd_internet "\$@"/, "o `case` não chama `cmd_internet`");
 });
 
-test("o estado mede a internet, não presume", () => {
-  // A pergunta é feita **no aparelho**: um `ping` do PC responderia sobre o PC.
-  assert.match(internet, /no_aparelho 'timeout \d+ ping -c1/,
-    "o teste de conectividade tem de rodar no aparelho");
+test("delega ao giochi-net do aparelho em vez de reimplementar a regra", () => {
+  // A primeira versão fazia tudo por conta própria e ficou pior: deixava a rota
+  // default posta mesmo sem NAT, transformando "sem internet" em "tráfego que
+  // some". O `giochi-net` prova com `nc` e desfaz. Duas implementações da mesma
+  // regra envelhecem diferente (§1.1 do AGENTS).
+  assert.match(internet, /command -v giochi-net/, "não procura o giochi-net no aparelho");
+  assert.match(internet, /no_aparelho 'giochi-net'/, "o estado não chama o giochi-net");
+  assert.match(internet, /giochi-net --usb/, "--ligar não delega ao `giochi-net --usb`");
+  assert.match(internet, /giochi-net --limpar/, "--desligar não delega ao `giochi-net --limpar`");
+  assert.match(internet, /giochi-net --wifi/, "--wifi não delega ao `giochi-net --wifi`");
+});
+
+test("mantém caminho de reserva para imagem anterior ao giochi-net", () => {
+  // A imagem medida em 02/12/2026 tem; uma mais velha não. Sem reserva, o
+  // comando responderia "não achei" num aparelho que só precisa de rota.
+  assert.match(internet, /imagem anterior ao `giochi-net`/,
+    "não avisa que está no caminho de reserva");
+  assert.match(internet, /ip route replace default via/,
+    "o reserva tem de pôr a rota default");
 });
 
 test("quando não há internet, diz o que quebra — não manda reinstalar o PortMaster", () => {
@@ -67,13 +82,17 @@ test("oferece os dois caminhos, e diz qual não precisa de root", () => {
     "o NAT é o que falta no lado do PC, e ele não se faz sem root");
 });
 
-test("--ligar põe rota e DNS no aparelho e não finge fazer o NAT", () => {
-  assert.match(internet, /ip route replace default via/,
-    "a rota default é o que falta no console");
-  assert.match(internet, /nameserver/,
-    "sem DNS o `resolv.conf` fica vazio e nada resolve");
+test("o NAT exige root e o comando diz isso, não tenta em silêncio", () => {
   assert.match(internet, /exige root|sudo iptables/,
-    "o NAT precisa de root e o comando tem de dizer isso, não tentar em silêncio");
+    "o NAT precisa de root e o comando tem de dizer isso");
+});
+
+test("a senha do Wi-Fi vai entre aspas, não crua na linha remota", () => {
+  // A senha é argumento posicional dentro de um `sh -c` remoto: sem aspas, um
+  // apóstrofo numa senha quebra o comando — e o erro aparece como "não
+  // conectou", não como erro de citação (§13).
+  assert.match(internet, /_aspas_sh "\$senha"/,
+    "a senha tem de passar por `_aspas_sh`");
 });
 
 test("o estado do wifi é lido do link, não presumido", () => {

@@ -1,42 +1,63 @@
 # RetroArch — por que não estava, e como ficou
 
-> Medido no X55 em 01/12 e 02/12/2026 (imagens `main-6831a69` e `main-b522faa3`,
-> kernel 6.12.0, aarch64). Tudo aqui foi executado no aparelho; nada é dedução.
-> **Comece pelo §0**: o estado mudou em 02/12, e o §1 em diante é o histórico do
-> defeito.
+> Medido no X55 em 01/12 e 02/12/2026 (imagens `main-6831a69`, `main-b522faa3` e
+> `main-32767e1`), kernel 6.12.0, aarch64. Tudo aqui foi executado no aparelho;
+> nada é dedução. **Comece pelo §0**: hoje funciona. Do §0.1 para baixo é o
+> histórico de 01/12, quando não rodava — serve para quem quiser saber por que
+> cada peça existe, não como estado atual.
 
-## 0. ATUALIZAÇÃO — 02/12/2026, imagem `main-b522faa3`
+## 0. ESTADO ATUAL — imagem `main-32767e1` (02/12/2026): **funciona**
 
-O `GIOCHI-SYSTEM` atendeu os pedidos 9 e 10, e o estado mudou. O que está abaixo
-(§1–§6) é a medição de **01/12**, e continua valendo como histórico do defeito;
-o estado de hoje é este:
+O `GIOCHI-SYSTEM` atendeu os pedidos 10, 11 e 13, e o RetroArch roda. O que está
+do §0.1 para baixo é o histórico de 01/12, quando ele não rodava.
 
-| Pergunta | Resposta medida em 02/12/2026 |
-| --- | --- |
-| `/usr/bin/retroarch` existe? | **sim** — um *dispatcher* MIT de ~20 linhas que faz `exec /user/retroarch/bin/retroarch` |
-| o runtime está na imagem? | **não** (GPL-3.0) — e não precisa: vem pela release `runtime-retroarch-1.22.2` |
-| instala-se por onde? | baixe o `.tar.gz` da release e extraia em `/user` → `/user/retroarch/bin/retroarch` |
-| ele roda? | **sim**: `retroarch --version` → 1.22.2 (GCC 13.3.0), e com `input_driver = "sdl2"` ele pega o DRM e desenha (6 descritores de `/dev/dri`, 0 erros) |
-| o que ainda falta? | o **padrão** `input_driver = "linuxraw"` não inicializa aqui → pedido 13, [`GIOCHI-SYSTEM#14`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/14) |
+### Instalar (três comandos)
 
-Instalação verificada de ponta a ponta:
+```bash
+# 1. baixe o -r2 (o r1 está na release marcado como NÃO ABRE, por causa do input)
+curl -sL .../runtime-retroarch-1.22.2/retroarch-1.22.2-aarch64-r2.tar.gz -o ra.tar.gz
+sha256sum ra.tar.gz     # 54708bd463f921ea5ff97469a46c3cbc42adf8942ae3b5534f24c5874fb2f2eb
 
-```console
-$ curl -sL .../runtime-retroarch-1.22.2/retroarch-1.22.2-aarch64.tar.gz -o ra.tar.gz
-$ sha256sum ra.tar.gz
-0ca43c8e1bfda03da011f300280fcc9a3ba1887c7457019747202bac35bbcf96   ← confere com a release
-$ scp ra.tar.gz root@10.55.0.2:/user/ra.tar.gz
-$ ssh root@10.55.0.2 'tar xzf /user/ra.tar.gz -C /user && rm /user/ra.tar.gz'
-$ ssh root@10.55.0.2 'retroarch --version'
-RetroArch - Frontend for libretro
-Version: 1.22.2
+# 2. extraia em /user (partição de dados: sobrevive a regravar a imagem)
+scp ra.tar.gz root@10.55.0.2:/user/ra.tar.gz
+ssh root@10.55.0.2 'tar xzf /user/ra.tar.gz -C /user && rm /user/ra.tar.gz'
+
+# 3. confira
+ssh root@10.55.0.2 'retroarch --version'      # → 1.22.2, pelo dispatcher
 ```
 
-E o detalhe que custou uma rodada: o driver de vídeo chama-se **`kms`**, não
-`kmsdrm`. Pedir `video_driver = "kmsdrm"` responde `Couldn't find any video
-driver named "kmsdrm"` e cai no primeiro da lista.
+### Por que funciona sem configurar nada
 
-## 0.1 Em uma tela (medição de 01/12/2026, antes da correção)
+`/usr/bin/retroarch` é um **dispatcher** de ~20 linhas (MIT, nosso) que faz:
+
+```sh
+exec "$RA_BIN" --appendconfig "$RA_CFG" "$@"
+```
+
+e o `retroarch.cfg` que vem no tarball traz as três chaves que o padrão errava
+neste ambiente:
+
+```ini
+input_driver = "sdl2"          # o padrão é linuxraw, que não inicializa no sandbox
+input_joypad_driver = "sdl2"
+video_driver = "kms"           # NÃO é "kmsdrm" — esse nome não existe
+```
+
+`--appendconfig` vem **antes** de `"$@"`: um port que passe o próprio
+`--appendconfig` depois vence estas linhas.
+
+### Verificado, com o dispatcher e sem config extra
+
+```console
+$ ssh root@10.55.0.2 'retroarch --menu' &     # com o launcher parado
+$ pidof retroarch → 2489
+$ ls -l /proc/2489/fd | grep -c dri
+6
+$ grep -icE "error|fatal|cannot init" retroarch.log
+0
+```
+
+## 0.1 Em uma tela (medição de 01/12/2026, antes da correção) (medição de 01/12/2026, antes da correção)
 
 | Pergunta | Resposta medida |
 | --- | --- |
