@@ -1,0 +1,6 @@
+# Gerado por compilar-launcher-arm64.sh — NÃO EDITE.
+# Hash do fonte (*.rs, Cargo.toml, Cargo.lock) que produziu bin/giochi-launcher.
+# O teste tests/bin-atualizado.test.mjs recalcula e reprova se divergir.
+bin=giochi-launcher
+arquivos=42
+fonte=4f170f829ee2c0f9c92125e2a87f7d015736ecee3b8e42d01e3e1e79d73b9997

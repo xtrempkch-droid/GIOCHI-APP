@@ -145,6 +145,14 @@ chmod 755 "$APP/bin/$BIN_NAME"
 log "pronto: $APP/bin/$BIN_NAME ($(du -h "$APP/bin/$BIN_NAME" | cut -f1))"
 echo "  NEEDED: $(readelf -d "$APP/bin/$BIN_NAME" | sed -n 's/.*\[\(lib[^]]*\)\].*/\1/p' | tr '\n' ' ')"
 
+# Registro do fonte que produziu o `bin/`. A conta é a mesma dos launchers —
+# `scripts/lib/fonte-do-bin.sh` — e o teste `tests/bin-atualizado.test.mjs`
+# reprova quando o fonte muda sem rebuild. Em 02/12/2026 este binário estava
+# desde 15/11 e mudou 34 KB ao ser recompilado.
+# shellcheck source=lib/fonte-do-bin.sh
+. "$RAIZ/scripts/lib/fonte-do-bin.sh"
+registrar_fonte "$APP" "$BIN_NAME"
+
 # ── instalar no aparelho ────────────────────────────────────
 if [ -n "$PEDIU_INSTALAR" ] && [ -z "$INSTALAR" ]; then
   resolver_aparelho

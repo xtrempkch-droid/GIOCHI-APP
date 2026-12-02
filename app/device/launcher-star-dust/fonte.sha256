@@ -1,0 +1,6 @@
+# Gerado por compilar-launcher-arm64.sh — NÃO EDITE.
+# Hash do fonte (*.rs, Cargo.toml, Cargo.lock) que produziu bin/giochi-launcher-star-dust.
+# O teste tests/bin-atualizado.test.mjs recalcula e reprova se divergir.
+bin=giochi-launcher-star-dust
+arquivos=46
+fonte=43e775d1af4c1408c0573b4294217321a75afd44e23a78b1f738baa1d0d30a18

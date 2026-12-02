@@ -372,6 +372,21 @@ cp "$BIN" "$LAUNCHER/bin/$BIN_NAME"
 chmod +x "$LAUNCHER/bin/$BIN_NAME"
 log "pronto: $LAUNCHER/bin/$BIN_NAME ($(du -h "$BIN" | cut -f1))"
 
+# ── 5b. registro do fonte que gerou este binário ────────────
+#
+# O `bin/` é entregável (§15) e não se atualiza sozinho: em 02/12/2026 o do
+# Star Dust estava uma semana velho e o do launcher, um dia. A conta mora em
+# `scripts/lib/fonte-do-bin.sh` (a mesma dos três scripts) e o teste
+# `tests/bin-atualizado.test.mjs` reprova quando o fonte muda sem rebuild.
+# shellcheck source=lib/fonte-do-bin.sh
+. "$RAIZ/scripts/lib/fonte-do-bin.sh"
+# O Star Dust inclui 17 arquivos do launcher por `#[path]` e depende de
+# `giochi-launcher-core` por caminho: o hash dele tem de cobrir as duas pastas,
+# senão mudar o núcleo deixaria o binário do Star Dust "atualizado".
+EXTRA=""
+[ "$BIN_NAME" != "giochi-launcher" ] && EXTRA="$RAIZ/app/device/launcher/crates"
+registrar_fonte "$LAUNCHER" "$BIN_NAME" "$EXTRA"
+
 # ── 6. instalar no aparelho ─────────────────────────────────
 if [ -n "$INSTALAR" ]; then
   # O caminho do aparelho segue a convenção do `Giochi System`: a pasta é o
