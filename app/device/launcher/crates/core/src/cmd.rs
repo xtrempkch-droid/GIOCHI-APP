@@ -167,6 +167,12 @@ pub enum Cmd {
         conectado: Option<String>,
         /// Por que a varredura não produziu lista. Separado do anterior.
         erro: Option<String>,
+        /// O console alcança a internet? `None` = não medido (sem rádio).
+        ///
+        /// Vem junto da varredura porque é o momento em que o estado de rede
+        /// muda: conectar ou cair uma rede muda as duas respostas ao mesmo
+        /// tempo, e um `Cmd` separado poderia publicar metade do par.
+        internet: Option<bool>,
     },
     /// Começou a varrer: a UI mostra "procurando…" em vez de lista vazia.
     EscaneandoWifi(bool),

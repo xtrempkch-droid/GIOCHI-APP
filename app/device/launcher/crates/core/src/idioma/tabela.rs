@@ -141,6 +141,7 @@ pub static TEXTOS: &[(&str, [&str; 10])] = &[
     ("wifi.none.empty", ["None — A to scan", "无 — 按 A 搜索", "कोई नहीं — खोजने के लिए A", "Ninguna — A para buscar", "Aucun — A pour chercher", "لا شيء — A للبحث", "কিছু নেই — খুঁজতে A", "Nenhuma — A para procurar", "Нет — A для поиска", "کوئی نہیں — تلاش کے لیے A"]),
     ("wifi.found", ["{} network(s) · A connects", "{} 个网络 · A 连接", "{} नेटवर्क · A कनेक्ट करता है", "{} red(es) · A conecta", "{} réseau(x) · A connecte", "{} شبكة · A للاتصال", "{} নেটওয়ার্ক · A সংযোগ করে", "{} rede(s) · A conecta", "{} сет(ей) · A подключает", "{} نیٹ ورک · A جوڑتا ہے"]),
     ("wifi.scan_action", ["Scan networks", "搜索网络", "नेटवर्क खोजें", "Buscar redes", "Chercher des réseaux", "ابحث عن شبكات", "নেটওয়ার্ক খুঁজুন", "Procurar redes", "Искать сети", "نیٹ ورک تلاش کریں"]),
+    ("internet.none", ["no internet — ports won't update", "无网络 — 移植游戏不会更新", "इंटरनेट नहीं — पोर्ट अपडेट नहीं होंगे", "sin internet — los ports no se actualizan", "pas d'internet — les ports ne se mettent pas à jour", "لا إنترنت — لن يتم تحديث المنافذ", "ইন্টারনেট নেই — পোর্ট আপডেট হবে না", "sem internet — os ports não atualizam", "нет интернета — порты не обновятся", "انٹرنیٹ نہیں — پورٹس اپ ڈیٹ نہیں ہوں گے"]),
 
     // ── Bluetooth ────────────────────────────────────────────
     ("bt.connected", ["connected", "已连接", "कनेक्टेड", "conectado", "connecté", "متصل", "সংযুক্ত", "conectado", "подключено", "منسلک"]),

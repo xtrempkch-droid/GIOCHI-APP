@@ -2130,6 +2130,15 @@ fn wifi_list(p: &mut Painter, state: &State, layout: &mut Layout) {
             t(state, Chave::WifiScanning).to_string(),
             t(state, Chave::ScanningShort).to_string(),
         )
+    } else if sf.alcanca_internet == Some(false) && sf.conectado.is_some() {
+        // O estado que gera o relato "o PortMaster não atualiza": Wi-Fi
+        // conectado, e o console sem rota/DNS. A mensagem diz **a consequência**
+        // (ports), porque "sem internet" sozinho não explica por que o programa
+        // parece quebrado.
+        (
+            t(state, Chave::InternetNone).to_string(),
+            sf.conectado.clone().unwrap_or_default(),
+        )
     } else if itens.is_empty() {
         (
             t(state, Chave::WifiNone).to_string(),

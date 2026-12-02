@@ -123,6 +123,30 @@ impl SemFio {
 }
 
 fn trabalhador(pedidos: Receiver<Pedido>, respostas: Sender<Cmd>, iface: Option<String>) {
+    // ## A sonda de internet roda na abertura, não só na varredura
+    //
+    // O Wi-Fi pode estar conectado e o console sem rota/DNS (medido: o
+    // `udhcpd` não anuncia gateway). Quem abre a tela de rede precisa do fato
+    // **antes** de varrer: a varredura demora ~3 s (`ESPERA_VARREDURA_MS`), e
+    // nesse tempo a tela diria "conectado" — a mesma mentira de antes, por
+    // alguns segundos.
+    //
+    // Sem rádio não há o que medir: `None`.
+    let internet = if iface.is_some() { alcanca_internet() } else { None };
+    // Só publica quando **mediu**: publicar `None` sobrescreveria o que já se
+    // sabe com "não sei", e a tela voltaria a não dizer nada.
+    if internet.is_some()
+        && respostas
+            .send(Cmd::RedesWifi {
+                redes: Vec::new(),
+                conectado: None,
+                erro: None,
+                internet,
+            })
+            .is_err()
+    {
+        return;
+    }
     for pedido in pedidos {
         let saida = match pedido {
             Pedido::EscanearWifi => {
@@ -252,12 +276,71 @@ fn ssid_conectado(status: &str) -> Option<String> {
         .map(str::to_string)
 }
 
+/// O console **alcança a internet**? Medido, não presumido.
+///
+/// ## As duas perguntas, porque as duas quebram separado
+///
+/// Medido no X55 em 02/12/2026: sem rota default, `ping 1.1.1.1` responde
+/// `Network is unreachable`; e `/etc/resolv.conf` vazio faz qualquer nome
+/// falhar. O PortMaster precisa das **duas**: a lista de ports vem de
+/// `github.com` (DNS) e o download de um host HTTPS (rota).
+///
+/// Responder "tem internet" só com a rota daria o mesmo tipo de mentira que o
+/// `ssid=` do `wpa_cli` deu: o dado existe, o significado não.
+///
+/// ## Por que TCP e não `ping`/`nc`
+///
+/// `ping` precisa de `CAP_NET_RAW` e pode estar ausente; `nc` é do busybox e
+/// varia de imagem para imagem. Um `TcpStream::connect_timeout` é a mesma
+/// pergunta sem depender de binário nenhum — e o aparelho já abre soquete para
+/// o próprio PortMaster.
+///
+/// O tempo é curto de propósito: 1,5 s para a conexão e a resolução. Isto roda
+/// na thread de rede, mas a tela não pode ficar esperando por um servidor que
+/// não responde.
+const IP_SONDA: &str = "1.1.1.1:443";
+const NOME_SONDA: &str = "github.com";
+const SONDA_MS: u64 = 1500;
+
+fn alcanca_internet() -> Option<bool> {
+    use std::net::{TcpStream, ToSocketAddrs};
+    use std::time::Duration;
+
+    let rota = match IP_SONDA.parse() {
+        Ok(endereco) => TcpStream::connect_timeout(&endereco, Duration::from_millis(SONDA_MS)).is_ok(),
+        Err(_) => false,
+    };
+    if !rota {
+        eprintln!("internet: NÃO alcança (sem rota default — veja `giochi-net`)");
+        return Some(false);
+    }
+    // A rota sozinha não basta: sem DNS o PortMaster não acha o GitHub, e o
+    // sintoma dele é o mesmo "offline mode".
+    let dns = format!("{NOME_SONDA}:443")
+        .to_socket_addrs()
+        .map(|mut e| e.next().is_some())
+        .unwrap_or(false);
+    // O log nomeia **qual** das duas falhou: sem isso, "sem internet" manda
+    // olhar a rede, e o problema pode ser só DNS.
+    eprintln!(
+        "internet: {}",
+        if dns {
+            "alcança (rota e DNS ok)"
+        } else {
+            "NÃO alcança (rota ok, DNS falhou — /etc/resolv.conf vazio?)"
+        }
+    );
+    Some(dns)
+}
+
 fn escanear_wifi(iface: Option<&str>) -> Cmd {
     let Some(iface) = iface else {
         return Cmd::RedesWifi {
             redes: Vec::new(),
             conectado: None,
             erro: None,
+            // Sem rádio não há o que medir: `None`, não `false`.
+            internet: None,
         }
         .com_erro("nenhuma interface sem fio");
     };
@@ -269,6 +352,7 @@ fn escanear_wifi(iface: Option<&str>) -> Cmd {
             redes: Vec::new(),
             conectado: None,
             erro: None,
+            internet: alcanca_internet(),
         }
         .com_erro(&e);
     }
@@ -281,6 +365,7 @@ fn escanear_wifi(iface: Option<&str>) -> Cmd {
                 redes: Vec::new(),
                 conectado: None,
                 erro: None,
+                internet: alcanca_internet(),
             }
             .com_erro(&e)
         }
@@ -301,10 +386,12 @@ fn escanear_wifi(iface: Option<&str>) -> Cmd {
             None => String::new(),
         }
     );
+    let internet = alcanca_internet();
     Cmd::RedesWifi {
         redes,
         conectado,
         erro: None,
+        internet,
     }
 }
 
@@ -808,10 +895,11 @@ impl ComErro for Cmd {
     fn com_erro(self, motivo: &str) -> Cmd {
         eprintln!("aviso: {motivo}");
         match self {
-            Cmd::RedesWifi { redes, conectado, .. } => Cmd::RedesWifi {
+            Cmd::RedesWifi { redes, conectado, internet, .. } => Cmd::RedesWifi {
                 redes,
                 conectado,
                 erro: Some(motivo.to_string()),
+                internet,
             },
             Cmd::DispositivosBt(d, _) => Cmd::DispositivosBt(d, Some(motivo.to_string())),
             outro => outro,
@@ -977,6 +1065,7 @@ aa:bb:cc:dd:ee:ff\t2412\t-55\t[ESS]\tCafe Aberto\n";
             redes: Vec::new(),
             conectado: None,
             erro: None,
+            internet: Some(false),
         };
         match sem_erro.com_erro("sem suporte") {
             Cmd::RedesWifi { erro: Some(m), .. } => assert_eq!(m, "sem suporte"),

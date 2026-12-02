@@ -1476,3 +1476,66 @@ $ # esperado: Found input driver: "sdl2"   (hoje: linuxraw → Fatal)
 $ ssh root@10.55.0.2 'p=$(pidof retroarch); ls -l /proc/$p/fd | grep -c dri'
 $ # com o launcher parado, tem de ser > 0
 ```
+
+## 14. `GIOCHI-SYSTEM` — `giochi-net` diz "NÃO ALCANÇA" com internet de pé: o `nc -z` do busybox não existe
+
+> Medido no X55 em 02/12/2026, imagem `main-32767e1`.
+
+**Título:** giochi-net: o teste de internet usa `nc -z` (que o busybox não tem) e cai no `ping` (bloqueado em rede pública) — falso negativo
+
+### O que foi medido
+
+```console
+$ nc -z 1.1.1.1 443
+nc: invalid option -- 'z'
+BusyBox v1.37.0 (2026-12-02 12:31:48 UTC) multi-call binary.
+$ giochi-net
+internet:    NAO ALCANCA
+```
+
+E, no mesmo instante, o `getaddrinfo` do aparelho resolvia nome normalmente:
+
+```console
+$ python3 -c 'import socket; print(socket.getaddrinfo("github.com", 443)[0][4])'
+('140.82.112.4', 443, 0, 0)
+```
+
+O código (`/usr/bin/giochi-net:70-74`):
+
+```sh
+if command -v nc >/dev/null 2>&1; then
+    nc -z -w 3 1.1.1.1 443 >/dev/null 2>&1 && return 0
+    nc -z -w 3 1.1.1.1 53  >/dev/null 2>&1 && return 0
+fi
+ping -c 1 -W 3 1.1.1.1 >/dev/null 2>&1
+```
+
+Três problemas, e basta um para o veredito ficar errado:
+
+1. **`command -v nc` acha o `nc` do busybox, e ele não tem `-z`** — o teste "existe" e responde `invalid option`, que o `&&` trata como falha;
+2. o **`ping` de reserva** é ICMP e sai bloqueado em rede de hotel/café/escola, que é onde o usuário de handheld mais tenta;
+3. o veredito é um `echo` de duas linhas (`ALCANCA`/`NAO ALCANCA`), então um falso negativo **esconde** a internet que existe.
+
+Consequência: quem lê `giochi-net` e vê "NÃO ALCANÇA" vai mexer em rota e DNS que já estão certos — e o PortMaster, que funciona, continua parecendo quebrado por outro motivo.
+
+### O que se pede
+
+1. Trocar a sonda por algo que exista na imagem e teste **consequência**: um `TcpStream` equivalente não dá em `sh`, mas `python3` está lá (é dependência do PortMaster) —
+   `python3 -c 'import socket;socket.create_connection(("1.1.1.1",443),3)'` já distingue "sem rota" de "rota ok".
+2. **Somar DNS** ao veredito: o PortMaster baixa de `github.com`, então rota sem DNS é o mesmo "offline" para ele. Hoje o `ping` de nome (`example.com`) só roda no caminho de baixo.
+3. Imprimir **qual** das duas camadas falhou (rota × DNS × HTTP), como o `aparelho.sh internet` passou a fazer do lado do app.
+
+### Do lado do app (feito)
+
+O launcher mede por conta própria (`TcpStream::connect_timeout` + `getaddrinfo`), sem
+shell, e loga qual camada falhou:
+
+```text
+internet: NÃO alcança (sem rota default — veja `giochi-net`)
+internet: NÃO alcança (rota ok, DNS falhou — /etc/resolv.conf vazio?)
+internet: alcança (rota e DNS ok)
+```
+
+A tela de Wi-Fi mostra *"sem internet — os ports não atualizam"* quando está
+conectado e sem internet. Isto **não** substitui o pedido: os dois medem a mesma
+coisa, e discordar é pior que um só.

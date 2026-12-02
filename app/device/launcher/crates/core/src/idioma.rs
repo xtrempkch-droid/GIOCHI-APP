@@ -201,6 +201,7 @@ chaves! {
     WifiNoneEmpty => "wifi.none.empty",
     WifiFound => "wifi.found",
     WifiScanAction => "wifi.scan_action",
+    InternetNone => "internet.none",
 
     BtConnected => "bt.connected",
     BtPaired => "bt.paired",

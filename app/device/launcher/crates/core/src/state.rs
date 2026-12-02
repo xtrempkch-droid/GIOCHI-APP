@@ -317,6 +317,21 @@ pub struct SemFio {
     pub bt_alvo: Option<String>,
     pub conectado: Option<String>,
     pub bt_conectado: Option<String>,
+    /// O console **alcança a internet** (`Some(true)`) ou não (`Some(false)`).
+    ///
+    /// ## Por que este fato existe
+    ///
+    /// Medido no X55 em 02/12/2026: o `udhcpd` do aparelho não anuncia gateway
+    /// (§12.66 do `GIOCHI-SYSTEM`), então o console abre **sem rota default e
+    /// sem DNS** — de propósito. O efeito aparece longe da causa: o PortMaster
+    /// abre em `offline mode`, o botão «atualizar» não baixa a lista e
+    /// «instalar» não baixa port. A mensagem dele fala de conexão, e o usuário
+    /// conclui que **o programa** está quebrado.
+    ///
+    /// `None` não é `false`: é "não medido". Um aparelho sem rádio (R35S) nunca
+    /// terá a resposta, e dizer "sem internet" ali seria transformar hardware
+    /// ausente em defeito de rede — a mesma armadilha do `tem_wifi`.
+    pub alcanca_internet: Option<bool>,
     /// O aparelho **tem** rádio Wi-Fi.
     ///
     /// `None` = ainda não se sabe (antes da primeira sondagem). Existe porque

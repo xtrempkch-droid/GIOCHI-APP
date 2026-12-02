@@ -141,12 +141,14 @@ pub fn reduce(state: State, cmd: Cmd) -> State {
             redes,
             conectado,
             erro,
+            internet,
         } => State {
             sem_fio: crate::state::SemFio {
                 redes,
                 escaneando: false,
                 erro,
                 conectado,
+                alcanca_internet: internet,
                 ..state.sem_fio
             },
             ..state
@@ -3133,6 +3135,7 @@ mod tests {
                 redes: vec![],
                 conectado: Some("Nova".into()),
                 erro: None,
+                internet: Some(true),
             },
         );
         assert_eq!(s.sem_fio.conectado.as_deref(), Some("Nova"));
@@ -3145,9 +3148,64 @@ mod tests {
                 redes: vec![],
                 conectado: None,
                 erro: None,
+                internet: Some(false),
             },
         );
         assert!(s.sem_fio.conectado.is_none(), "não conectado é um fato do agora");
+    }
+
+    /// "Conectado e sem internet" é o estado que produz o relato
+    /// *"o PortMaster não atualiza"*.
+    ///
+    /// Medido no X55 em 02/12/2026: o `udhcpd` do aparelho não anuncia gateway,
+    /// então o console fica com Wi-Fi conectado e **sem rota default nem DNS**.
+    /// A tela dizia só "conectado" — verdade e inútil —, e o usuário ia procurar
+    /// defeito no PortMaster.
+    ///
+    /// O teste protege as três respostas, porque `None` não é `false`: um
+    /// aparelho sem rádio (R35S) nunca mede, e dizer "sem internet" ali seria
+    /// transformar hardware ausente em defeito de rede.
+    #[test]
+    fn a_internet_chega_ao_estado_e_none_nao_e_false() {
+        let mut s = demo();
+        s.sem_fio.conectado = Some("Casa".into());
+
+        // Conectado e sem internet: o fato novo tem de aparecer.
+        s = reduce(
+            s,
+            Cmd::RedesWifi {
+                redes: vec![],
+                conectado: Some("Casa".into()),
+                erro: None,
+                internet: Some(false),
+            },
+        );
+        assert_eq!(s.sem_fio.alcanca_internet, Some(false));
+        assert_eq!(s.sem_fio.conectado.as_deref(), Some("Casa"));
+
+        // Com internet, o mesmo comando atualiza o fato.
+        s = reduce(
+            s,
+            Cmd::RedesWifi {
+                redes: vec![],
+                conectado: Some("Casa".into()),
+                erro: None,
+                internet: Some(true),
+            },
+        );
+        assert_eq!(s.sem_fio.alcanca_internet, Some(true));
+
+        // `None` (não medido) é diferente de `false` (medido sem internet).
+        s = reduce(
+            s,
+            Cmd::RedesWifi {
+                redes: vec![],
+                conectado: None,
+                erro: None,
+                internet: None,
+            },
+        );
+        assert_eq!(s.sem_fio.alcanca_internet, None);
     }
 
     #[test]
