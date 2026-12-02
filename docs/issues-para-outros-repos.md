@@ -1607,3 +1607,98 @@ $ bash scripts/aparelho.sh relogio --acertar
 O `diagnostico` passa a comparar, e o `portmaster --lista` já baixa no PC — que é
 o contorno para a lista. Mas **instalar port** e baixar runtime acontecem no
 console, e para isso o relógio tem de estar certo.
+
+## 16. `GIOCHI-SYSTEM` — `--unshare-all` deixa os ports sem `mount`, e metade deles não abre
+
+> Medido no X55 em 02/12/2026, imagem `main-32767e1`, com quatro ports
+> instalados pela GUI (lista de 1526 baixada depois do relógio acertado).
+
+**Título:** giochi-ports: `--unshare-all` cria user namespace e `mount` vira "permission denied" — ports com squashfs não abrem
+
+### O que foi medido
+
+Quatro ports instalados; dois abrem, dois não:
+
+| Port | O que faz | Resultado |
+| --- | --- | --- |
+| Bloboats | ELF nativo, GL pelo gl4es | **abre** — `LIBGL: Current folder is /user/ports/bloboats` |
+| Dust Racing 2D | idem | instalado, card criado |
+| **Mythos** | monta `frt_3.2.3.squashfs` | **`mount: permission denied (are you root?)`** |
+| **SuperTuxKart** | idem | idem |
+
+O log do Mythos, sem rodeios:
+
+```text
+umbount: can't unmount /roms/ports/PortMaster/libs/frt_3.2.3.squashfs: Invalid argument
+mount: permission denied (are you root?)
+/user/ports/Mythos.sh: line 62: frt_3.2.3: command not found
+```
+
+Linha 62 do script deles:
+
+```sh
+$ESUDO mount "$controlfolder/libs/${godot_version}.squashfs" /root/godot
+```
+
+### A causa, isolada
+
+`/usr/bin/giochi-ports:487`:
+
+```sh
+BW_BASE="--ro-bind / / --dev-bind /dev /dev --bind /user /user $HOME_BIND --tmpfs /tmp
+         --proc /proc --unshare-all --share-net --die-with-parent --new-session"
+```
+
+`--unshare-all` inclui **`--unshare-user`**, e dentro de um user namespace o
+processo não tem `CAP_SYS_ADMIN` no namespace pai — `mount` responde
+`permission denied`.
+
+Medido, lado a lado, no mesmo aparelho:
+
+```console
+$ # com --unshare-all (o atual)
+$ bwrap … --unshare-all … sh -c 'mount -t squashfs …/frt_3.2.3.squashfs /tmp/x'
+mount: permission denied (are you root?)
+
+$ # sem --unshare-all, mantendo mount/pid/ipc/uts namespaces
+$ bwrap … --unshare-pid --unshare-ipc --unshare-uts … sh -c 'mount -t squashfs … /tmp/x'
+frt_3.2.3
+MOUNT_OK
+```
+
+Ou seja: **o sandbox está correto no propósito e errado no detalhe**. Ele existe
+para rodar conteúdo de terceiro sem entregar o aparelho — e continua fazendo
+isso sem o user namespace:
+
+| O que o sandbox precisa garantir | `--unshare-user` necessário? |
+| --- | --- |
+| rootfs somente-leitura | não — `--ro-bind / /` |
+| `/user` gravável, `/` não | não — o bind |
+| não ver outros processos | não — `--unshare-pid` |
+| não matar o launcher | não — `--die-with-parent` e o `SIGTERM` do dono |
+| não montar unidade de terceiro arbitrária | **é justamente o que o port precisa fazer** |
+
+O que **se perde**: o processo deixa de ser root *dentro* do seu próprio user
+namespace (uid mapeado). Hoje, dentro do `bwrap`, o port é root de um namespace
+descartável; sem ele, é root real do aparelho — mas com o rootfs em
+somente-leitura. É uma troca que **precisa de decisão de vocês**, não minha: é o
+nível de isolamento do projeto.
+
+### O que se pede
+
+1. **Decidir a troca**, e está medido o que ela destrava: os ports que montam
+   squashfs (a maioria com engine Godot — Mythos, SuperTuxKart, e todo port com
+   `runtimes/*.squashfs`) só funcionam sem `--unshare-user`.
+2. Se a decisão for **manter** o user namespace, o caminho é o oposto: o
+   `giochi-ports` **monta os squashfs antes** de entrar no sandbox e passa por
+   `--ro-bind`. Isso mantém o isolamento e ainda dá ao port o que ele quer —
+   mais trabalho, e mais correto.
+3. Em qualquer dos dois, `pm_finish`/`systemctl` também não existem aqui
+   (`line 66: systemctl: command not found`); o `funcs.txt` deles já trata
+   ausência, mas o log fica sujo.
+
+### Do lado do app
+
+Nada a fazer até a decisão: o cartão do port chama `giochi-ports --rodar`, que é
+quem monta o `bwrap`. Qualquer contorno aqui seria uma segunda implementação do
+sandbox — a lição do §1.1 do `AGENTS.md`.

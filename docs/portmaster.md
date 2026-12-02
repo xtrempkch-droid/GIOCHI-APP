@@ -944,3 +944,93 @@ GUI.
 Com a rede boa, ele responde **NÃO ALCANÇA**: o `nc -z` do busybox não existe
 (#15). A sonda do launcher (`docs/retroarch.md`) e a do `href` acima medem por
 Python e acertam — a diferença entre as duas é justamente a que importa.
+
+## 7.8 "O jogo instala mas não abre" — três causas, medidas
+
+Relato do dono (02/12/2026): *"o jogo instala mas nao abre testei alguns"*. Com a
+lista de 1526 ports funcionando e o relógio certo, instalei quatro e testei cada
+um. São **três** defeitos diferentes, e só um é nosso.
+
+| Port | O que ele pede | O que acontece | Causa |
+| --- | --- | --- | --- |
+| **Bloboats** | ELF nativo + gl4es | **abre** — `LIBGL: Current folder is /user/ports/bloboats` | — |
+| **Dust Racing 2D** | Qt6 + OpenAL + runtime | `mount: permission denied` **e** `libopenal.so.1: not found` | sandbox **+** imagem |
+| **Mythos** | Godot (`frt` squashfs) | `mount: permission denied` → `frt_3.2.3: command not found` | sandbox |
+| **SuperTuxKart** | idem | idem | sandbox |
+
+### 1. O sandbox não deixa `mount` (é de todos, e é do sistema)
+
+`/usr/bin/giochi-ports:487` monta:
+
+```sh
+BW_BASE="… --unshare-all --share-net --die-with-parent --new-session"
+```
+
+`--unshare-all` inclui **`--unshare-user`**, e dentro de um user namespace não
+há `CAP_SYS_ADMIN` para `mount`. Medido, lado a lado, no mesmo aparelho:
+
+```console
+$ bwrap … --unshare-all …        mount -t squashfs …/frt_3.2.3.squashfs /tmp/x
+mount: permission denied (are you root?)
+
+$ bwrap … --unshare-pid --unshare-ipc --unshare-uts … \
+                                 mount -t squashfs …/frt_3.2.3.squashfs /tmp/x
+frt_3.2.3
+MOUNT_OK
+```
+
+Quase todo port não-trivial monta um squashfs de runtime — é como o PortMaster
+entrega engine (Godot, Qt6, LÖVE). **Sem `mount`, metade do catálogo não abre.**
+
+A decisão é de segurança e é do sistema: perder o user namespace deixa de ser
+root *de um namespace descartável*, mas o rootfs continua somente-leitura. A
+alternativa que mantém o isolamento é o wrapper montar antes e passar por
+`--ro-bind`. Está aberto como pedido 16 →
+[`GIOCHI-SYSTEM#17`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/17).
+
+### 2. Faltam bibliotecas na imagem (é nosso, e é da imagem)
+
+O binário do Dust Racing pede, e a imagem não tem:
+
+```console
+$ ldd dustrac-game.aarch64 | grep "not found"
+libopenal.so.1      → not found
+libQt6OpenGL.so.6   → not found
+libQt6Sql.so.6      → not found
+libQt6Xml.so.6      → not found
+libQt6Gui.so.6      → not found
+```
+
+O runtime **está** no disco (`qt6-eglfs-6.6.3.squashfs`, 40 MB, baixado pelo
+próprio PortMaster) — mas montá-lo é justamente o que o item 1 impede. E mesmo
+com ele montado, `libopenal.so.1` não vem de runtime nenhum: é do sistema.
+
+Bloboats abriu porque usa OpenGL pelo gl4es que **ele mesmo traz** — é a
+diferença entre port autossuficiente e port que espera a CFW.
+
+### 3. O `libs/runtimes/` do pacote não é o diretório de runtimes
+
+O log do Bloboats mostra:
+
+```text
+/roms/ports/PortMaster/runtimes/love_11.5/love.aarch64: error while loading
+  shared libraries: libopenal.so.1: cannot open shared object file
+```
+
+Havia um `love_11.5/` **extraído** em `PortMaster/runtimes/` desde a instalação
+do pacote, e ele nunca funcionou. O diretório correto é `PortMaster/libs/` (é lá
+que `hm_runtimes.py` monta os `.squashfs`, e que o `--autoinstalar` põe os
+nossos). O `runtimes/` do pacote é resto de uma entrega antiga.
+
+### O que dá para usar hoje
+
+```text
+funciona:      port com ELF nativo e GL próprio (Bloboats)
+não funciona:  port que monta squashfs (Mythos, SuperTuxKart, Dust Racing)
+               — depende do pedido 16
+não funciona:  port que linka Qt6/OpenAL — depende da imagem E do pedido 16
+```
+
+Ou seja: **não é o launcher, não é o cartão, não é a instalação**. Os três
+funcionam — o cartão foi criado, o `giochi-ports` liberou o DRM, e o jogo
+começou a subir. O que para é o primeiro passo *dentro* do sandbox.
