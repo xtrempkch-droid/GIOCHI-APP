@@ -57,9 +57,41 @@ falha()  { FALHAS=$((FALHAS + 1)); printf '%sFALHA%s %s\n' "$VERMELHO" "$ZERA" "
 aviso()  { printf '%saviso%s %s\n'    "$AMARELO" "$ZERA" "$*"; }
 titulo() { printf '\n%s%s%s\n'         "$NEGRITO" "$*" "$ZERA"; }
 
-[ -x "$BIN" ] || { falha "sem binário em $BIN — rode (cd app/device/launcher-star-dust && cargo build --release)"; exit 1; }
-if [ ! -x "$PRODUCAO" ]; then
-  falha "sem o launcher de produção em $PRODUCAO — rode (cd app/device/launcher && cargo build --release)"
+# Escolhe o binário mais recente entre `release` e `debug`.
+#
+# Antes daqui o caminho era `target/release` fixo, e o script comparava **um
+# binário de 15/11** em 02/12/2026: o Star Dust não compilava desde a divisão do
+# `views.rs` e este script dizia "camada de efeitos verificada". Um binário velho
+# que passa é pior que um teste que falha — ele atesta o que ninguém construiu.
+mais_recente() {
+  local melhor="" m="" atual
+  for atual in "$@"; do
+    [ -x "$atual" ] || continue
+    if [ -z "$melhor" ] || [ "$atual" -nt "$melhor" ]; then melhor="$atual"; fi
+  done
+  printf '%s' "$melhor"
+}
+BIN="$(mais_recente "$APP/target/release/giochi-launcher-star-dust" "$APP/target/debug/giochi-launcher-star-dust")"
+PRODUCAO="$(mais_recente "$RAIZ/app/device/launcher/target/release/giochi-launcher" "$RAIZ/app/device/launcher/target/debug/giochi-launcher")"
+
+[ -n "$BIN" ] || { falha "sem binário do Star Dust — rode (cd app/device/launcher-star-dust && cargo build)"; exit 1; }
+[ -n "$PRODUCAO" ] || { falha "sem o launcher de produção — rode (cd app/device/launcher && cargo build)"; exit 1; }
+
+# Fonte mais nova que o binário é medição inválida, e **falha** aqui: o sintoma
+# que esta checagem existe para impedir é um OK falso, não um número torto.
+desatualizado() { # <bin> <dir-de-fontes...>
+  local bin="$1"; shift
+  local dir novo
+  for dir in "$@"; do
+    novo="$(find "$dir" -name '*.rs' -not -path '*/target/*' -newer "$bin" -print -quit 2>/dev/null)"
+    [ -n "$novo" ] && { printf '%s' "$novo"; return 0; }
+  done
+  return 1
+}
+if novo="$(desatualizado "$BIN" "$APP/crates" "$RAIZ/app/device/launcher/crates")"; then
+  falha "fontes mais novas que o binário, e ele não foi reconstruído: ${novo#$RAIZ/}"
+  echo "      o Star Dust inclui o código do launcher por \`#[path]\`, então mudar" >&2
+  echo "      um dos dois exige reconstruir: (cd app/device/launcher-star-dust && cargo build)" >&2
   exit 1
 fi
 
@@ -81,14 +113,31 @@ desenhar() { # <destino> [flags extras...]
     }
 }
 
+# Conta pixels diferentes — **lendo o cabeçalho**, não supondo o formato.
+#
+# A versão anterior andava de 3 em 3 bytes a partir do offset 54, o que só vale
+# para BMP de 24 bpp. O `--dump-frame` grava **32 bpp** (medido: cabeçalho diz
+# `1 32`), então o passo caía no meio dos pixels e a contagem virava ficção: dois
+# arquivos **idênticos** (`cmp` igual) davam 372.146 "pixels diferentes", e o
+# teste reprovava um desenho correto. §13 já tinha a armadilha do BMP de 32 bpp;
+# esta era a segunda cópia da mesma conta, e errada.
 diferentes() {
   node -e '
     const fs = require("fs");
     const [a, b] = process.argv.slice(1).map(f => fs.readFileSync(f));
     if (a.length !== b.length) { console.log(-1); process.exit(0); }
+    const bpp  = a.readUInt16LE(28);
+    const w    = a.readInt32LE(18);
+    const h    = Math.abs(a.readInt32LE(22));
+    const off  = a.readUInt32LE(10);
+    const passo = bpp / 8;
+    const linha = Math.floor((bpp * w + 31) / 32) * 4;
     let n = 0;
-    for (let i = 54; i + 2 < a.length; i += 3) {
-      if (Math.abs(a[i]-b[i]) + Math.abs(a[i+1]-b[i+1]) + Math.abs(a[i+2]-b[i+2]) > 12) n++;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = off + y * linha + x * passo;
+        if (Math.abs(a[i]-b[i]) + Math.abs(a[i+1]-b[i+1]) + Math.abs(a[i+2]-b[i+2]) > 12) n++;
+      }
     }
     console.log(n);
   ' "$1" "$2"
@@ -122,7 +171,7 @@ fi
 # A prova de que o clone não regrediu. Não é "parecido": é byte a byte, com
 # relógio, bateria e temperatura congelados nos dois lados.
 SDL_VIDEODRIVER=dummy "$PRODUCAO" --tamanho "$TAMANHO" ${ROTACAO:+--rotacao "$ROTACAO"} \
-  --demo --dump-frame "$TMP/producao.bmp" >"$TMP/log-prod" 2>&1 \
+  --demo --idioma en --dump-frame "$TMP/producao.bmp" >"$TMP/log-prod" 2>&1 \
   || { falha "o launcher de produção não gerou quadro"; sed 's/^/  /' "$TMP/log-prod"; }
 if cmp -s "$TMP/producao.bmp" "$TMP/sem.bmp"; then
   ok "com --sem-efeitos o quadro é IDÊNTICO ao do launcher de produção"
@@ -146,7 +195,7 @@ fi
 titulo "efeito por efeito"
 for efeito in vinheta scanlines varredura brasas brilho halo rastro borda; do
   GIOCHI_EFEITOS_SO="$efeito" SDL_VIDEODRIVER=dummy "$BIN" --tamanho "$TAMANHO" \
-    ${ROTACAO:+--rotacao "$ROTACAO"} --demo --dump-frame "$TMP/e.bmp" >/dev/null 2>&1
+    ${ROTACAO:+--rotacao "$ROTACAO"} --demo --idioma en --dump-frame "$TMP/e.bmp" >/dev/null 2>&1
   n=$(diferentes "$TMP/sem.bmp" "$TMP/e.bmp")
   # `rastro` só aparece depois de um comando: isolado e sem `--teclas` ele
   # legitimamente não muda nada, e exigir pixels dele num quadro parado seria
@@ -164,7 +213,7 @@ done
 
 # ── 6. o rastro aparece quando há comando ───────────────────
 GIOCHI_EFEITOS_SO=rastro SDL_VIDEODRIVER=dummy "$BIN" --tamanho "$TAMANHO" \
-  ${ROTACAO:+--rotacao "$ROTACAO"} --demo --teclas right,right \
+  ${ROTACAO:+--rotacao "$ROTACAO"} --demo --idioma en --teclas right,right \
   --dump-frame "$TMP/rastro.bmp" >/dev/null 2>&1
 n=$(diferentes "$TMP/sem.bmp" "$TMP/rastro.bmp")
 if [ "$n" -lt 50 ]; then
@@ -178,7 +227,7 @@ fi
 # rajada reagisse a eles, o rastro apareceria sozinho e o efeito perderia o
 # significado — medido antes desta guarda: 20 chamadas num quadro sem tecla.
 GIOCHI_EFEITOS_SO=rastro SDL_VIDEODRIVER=dummy "$BIN" --tamanho "$TAMANHO" \
-  ${ROTACAO:+--rotacao "$ROTACAO"} --demo --dump-frame "$TMP/parado.bmp" >/dev/null 2>&1
+  ${ROTACAO:+--rotacao "$ROTACAO"} --demo --idioma en --dump-frame "$TMP/parado.bmp" >/dev/null 2>&1
 n=$(diferentes "$TMP/sem.bmp" "$TMP/parado.bmp")
 if [ "$n" -gt 50 ]; then
   falha "rastro desenhou $n pixels sem nenhum comando — a rajada está reagindo a telemetria"

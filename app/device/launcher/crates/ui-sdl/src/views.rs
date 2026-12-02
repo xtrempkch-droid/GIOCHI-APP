@@ -171,9 +171,18 @@ impl Layout {
 }
 
 
+// `#[path]` explícito porque este arquivo é **incluído por caminho** no Star
+// Dust (`#[path = ".../views.rs"] mod views;`). Sem o prefixo, o `mod chrome;`
+// seria procurado em `src/chrome.rs` — ao lado do `views.rs` — em vez de em
+// `src/views/chrome.rs`, e o Star Dust deixaria de compilar. O caminho é
+// relativo ao diretório **deste** arquivo nos dois casos.
+#[path = "views/chrome.rs"]
 mod chrome;
+#[path = "views/overlays.rs"]
 mod overlays;
+#[path = "views/semfio.rs"]
 mod semfio;
+#[path = "views/telas.rs"]
 mod telas;
 
 pub(crate) use chrome::*;
