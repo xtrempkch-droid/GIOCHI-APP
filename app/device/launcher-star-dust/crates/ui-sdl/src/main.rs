@@ -90,6 +90,21 @@ mod system;
 mod theme;
 #[path = "../../../../launcher/crates/ui-sdl/src/volume.rs"]
 mod volume;
+// Os mesmos três módulos do launcher de produção, por `#[path]`.
+//
+// Antes eram **cópias**: `avulsos`/`apoio`/`cenarios` não existiam aqui e o
+// `main` carregava as 10 funções de diagnóstico, o preparo da janela e os
+// estados de demonstração — 880 linhas de diferença contra o original, das
+// quais ~20 eram de efeito e o resto era a cópia tendo ficado para trás. Um
+// comando novo no launcher nunca chegava aqui, e o jeito de descobrir era a
+// mão, no aparelho.
+#[path = "../../../../launcher/crates/ui-sdl/src/avulsos.rs"]
+mod avulsos;
+#[path = "../../../../launcher/crates/ui-sdl/src/apoio.rs"]
+mod apoio;
+#[path = "../../../../launcher/crates/ui-sdl/src/cenarios.rs"]
+mod cenarios;
+
 #[path = "../../../../launcher/crates/ui-sdl/src/views.rs"]
 mod views;
 
@@ -105,7 +120,10 @@ mod efeitos;
 
 use std::time::{Duration, Instant};
 
-use giochi_launcher_core::{App as AppEntry, Game, State};
+use giochi_launcher_core::State;
+
+use apoio::*;
+use cenarios::*;
 
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -188,60 +206,15 @@ fn main() -> Result<(), String> {
     };
     let forcar_boas_vindas = args.iter().any(|a| a == "--boas-vindas");
 
-    // `--catalogo-adicionar <dir>`: põe um app instalado no índice do aparelho.
-    //
-    // Existe para o aparelho se catalogar **sozinho**, sem Node e sem PC. O
-    // caminho natural num portátil é copiar o `.giochi` para o cartão e instalar
-    // ali; exigir SSH + Node para o cartão aparecer na tela tornaria o cartão
-    // inútil.
-    //
-    // Grava em arquivo temporário e move: um corte de energia no meio da escrita
-    // deixaria JSON truncado no lugar do catálogo, e o launcher leria lixo.
-    if let Some(i) = args.iter().position(|a| a == "--catalogo-adicionar") {
-        let dir = args
-            .get(i + 1)
-            .ok_or("--catalogo-adicionar precisa da pasta do app")?;
-        let caminho_meta = std::path::Path::new(dir).join("metadata.json");
-        let texto_meta = std::fs::read_to_string(&caminho_meta)
-            .map_err(|e| format!("{}: {e}", caminho_meta.display()))?;
-        let meta: serde_json::Value =
-            serde_json::from_str(&texto_meta).map_err(|e| format!("metadata inválido: {e}"))?;
-
-        let caminho_indice = catalogo::caminho();
-        let atual = std::fs::read_to_string(&caminho_indice).unwrap_or_else(|_| {
-            // Catálogo ausente não é erro: é o primeiro app do aparelho.
-            r#"{"schemaVersion":1,"apps":[]}"#.to_string()
-        });
-
-        let novo = catalogo::adicionar_ao_indice(&atual, dir, &meta)?;
-        let temporario = caminho_indice.with_extension("json.novo");
-        std::fs::write(&temporario, novo)
-            .map_err(|e| format!("{}: {e}", temporario.display()))?;
-        std::fs::rename(&temporario, &caminho_indice)
-            .map_err(|e| format!("não consegui mover para {}: {e}", caminho_indice.display()))?;
-
-        let quantos = serde_json::from_str::<serde_json::Value>(
-            &std::fs::read_to_string(&caminho_indice).unwrap_or_default(),
-        )
-        .ok()
-        .and_then(|v| v.get("apps").and_then(|a| a.as_array()).map(|a| a.len()))
-        .unwrap_or(0);
-        eprintln!("catálogo: {caminho_indice:?} agora com {quantos} app(s)");
+    if avulsos::catalogo_adicionar(&args)? {
         return Ok(());
     }
 
-    // `--simbolos`: imprime o que o tradutor de `buttons.map` entende e sai.
-    //
-    // Serve para verificar o mapa de um aparelho **sem o aparelho**: se o mapa
-    // declara um símbolo que não está nesta lista, o botão é descartado em
-    // silêncio (aconteceu duas vezes, ver AGENTS.md). A lista é a do próprio
-    // tradutor, não uma cópia — `scripts/verificar-mapa.mjs` compara com ela.
-    if args.iter().any(|a| a == "--simbolos") {
-        for simbolo in input_evdev::SIMBOLOS_CONHECIDOS {
-            println!("{simbolo}");
-        }
+
+    if avulsos::simbolos(&args)? {
         return Ok(());
     }
+
 
     // `GIOCHI_GLES`: escolhe o backend de desenho. Três estados, porque antes
     // ela testava só a **presença** da variável (`is_ok()`) e então
@@ -263,181 +236,57 @@ fn main() -> Result<(), String> {
         Err(_) => {} // ausente: deixa o SDL escolher
     }
 
-    // Diagnóstico de campo: prova que o caminho do backlight funciona neste
-    // painel, sem precisar passar pelo menu de energia. A tela pisca de
-    // propósito — é o sinal de que escreveu no sysfs.
-    if args.iter().any(|a| a == "--testar-backlight") {
-        let mut bl = backlight::Backlight::discover();
-        if !bl.disponivel() {
-            eprintln!("nenhum /sys/class/backlight/*/brightness gravável");
-            return Err("sem backlight".into());
-        }
-        println!("apagando o painel por 2 s...");
-        bl.apagar();
-        std::thread::sleep(Duration::from_secs(2));
-        println!("restaurando...");
-        bl.restaurar();
-        println!("ok");
+    if avulsos::testar_backlight(&args)? {
         return Ok(());
     }
 
-    // Exercita exatamente a função que o slider usa, para provar que o caminho
-    // chega ao painel — e que a escolha fica gravada para o `giochi-init`.
-    if let Some(i) = args.iter().position(|a| a == "--brilho") {
-        let pct: u8 = args
-            .get(i + 1)
-            .and_then(|v| v.parse().ok())
-            .ok_or("--brilho precisa de um valor de 0 a 100")?;
-        let mut bl = backlight::Backlight::discover();
-        if !bl.disponivel() {
-            return Err("nenhum /sys/class/backlight/*/brightness gravável".into());
-        }
-        let antes = bl.fracao_atual();
-        bl.definir_fracao(pct);
-        println!(
-            "brilho: {antes:?}% -> {:?}% (pedido {pct}%)",
-            bl.fracao_atual()
-        );
+
+    if avulsos::brilho(&args)? {
         return Ok(());
     }
 
-    // Diagnóstico de volume: usa o mesmo `Volume` que a UI, então prova o
-    // caminho inteiro (descoberta do elemento, faixa do hardware, persistência).
-    if let Some(i) = args.iter().position(|a| a == "--volume") {
-        let pct: u8 = args
-            .get(i + 1)
-            .and_then(|v| v.parse().ok())
-            .ok_or("--volume precisa de um valor de 0 a 100")?;
-        let mut v = volume::Volume::novo(volume::abrir_mixer());
-        if !v.disponivel() {
-            return Err("nenhum mixer ALSA com volume de reprodução".into());
-        }
-        let antes = v.atual();
-        v.definir(pct);
-        println!("volume: {antes}% -> {}% (pedido {pct}%)", v.atual());
+
+    if avulsos::volume(&args)? {
         return Ok(());
     }
 
-    if args.iter().any(|a| a == "--mostrar-volume") {
-        let v = volume::Volume::novo(volume::abrir_mixer());
-        match v.disponivel() {
-            true => println!("volume do mixer: {}%", v.atual()),
-            false => println!("sem mixer com volume de reprodução"),
-        }
+
+    if avulsos::mostrar_volume(&args)? {
         return Ok(());
     }
 
-    // Espião de entrada: responde "o evento chega ao sistema?" separado de
-    // "o app faz algo com ele?". Sem isso, botão mudo não é diagnosticável.
-    if let Some(i) = args.iter().position(|a| a == "--espiar-input") {
-        let segundos: u64 = args
-            .get(i + 1)
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(15);
-        return espiar_input(segundos);
+
+    if avulsos::espiar_input_cmd(&args)? {
+        return Ok(());
     }
 
-    // Diagnóstico que NÃO desliga: mostra o que o device tree declara.
+
+    if avulsos::checar_energia(&args)? {
+        return Ok(());
+    }
+
+
+    if avulsos::fontes(&args, idioma_forcado, &font_path)? {
+        return Ok(());
+    }
+
+
+    // Pastas do contrato em `/user` (issue #8). Antes da sincronização de
+    // ports, que escreve em `/user/apps`: criar depois deixaria o primeiro
+    // port da imagem antiga sem cartão.
     //
-    // Não é veredito sobre o `poweroff`: no X55 a propriedade não existe e o
-    // aparelho desliga normalmente (medido). Serve para comparar aparelhos e
-    // perceber mudança no device tree.
-    if args.iter().any(|a| a == "--checar-energia") {
-        let declarado = system::declaracao_de_energia();
-        println!(
-            "system-power-controller no device tree: {}",
-            if declarado { "declarado" } else { "ausente" }
-        );
-        println!();
-        println!("isto é informação, não veredito: no X55 a propriedade é ausente");
-        println!("e `poweroff` desliga o aparelho de verdade (medido em 03/11/2026).");
-        println!("para saber se desliga, o caminho é desligar.");
+    // Faltava aqui. O launcher de produção cria as sete pastas de
+    // `deteccao::PASTAS_DO_CONTRATO` na abertura desde a issue #8; o Star Dust,
+    // que é a mesma base por `#[path]`, **não** — a chamada vivia no `main` do
+    // outro app e este `main` é próprio. Se ele for o shell da imagem (é o que
+    // o comentário do `portmaster` admite), o primeiro port instalado ficaria
+    // sem lugar para o cartão.
+    garantir_pastas_do_usuario();
+
+    if avulsos::sincronizar_ports(&args)? {
         return Ok(());
     }
 
-    // `--fontes` sai **antes** de pedir um dispositivo de vídeo.
-    //
-    // É um diagnóstico para rodar por SSH num aparelho sem tela: a primeira
-    // versão imprimia depois de `video.window(...)`, e no R35S em 15/11/2026 o
-    // comando respondeu `Error: "No available video device"` — a ferramenta que
-    // responde "por que o chinês sai como quadradinhos?" recusava-se a rodar
-    // justamente onde a pergunta aparece. Mesma família do `--tamanho` que não
-    // conferia o drawable (§13): a ferramenta medindo a intenção.
-    if args.iter().any(|a| a == "--fontes") {
-        let idioma = idioma_forcado
-            .or_else(crate::preferencias::carregar_idioma)
-            .unwrap_or(giochi_launcher_core::idioma::Idioma::PADRAO);
-        let cadeia = draw::cadeia_de_fontes(idioma, &font_path);
-        println!("idioma: {} ({})", idioma.nome(), idioma.codigo());
-        println!(
-            "escritas deste idioma: {}",
-            idioma.fontes().join(", ")
-        );
-        println!("cadeia resolvida neste aparelho:");
-        for (i, caminho) in cadeia.iter().enumerate() {
-            let existe = std::path::Path::new(caminho).exists();
-            println!(
-                "  {i}: {caminho}{}",
-                if existe { "" } else { "   [NÃO EXISTE]" }
-            );
-        }
-        // O veredito é **medido**, e não deduzido do tamanho da lista: a
-        // primeira versão dizia "sem fonte" para o português porque a cadeia
-        // tinha um elemento, e a escrita latina está no DejaVu. Ver
-        // `draw::cobertura_da_fonte`.
-        let amostra = idioma.amostra();
-        let mut melhor: Option<(usize, usize, &str)> = None;
-        for caminho in &cadeia {
-            if let Some((cobertos, total)) = draw::cobertura_da_fonte(caminho, amostra) {
-                // `map_or` e não `is_none_or`: este último é 1.82 e o MSRV do
-                // workspace é 1.75. Clippy com `-D warnings` reprova a diferença.
-                if melhor.map_or(true, |(c, _, _)| cobertos > c) {
-                    melhor = Some((cobertos, total, caminho));
-                }
-                if cobertos == total {
-                    break;
-                }
-            }
-        }
-        println!("amostra da escrita: {amostra:?}");
-        match melhor {
-            Some((cobertos, total, fonte)) => {
-                println!(
-                    "veredito: {cobertos}/{total} caractere(s) cobertos por {fonte}"
-                );
-                if cobertos < total {
-                    println!(
-                        "          o texto deste idioma sai com glifo faltando — \
-                         instale a fonte da escrita (docs/idiomas.md)"
-                    );
-                }
-            }
-            None => println!(
-                "veredito: não consegui abrir nenhuma fonte da cadeia; \
-                 nada de texto será desenhado"
-            ),
-        }
-        return Ok(());
-    }
-
-    // Ports do PortMaster: o mesmo caminho do launcher de produção, pelo
-    // `#[path]`. Se o Star Dust for o shell da imagem, um port instalado pela
-    // GUI do PortMaster tem de aparecer na aba Apps — e a divergência entre os
-    // dois seria invisível até alguém instalar um port.
-    if args.iter().any(|a| a == "--sincronizar-ports") {
-        let relatorio = portmaster::sincronizar(&portmaster::raiz_ports(), &portmaster::raiz_apps());
-        for aviso in &relatorio.avisos {
-            println!("aviso: {aviso}");
-        }
-        match relatorio.resumo() {
-            Some(linha) => println!("{linha}"),
-            None => println!(
-                "ports: {} não existe — nada a sincronizar (é o caso do PC)",
-                portmaster::raiz_ports().display()
-            ),
-        }
-        return Ok(());
-    }
 
     let sdl = sdl2::init()?;
     let video = sdl.video()?;
@@ -745,20 +594,16 @@ fn main() -> Result<(), String> {
     // Escreve em `state.lancar`, que é exatamente o campo que o reducer do
     // botão "Jogar" preenche — então o teste percorre o mesmo código, não uma
     // cópia dele.
+    // Mesma função do launcher de produção, e não uma cópia dela.
+    //
+    // A cópia parou em `Pedido::jogo(id)`, que só carrega o índice — e os dois
+    // índices (jogo e app) valem 0 ao mesmo tempo, então "--lancar 0" abria o
+    // item errado. O original ganhou `tipo` e o prefixo `app:`/`jogo:`; aqui a
+    // versão antiga sobreviveu porque o `main` era outro arquivo.
     if let Some(i) = args.iter().position(|a| a == "--lancar") {
         let pedido = args.get(i + 1).ok_or("--lancar precisa de id ou slug")?;
-        let id = pedido
-            .parse::<u32>()
-            .ok()
-            .filter(|id| (*id as usize) < state.games.len())
-            .or_else(|| {
-                catalogo.as_ref().and_then(|c| {
-                    c.alvos.iter().position(|a| &a.slug == pedido).map(|p| p as u32)
-                })
-            })
-            .ok_or_else(|| format!("--lancar: app desconhecido: {pedido}"))?;
-        state.lancar = Some(giochi_launcher_core::Pedido::jogo(id));
-        eprintln!("--lancar: pedido de lançamento para o app {id} ({pedido})");
+        state.lancar = Some(interpretar_pedido(pedido, &state, catalogo.as_ref())?);
+        eprintln!("--lancar: pedido de lançamento para {pedido}");
     }
 
     // Entrada por evdev: o SDL fica só com a janela e o desenho.
@@ -1032,361 +877,4 @@ fn main() -> Result<(), String> {
     }
 
     Ok(())
-}
-
-/// Lê `/dev/input/event*` cru e imprime cada `EV_KEY`, com nome do dispositivo.
-///
-/// Não usa o mapa nem o `EvdevInput`: o objetivo é justamente ver o que o kernel
-/// entrega, antes de qualquer tradução do app.
-fn espiar_input(segundos: u64) -> Result<(), String> {
-    use std::time::{Duration, Instant};
-
-    let dir = std::path::Path::new("/dev/input");
-    let entradas = std::fs::read_dir(dir).map_err(|e| format!("{dir:?}: {e}"))?;
-
-    let mut dispositivos = Vec::new();
-    for entrada in entradas.flatten() {
-        let caminho = entrada.path();
-        let nome_arquivo = caminho.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        if !nome_arquivo.starts_with("event") {
-            continue;
-        }
-        let nome = std::fs::read_to_string(
-            std::path::Path::new("/sys/class/input")
-                .join(nome_arquivo)
-                .join("device/name"),
-        )
-        .map(|t| t.trim().to_string())
-        .unwrap_or_else(|_| "?".into());
-
-        match std::fs::File::open(&caminho) {
-            Ok(f) => dispositivos.push((caminho, nome, f)),
-            Err(e) => eprintln!("nao consegui abrir {}: {e}", caminho.display()),
-        }
-    }
-
-    if dispositivos.is_empty() {
-        return Err("nenhum /dev/input/event* legível".into());
-    }
-
-    println!(
-        "espiando {} dispositivo(s) por {segundos}s — pressione os botões agora",
-        dispositivos.len()
-    );
-    for (caminho, nome, _) in &dispositivos {
-        println!("  {} [{nome}]", caminho.display());
-    }
-
-    // `read` bloqueante numa thread por dispositivo, com timeout por quadro.
-    let (tx, rx) = std::sync::mpsc::channel();
-    for (_caminho, nome, arquivo) in dispositivos {
-        let tx = tx.clone();
-        std::thread::spawn(move || {
-            use std::io::Read;
-            let mut arquivo = arquivo;
-            // 24 bytes = `struct input_event` em 64 bits (timeval 16 + 3 u16 + pad).
-            let mut buf = [0u8; 24];
-            // `while let` em vez de `loop`+`match`: a única saída é a falha de
-            // leitura (o dispositivo sumiu), e o `break` implícito diz isso
-            // sem precisar de um braço que só serve para sair.
-            while arquivo.read_exact(&mut buf).is_ok() {
-                let tipo = u16::from_ne_bytes([buf[16], buf[17]]);
-                let codigo = u16::from_ne_bytes([buf[18], buf[19]]);
-                let valor = i32::from_ne_bytes([buf[20], buf[21], buf[22], buf[23]]);
-                // EV_KEY = 1. Ignora autorepeat (2) para não inundar.
-                if tipo == 1 && valor != 2 {
-                    let _ = tx.send((nome.clone(), codigo, valor));
-                }
-            }
-        });
-    }
-
-    let limite = Instant::now() + Duration::from_secs(segundos);
-    let mut vistos = 0u32;
-    while Instant::now() < limite {
-        match rx.recv_timeout(Duration::from_millis(200)) {
-            Ok((nome, codigo, valor)) => {
-                let acao = if valor == 1 { "DOWN" } else { "UP  " };
-                let apelido = nome_de_tecla(codigo);
-                println!("{acao} codigo={codigo:<4} {apelido:<16} [{nome}]");
-                vistos += 1;
-            }
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-            Err(_) => break,
-        }
-    }
-
-    println!("--- {vistos} evento(s) ---");
-    if vistos == 0 {
-        println!("nada chegou: o problema é antes do app (driver, DTS ou botão)");
-    }
-    Ok(())
-}
-
-/// Nome legível das teclas que interessam ao diagnóstico.
-fn nome_de_tecla(codigo: u16) -> &'static str {
-    match codigo {
-        114 => "KEY_VOLUMEDOWN",
-        115 => "KEY_VOLUMEUP",
-        116 => "KEY_POWER",
-        102 => "KEY_HOME",
-        0x220 => "BTN_DPAD_UP",
-        0x221 => "BTN_DPAD_DOWN",
-        0x222 => "BTN_DPAD_LEFT",
-        0x223 => "BTN_DPAD_RIGHT",
-        0x130 => "BTN_SOUTH(A)",
-        0x131 => "BTN_EAST(B)",
-        0x133 => "BTN_NORTH(X)",
-        0x134 => "BTN_WEST(Y)",
-        0x136 => "BTN_TL(L)",
-        0x137 => "BTN_TR(R)",
-        0x13a => "BTN_SELECT",
-        0x13b => "BTN_START",
-        0x13c => "BTN_MODE",
-        _ => "?",
-    }
-}
-
-/// Cria janela e painter. Existe como função porque isso acontece **duas
-/// vezes**: na abertura e a cada volta de um jogo.
-fn criar_painter(
-    video: &sdl2::VideoSubsystem,
-    largura: u32,
-    altura: u32,
-    fullscreen: bool,
-    fontes: &[String],
-) -> Result<draw::Painter, String> {
-    let mut builder = video.window("Giochi Launcher", largura, altura);
-    if fullscreen {
-        builder.fullscreen_desktop();
-    }
-    let window = builder
-        .position_centered()
-        .resizable()
-        .build()
-        .map_err(|e| format!("janela: {e}"))?;
-    draw::Painter::new(window, fontes)
-}
-
-/// Registra no log o par painel × projeto.
-///
-/// O projeto acompanha o painel (ver `draw::projecao`): a escala é sempre 1,0 e
-/// o layout é que se adapta. Registrar o par evita confundir "projeto menor" com
-/// bug de desenho.
-///
-/// O painel vem do `Painter`, não do tamanho pedido: sob `kmsdrm` o SDL ignora o
-/// pedido e usa o modo do conector, e anunciar o pedido produzia
-/// "output 1280x720 desenha em projeto 640x480" — três números que se
-/// contradizem na mesma linha.
-fn informar_projecao(painter: &draw::Painter) {
-    let (dw, dh) = painter.logical_size();
-    if (dw, dh) == (draw::DESIGN_W as u32, draw::DESIGN_H as u32) {
-        return;
-    }
-    let m = views::Moldura::de(painter);
-    let (ow, oh) = painter.painel();
-    eprintln!(
-        "output {ow}x{oh} desenha em projeto {dw}x{dh} \
-         (escala 1,0; densidade {:.2}{})",
-        m.k,
-        if m.compacto { ", compacta" } else { "" }
-    );
-}
-
-fn default_font() -> String {
-    // A lista vive em `draw::CANDIDATOS_FONTE` porque o aviso de fonte não
-    // carregada precisa imprimi-la. Duas listas divergiriam na primeira
-    // correção — e a divergência apareceria como "fonte não encontrada" com o
-    // arquivo no lugar certo.
-    for candidate in draw::CANDIDATOS_FONTE {
-        if std::path::Path::new(candidate).exists() {
-            return candidate.to_string();
-        }
-    }
-    // Caminho que provavelmente não existe: o desenho continua, só sem texto,
-    // e o aviso aparece uma vez no console, com a lista dos caminhos tentados.
-    draw::CANDIDATOS_FONTE[0].to_string()
-}
-
-/// Leva o estado a uma tela nomeada, para `--tela` poder fotografá-la.
-///
-/// Os nomes são os das telas que existem, não invenção: cada valor precisa ter
-/// um `match` em `app::render`. Um nome desconhecido falha com a lista, em vez
-/// de desenhar a Home e fingir que atendeu.
-fn abrir_tela(state: &mut State, nome: &str) -> Result<(), String> {
-    use giochi_launcher_core::{Overlay, Screen, Tab};
-    // Toda tela é fotografada em `Screen::Running`: é o único estado em que o
-    // laço de `--dump-frame` grava.
-    state.screen = Screen::Running;
-    match nome {
-        "home" => state.tab = Tab::Home,
-        "biblioteca" | "library" => state.tab = Tab::Library,
-        "apps" => state.tab = Tab::Apps,
-        "ajustes" | "settings" => state.tab = Tab::Settings,
-        "busca" | "search" => {
-            state.tab = Tab::Home;
-            state.search_query = "spa".into();
-            state.overlays.push(Overlay::Search);
-        }
-        "rapido" | "quicksettings" => {
-            state.tab = Tab::Home;
-            state.overlays.push(Overlay::QuickSettings);
-        }
-        "detalhe" | "gamedetail" => {
-            state.tab = Tab::Home;
-            state.selected_game = Some(0);
-            state.overlays.push(Overlay::GameDetail);
-        }
-        "energia" | "power" => {
-            state.tab = Tab::Home;
-            state.overlays.push(Overlay::PowerPopup);
-        }
-        "sono" | "sleeping" => state.screen = Screen::Sleeping,
-        // Tela de escolha de idioma. Entra por aqui **e** por `--boas-vindas`:
-        // a chave força a tela em qualquer estado, o nome permite fotografá-la
-        // junto das outras com `--tela`.
-        "idiomas" | "welcome" | "boas-vindas" => {
-            state.idioma_definido = false;
-            state.overlays.push(Overlay::BoasVindas);
-            state.focus = giochi_launcher_core::focus::Focus::at(
-                giochi_launcher_core::Zone::IdiomaLista,
-                state.settings.idioma.indice(),
-            );
-        }
-        // Telas de rede. Vêm com dados de exemplo porque a lista vazia esconde
-        // justamente o que interessa conferir: truncamento de SSID longo,
-        // muitas redes empilhadas, senha comprida demais para o campo.
-        "wifi" => {
-            state.tab = giochi_launcher_core::Tab::Settings;
-            state.settings_category = 2;
-            state.sem_fio = exemplo_redes();
-            state.overlays.push(Overlay::WifiList);
-        }
-        "senha" | "wifisenha" => {
-            state.tab = giochi_launcher_core::Tab::Settings;
-            state.settings_category = 2;
-            state.sem_fio = exemplo_redes();
-            state.sem_fio.alvo = Some("Kill.exe".into());
-            state.sem_fio.senha = "senha-de-exemplo".into();
-            state.overlays.push(Overlay::WifiPassword);
-        }
-        "bluetooth" | "bt" => {
-            state.tab = giochi_launcher_core::Tab::Settings;
-            state.settings_category = 2;
-            state.sem_fio = exemplo_redes();
-            state.overlays.push(Overlay::BtList);
-        }
-        outro => {
-            return Err(format!(
-                "tela desconhecida: {outro}\n\
-                 use: home, biblioteca, apps, ajustes, busca, rapido, detalhe, \
-                 energia, sono, idiomas, wifi, senha, bluetooth"
-            ))
-        }
-    }
-    Ok(())
-}
-
-/// Nome de zona aceito em `--foco`.
-///
-/// A lista é explícita, não um `Debug` parseado: renomear uma variante não deve
-/// mudar em silêncio o que os scripts de verificação pedem.
-fn zona_com_nome(nome: &str) -> Option<giochi_launcher_core::Zone> {
-    use giochi_launcher_core::Zone;
-    Some(match nome.to_ascii_lowercase().as_str() {
-        "home" | "carrossel" => Zone::HomeCarousel,
-        "filtros" => Zone::LibraryFilters,
-        "biblioteca" | "grade" => Zone::LibraryGrid,
-        "apps" => Zone::AppsGrid,
-        "categorias" => Zone::SettingsSidebar,
-        "ajustes" | "conteudo" => Zone::SettingsContent,
-        "wifi" => Zone::WifiNetworks,
-        "senha" => Zone::PasswordKeys,
-        "bluetooth" | "bt" => Zone::BtDevices,
-        "teclado" => Zone::SearchKeyboard,
-        "resultados" => Zone::SearchResults,
-        "rapido" => Zone::QuickSettings,
-        "detalhe" => Zone::GameDetailActions,
-        "energia" => Zone::PowerActions,
-        _ => return None,
-    })
-}
-
-/// Redes e aparelhos de exemplo para fotografar as telas sem hardware.
-///
-/// Os nomes vêm de uma varredura real do X55 (06/11/2026) — inclusive um SSID
-/// longo, que é o que testa o truncamento, e uma rede sem nome.
-fn exemplo_redes() -> giochi_launcher_core::SemFio {
-    use giochi_launcher_core::{DispositivoBt, Rede, SemFio};
-    SemFio {
-        redes: vec![
-            Rede {
-                ssid: "Kill.exe".into(),
-                sinal: 100,
-                protegida: true,
-                salva: true,
-            },
-            Rede {
-                ssid: "ISABELA_2.4GHz".into(),
-                sinal: 74,
-                protegida: true,
-                salva: false,
-            },
-            Rede {
-                ssid: "ORLEANS".into(),
-                sinal: 60,
-                protegida: true,
-                salva: false,
-            },
-            Rede {
-                ssid: "Cafe Aberto Sem Senha".into(),
-                sinal: 48,
-                protegida: false,
-                salva: false,
-            },
-        ],
-        conectado: Some("Kill.exe".into()),
-        dispositivos: vec![
-            DispositivoBt {
-                mac: "AC:12:2F:34:56:78".into(),
-                nome: "Controle Sem Fio".into(),
-                pareado: true,
-            },
-            DispositivoBt {
-                mac: "52:79:B8:05:84:F2".into(),
-                nome: "aparelho sem nome".into(),
-                pareado: false,
-            },
-        ],
-        ..SemFio::default()
-    }
-}
-
-/// Catálogo de demonstração.
-///
-/// São os quatro jogos que existem no projeto — o protótipo listava títulos
-/// comerciais que não estão no catálogo. A leitura real virá de
-/// `apps.json` + `/apps` no aparelho.
-fn demo_games() -> Vec<Game> {
-    // Os anos são os do protótipo (`launcher.html`): eles existem como dado do
-    // jogo, não como decoração — é o que aparece no cartão e na ficha.
-    vec![
-        Game::new(0, "Arcade Volleyball", "Esporte", 0.0, "nunca", true).com_ano(1988),
-        Game::new(1, "Colossal Cave Adventure", "Aventura", 0.0, "nunca", false).com_ano(1976),
-        Game::new(2, "Spacewar", "Ação", 0.0, "nunca", true).com_ano(1962),
-        Game::new(3, "Shattered Pixel Dungeon", "Roguelike", 0.0, "nunca", false).com_ano(2014),
-    ]
-}
-
-fn demo_apps() -> Vec<AppEntry> {
-    vec![
-        AppEntry::new("music", "Música", "music", "Mídia"),
-        AppEntry::new("retro", "RetroArch", "retro", "Emulador"),
-        AppEntry::new("files", "Arquivos", "files", "Sistema"),
-        AppEntry::new("term", "Terminal", "term", "Avançado"),
-        AppEntry::new("browse", "Navegador", "browse", "Internet"),
-        AppEntry::new("shots", "Capturas", "camera", "Mídia"),
-        AppEntry::new("store", "Loja", "cart", "Sistema"),
-        AppEntry::new("sync", "Sincronizar", "sync", "Nuvem"),
-    ]
 }
