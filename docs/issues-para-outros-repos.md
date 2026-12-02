@@ -1702,3 +1702,40 @@ nível de isolamento do projeto.
 Nada a fazer até a decisão: o cartão do port chama `giochi-ports --rodar`, que é
 quem monta o `bwrap`. Qualquer contorno aqui seria uma segunda implementação do
 sandbox — a lição do §1.1 do `AGENTS.md`.
+
+---
+
+## 17. `GIOCHI-SYSTEM` — a imagem sem `libsqlite3` e `libopenal`
+
+> Medido no X55 em 02/12/2026, imagem `main-32767e1`, com o pedido 16 já
+> resolvido e instalado à mão. É o degrau **seguinte** do mesmo "instala mas não
+> abre".
+
+**Título:** imagem sem libsqlite3 e libopenal: port que não traz a biblioteca no pacote não abre
+
+**Issue aberta**: [`GIOCHI-SYSTEM#18`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/18)
+
+Com o `mount` funcionando, o SuperTuxKart passa do sandbox e para na biblioteca:
+
+```text
+$ ldd /user/ports/SuperTuxKart/supertuxkart | grep "not found"
+        libcrypto.so.1.1 => not found      ← está em SuperTuxKart/libs/ (o script resolve)
+        libjpeg.so.62    => not found      ← idem
+        libopenal.so.1   => not found      ← existe no runtime qt6-eglfs-6.6.3.squashfs
+        libsqlite3.so.0  => not found      ← NÃO existe em lugar nenhum
+```
+
+Os 51 runtimes `.squashfs` de `/user/ports/PortMaster/libs` foram montados um a
+um; só o `qt6-eglfs` tem `libopenal`, e **nenhum** tem `libsqlite3`.
+
+**Por que é do sistema**: o pacote do port traz `libcrypto` e `libjpeg` e não traz
+essas duas — o autor contou com o CFW, como em qualquer aparelho que roda
+PortMaster. Não há como o port resolver sozinho.
+
+**O que se pede**: `BR2_PACKAGE_SQLITE=y` e `BR2_PACKAGE_OPENAL=y`, e o conjunto
+que um CFW de PortMaster costuma ter (`libogg`, `libvorbis`, `libflac`,
+`libmodplug`, `libfreetype`, `libpng`, `libjpeg-turbo`) — um pedido com a lista,
+porque cada ausente é uma rodada de descobrir e testar.
+
+**Como conferir**: `ldd /user/ports/SuperTuxKart/supertuxkart | grep "not found"`
+sai vazio.
