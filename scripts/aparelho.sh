@@ -31,6 +31,9 @@
 #                                       (pacote SEM assinatura, ex.: itch.io)
 #   bash scripts/aparelho.sh instalar-do-cartao
 #                                       (instala os .giochi da partição do cartão)
+#   bash scripts/aparelho.sh relogio [--acertar]
+#                                       (o relogio bate com o PC? no passado,
+#                                        TODO https falha)
 #   bash scripts/aparelho.sh internet [--ligar|--desligar|--wifi "SSID" [senha]]
 #                                       (o console tem internet? e como dar —
 #                                        chama o `giochi-net` do aparelho)
@@ -1504,6 +1507,70 @@ cmd_internet() {
   esac
 }
 
+#: O relogio que o TLS recusa quando esta para tras.
+#:
+#: Medido no X55 em 02/12/2026, imagem main-32767e1: `date` dizia
+#: **2017-08-05**, e o `urllib` do PortMaster falhava com:
+#:
+#:     URLError: [SSL: CERTIFICATE_VERIFY_FAILED]
+#:     certificate verify failed: certificate is not yet valid (_ssl.c:1010)
+#:
+#: Nao e rede: e o `notBefore` do certificado do GitHub estar no futuro para um
+#: relogio de 2017. `ping`, TCP e DNS funcionam, e **todo** download HTTPS falha
+#: com uma mensagem que parece problema de certificado. Com a data certa, o
+#: mesmo `urlopen` responde 200 e 1526 ports.
+#:
+#: A causa de fundo e do sistema (nao ha RTC preservado nem NTP): pedido proprio
+#: no §17. Do lado do app, este comando mede e conserta.
+cmd_relogio() {
+  exigir_aparelho
+  titulo "relogio do console"
+  local do_pc do_aparelho
+  do_pc=$(date -u '+%Y-%m-%d %H:%M:%S')
+  do_aparelho=$(no_aparelho 'date -u "+%Y-%m-%d %H:%M:%S"' 2>/dev/null | tr -d '\r')
+  echo "  PC:      $do_pc UTC"
+  echo "  console: $do_aparelho UTC"
+  local dif
+  dif=$(python3 - "$do_pc" "$do_aparelho" 2>/dev/null <<'PY'
+import sys, datetime
+def e(s):
+    return datetime.datetime.strptime(s.strip(), "%Y-%m-%d %H:%M:%S").timestamp()
+try:
+    print(int(e(sys.argv[1]) - e(sys.argv[2])))
+except Exception:
+    print("?")
+PY
+)
+  if [ "${dif:-?}" = "?" ]; then
+    aviso "nao consegui comparar os relogios"
+    return 1
+  fi
+  local abs=${dif#-}
+  if [ "$abs" -lt 60 ]; then
+    ok "diferenca de ${dif}s — dentro do aceitavel"
+    return 0
+  fi
+  aviso "o console esta $dif segundo(s) fora do PC (${abs}s)"
+  if [ "$dif" -gt 0 ]; then
+    aviso "o console esta no PASSADO — todo HTTPS vai falhar com"
+    aviso "  'certificate is not yet valid' (medido: 2017 em vez de 2026)"
+  fi
+  echo
+  echo "  conserto: bash scripts/aparelho.sh relogio --acertar"
+}
+
+cmd_relogio_acertar() {
+  exigir_aparelho
+  titulo "acertando o relogio do console"
+  local agora
+  agora=$(date -u '+%Y-%m-%d %H:%M:%S')
+  no_aparelho "date -u -s '$agora' >/dev/null 2>&1" || true
+  ok "console em $(no_aparelho 'date -u "+%Y-%m-%d %H:%M:%S"' 2>/dev/null | tr -d '\r') UTC"
+  aviso "isto NAO sobrevive a reboot: nao ha RTC preservado nem NTP (pedido no §17)"
+  echo "  para o PortMaster baixar agora:"
+  echo "    bash scripts/aparelho.sh portmaster --lista"
+}
+
 cmd_lista_ports() {
   # A aba de ports do PortMaster vinha **vazia**, e não era caminho errado.
   #
@@ -2409,6 +2476,12 @@ case "${1:-ajuda}" in
   internet)
     shift
     cmd_internet "$@" ;;
+  relogio|relógio)
+    shift
+    case "${1:-estado}" in
+      --acertar|--set|acertar) cmd_relogio_acertar ;;
+      *) cmd_relogio ;;
+    esac ;;
   ajuda|--help|-h|"")
     # Só o bloco de comentário do topo: para no primeiro `set -`, não numa
     # faixa fixa de linhas que sai do lugar a cada edição.
@@ -2416,7 +2489,7 @@ case "${1:-ajuda}" in
     ;;
   *)
     falha "subcomando desconhecido: $1"
-    printf 'use: procurar | diagnostico | bluetooth | parear <MAC> | instalar | subir | parar | verificar | log | boot-log | catalogo | instalar-pacote [--aceitar-sideload] | portmaster [--zip|--autoinstalar|--lista] | internet [--ligar|--wifi SSID]\n'
+    printf 'use: procurar | diagnostico | bluetooth | parear <MAC> | instalar | subir | parar | verificar | log | boot-log | catalogo | instalar-pacote [--aceitar-sideload] | portmaster [--zip|--autoinstalar|--lista] | internet [--ligar|--wifi SSID] | relogio [--acertar]\n'
     exit 1
     ;;
 esac

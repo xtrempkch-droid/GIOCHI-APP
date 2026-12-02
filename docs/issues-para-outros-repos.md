@@ -1539,3 +1539,71 @@ internet: alcança (rota e DNS ok)
 A tela de Wi-Fi mostra *"sem internet — os ports não atualizam"* quando está
 conectado e sem internet. Isto **não** substitui o pedido: os dois medem a mesma
 coisa, e discordar é pior que um só.
+
+## 15. `GIOCHI-SYSTEM` — o relógio nasce em 2017 e **todo HTTPS** falha com "certificate is not yet valid"
+
+> Medido no X55 em 02/12/2026, imagem `main-32767e1`, com o Wi-Fi conectado e a
+> rede funcionando (DNS resolve, TCP 443 abre).
+
+**Título:** o console nasce com o relógio em 2017 e todo download HTTPS falha — a mensagem fala de certificado, não de data
+
+### O que foi medido
+
+```console
+$ date
+Sat Aug  5 09:47:41 UTC 2017          ← o aparelho
+$ date                                  # no PC, ao mesmo tempo
+qua. 02 dez 2026 15:02:53 -03          ← 9 anos de diferença
+
+$ ping -c1 192.168.1.1              → responde
+$ nc -z 1.1.1.1 443   (via python)  → TCP ok
+$ getaddrinfo("github.com")         → 4.228.31.150
+$ python3 -c 'urllib.request.urlopen("https://github.com/...")'
+URLError: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed:
+  certificate is not yet valid (_ssl.c:1010)
+```
+
+**Com a data certa, o mesmo download funciona:**
+
+```console
+$ date -u -s "2026-12-02 18:05:00"
+$ python3 -c 'urllib.request.urlopen("https://github.com/...")'
+ports.json OK: 1526 ports
+```
+
+### Por que isso engana
+
+A mensagem nomeia **certificado**, e o instinto é procurar CA, `ca-certificates`
+ou `SSL_CERT_FILE`. Nada disso está errado: o relógio é que põe o `notBefore`
+do certificado no futuro. E o sintoma chega longe da causa:
+
+- o PortMaster diz `No internet connection found, running in offline mode` e
+  **não baixa nada** — nem a lista, nem port, nem runtime;
+- `giochi-net` diz `NÃO ALCANÇA` (e o `nc -z` dele também não existe — #15);
+- quem lê conclui "a rede não funciona", com ping e DNS respondendo.
+
+### O que se pede
+
+1. **Sincronizar o relógio no boot**, de uma destas formas (em ordem de custo):
+   - gravar a hora em `/user` no desligamento e restaurá-la no `S20userdata`
+     (a partição sobrevive a regravar, é o mesmo lugar do resto do estado);
+   - NTP com servidor fixo quando houver rede (`busybox ntpd -q -p pool.ntp.org`,
+     uma linha no init);
+   - `hwclock` se o RK3566 tiver RTC com bateria — o PMIC `rk817` tem, e
+     `date` mostrando 2017 sugere que não está sendo lida.
+2. **Registrar no `/etc/giochi/build-info.txt`** que a hora não é confiável, para
+   o app poder dizer "o relógio pode estar errado" em vez de "o certificado
+   falhou".
+
+### Do lado do app (feito, não substitui este pedido)
+
+```console
+$ bash scripts/aparelho.sh relogio
+  PC:      2026-12-02 18:07:39 UTC
+  console: 2026-12-02 18:09:42 UTC
+$ bash scripts/aparelho.sh relogio --acertar
+```
+
+O `diagnostico` passa a comparar, e o `portmaster --lista` já baixa no PC — que é
+o contorno para a lista. Mas **instalar port** e baixar runtime acontecem no
+console, e para isso o relógio tem de estar certo.

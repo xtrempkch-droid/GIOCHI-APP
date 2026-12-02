@@ -867,3 +867,80 @@ O número importa: esses avisos vêm de `_load_images`, que **itera `self.ports`
 
 Ou seja: o `--lista` resolve *ver*. *Instalar continua* dependendo de rede, e é
 por isso que o §7.4 (a internet do console) é o pedido que fecha o conjunto.
+
+## 7.7 "Mesmo com rede, não baixa" — o relógio estava em 2017
+
+Relato do dono (02/12/2026): *"mesmo conectando via giochi-net nao baixa os
+jogos"*. A rede estava **boa** e o download falhava mesmo assim.
+
+### O que a rede dizia
+
+```console
+$ ping -c1 192.168.1.1     → responde
+$ getaddrinfo("github.com") → 4.228.31.150
+$ TCP 443                   → ok
+$ python3 -c 'urllib.request.urlopen("https://github.com/...")'
+URLError: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed:
+  certificate is not yet valid (_ssl.c:1010)
+```
+
+### A causa
+
+```console
+$ date
+Sat Aug  5 09:47:41 UTC 2017      ← o console
+$ date                              # o PC, no mesmo instante
+qua. 02 dez 2026 15:02:53 -03      ← 9 anos de diferença
+```
+
+O `notBefore` do certificado do GitHub está no **futuro** para um relógio de
+2017. Tudo de rede funciona; **todo HTTPS** falha, com uma mensagem que nomeia
+certificado — e o instinto é procurar CA, `ca-certificates`, `SSL_CERT_FILE`.
+Nada disso está errado.
+
+Com a data certa, o mesmo `urlopen` responde `200` e 1526 ports.
+
+### Por que isso derruba tudo de uma vez
+
+| O que o PortMaster faz | Como falha |
+| --- | --- |
+| `version.json` (auto-update) | `Unable to download` |
+| `ports.json` (a lista) | `offline mode`, lista vazia |
+| `ports.json` do MV | idem |
+| `images.zip` (as capas) | `Requests error` |
+| download de um port | `Unable to download in offline mode` |
+
+E ele resume tudo em `No internet connection found, running in offline mode` —
+que é o que fez a pergunta ser "é a internet ou erro?".
+
+### O comando
+
+```console
+$ bash scripts/aparelho.sh relogio
+  PC:      2026-12-02 18:07:39 UTC
+  console: 2026-12-02 18:09:42 UTC
+aviso o console esta -123 segundo(s) fora do PC (123s)
+
+$ bash scripts/aparelho.sh relogio --acertar
+  ok   console em 2026-12-02 18:12:05 UTC
+aviso isto NAO sobrevive a reboot: nao ha RTC preservado nem NTP
+```
+
+Depois de acertar, `portmaster --lista` baixa e indexa normalmente.
+
+### O que ainda falta, e é do sistema
+
+O acerto **não sobrevive a reboot**: não há RTC preservado sendo lido, e nada
+sincroniza na rede. Isso é o pedido 15 do documento
+([`GIOCHI-SYSTEM#16`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/16)):
+gravar a hora em `/user` no desligamento, ou `ntpd -q` no boot, ou ler o RTC do
+`rk817`.
+
+Enquanto isso, a receita é: `relogio --acertar` → `portmaster --lista` → abrir a
+GUI.
+
+### E o `giochi-net` continua mentindo
+
+Com a rede boa, ele responde **NÃO ALCANÇA**: o `nc -z` do busybox não existe
+(#15). A sonda do launcher (`docs/retroarch.md`) e a do `href` acima medem por
+Python e acertam — a diferença entre as duas é justamente a que importa.
