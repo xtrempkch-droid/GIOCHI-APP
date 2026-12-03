@@ -199,6 +199,17 @@ passa a ter outro resultado**: com texto, o aparelho deixa de ser 99,9 % idênti
 Se a comparação cair de repente, o motivo mais provável é essa diferença de
 build, não um bug de desenho.
 
+**O `bin/` do repositório é sempre o build COM texto** (03/12/2026). Se o
+aparelho tem as três coisas e mesmo assim não escreve, a pergunta seguinte não é
+sobre a imagem:
+
+```sh
+readelf -d /opt/giochi/apps/launcher/bin/giochi-launcher | grep SDL2_ttf
+```
+
+Vazio quer dizer binário mudo — artefato, não imagem. O CI reprova isso em
+`tests/bin-com-texto.test.mjs`.
+
 Ver detalhe em [dependencias-aparelho.md](dependencias-aparelho.md).
 
 ## 3. A orientação continua correta?

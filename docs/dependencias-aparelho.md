@@ -445,6 +445,21 @@ bash scripts/aparelho.sh log | grep -i fonte
 
 O log deve parar de dizer `nenhuma fonte carregada`.
 
+**E confira o artefato, não só o aparelho.** Em 03/12/2026 as três coisas
+estavam na imagem — `libSDL2_ttf`, freetype, o TTF — e a interface subia sem
+palavra nenhuma, porque o **binário commitado** era o build
+`--no-default-features`. A pergunta que separa um caso do outro custa uma linha:
+
+```sh
+readelf -d /opt/giochi/apps/launcher/bin/giochi-launcher | grep SDL2_ttf
+#   vazio  -> o binário é mudo; o problema é o artefato, não a imagem
+```
+
+`tests/bin-com-texto.test.mjs` faz essa pergunta no CI, para não depender de
+alguém lembrar. E `compilar-launcher-arm64.sh` grava o build enxuto em
+`bin/<nome>-sem-texto`: um artefato de diagnóstico não mora no caminho do
+entregável.
+
 > **Atenção ao comparar frames:** com texto, o build do aparelho deixa de ser
 > idêntico à referência de PC sem texto. Recompile os dois no mesmo modo antes de
 > concluir que o desenho regrediu.
