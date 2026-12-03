@@ -297,20 +297,31 @@ fn main() -> Result<(), String> {
     let demo_explicito = args.iter().any(|a| a == "--demo");
 
     let (mut state, mut catalogo) = {
+        // `--demo` **força** a demonstração, e não "só se não houver nada".
+        //
+        // Antes ela era um consolo: valia apenas quando o catálogo saía vazio.
+        // Num PC sem catálogo isso dava o mesmo resultado, então ninguém viu —
+        // mas num **aparelho com conteúdo** a flag era ignorada em silêncio, e
+        // quem compara dois quadros (o `verificar`, o `verificar-telas`) media
+        // demo contra catálogo real sem saber. Medido no R35S em 02/12/2026:
+        // `--demo` nos dois lados, **97,9 %** de acerto e 96,0 % em blocos 8×8 —
+        // e a diferença não era desenho, era o catálogo do aparelho aparecendo.
+        //
+        // A flag diz o que faz: com ela, o conteúdo é o de demonstração; sem
+        // ela, o real. `--sem-demo` continua sendo o nome explícito do padrão.
+        if demo_explicito {
+            eprintln!("--demo: catálogo de demonstração (forçado)");
+            (State::new(demo_games(), demo_apps()), None)
+        } else {
         match catalogo::Catalogo::detectar_podado() {
             Ok(c) => {
                 // A poda (tema e entrypoint ausente) mora em `detectar_podado`,
                 // porque os três momentos que detectam — abertura, volta de um
                 // app e revisão periódica — precisam da mesma.
-                if c.sem_nada() && demo_explicito {
-                    eprintln!("--demo: usando catálogo de demonstração");
-                    (State::new(demo_games(), demo_apps()), None)
-                } else {
-                    // Apps vazio é um resultado legítimo: a aba diz "nenhum app
-                    // instalado" em vez de inventar oito.
-                    let (games, apps) = (c.games.clone(), c.apps.clone());
-                    (State::new(games, apps), Some(c))
-                }
+                // Apps vazio é um resultado legítimo: a aba diz "nenhum app
+                // instalado" em vez de inventar oito.
+                let (games, apps) = (c.games.clone(), c.apps.clone());
+                (State::new(games, apps), Some(c))
             }
             Err(e) => {
                 // ## O catálogo de demonstração era um mentiroso
@@ -328,13 +339,9 @@ fn main() -> Result<(), String> {
                 // **não inventar conteúdo**. A demonstração continua existindo
                 // para foto e protótipo, mas agora só com `--demo`.
                 eprintln!("catálogo: {e}");
-                if demo_explicito {
-                    eprintln!("--demo: usando catálogo de demonstração");
-                    (State::new(demo_games(), demo_apps()), None)
-                } else {
-                    (State::new(Vec::new(), Vec::new()), None)
-                }
+                (State::new(Vec::new(), Vec::new()), None)
             }
+        }
         }
     };
 

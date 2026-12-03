@@ -366,6 +366,14 @@ fn main() -> Result<(), String> {
     let demo_explicito = args.iter().any(|a| a == "--demo");
 
     let (mut state, mut catalogo) = {
+        // `--demo` **força** a demonstração. Antes valia só com catálogo vazio,
+        // e num aparelho com conteúdo a flag era ignorada em silêncio — quem
+        // comparava dois quadros media demo contra catálogo real sem saber.
+        // Mesma correção do launcher de produção; o `main` aqui é próprio.
+        if demo_explicito {
+            eprintln!("--demo: catálogo de demonstração (forçado)");
+            (State::new(demo_games(), demo_apps()), None)
+        } else {
         match catalogo::Catalogo::detectar() {
             Ok(c) => {
                 // Tema primeiro: um `launcher-*` abriria um SEGUNDO launcher e
@@ -384,23 +392,14 @@ fn main() -> Result<(), String> {
                     c.apps.len(),
                     catalogo::raizes().join(", ")
                 );
-                if c.sem_nada() && demo_explicito {
-                    eprintln!("--demo: usando catálogo de demonstração");
-                    (State::new(demo_games(), demo_apps()), None)
-                } else {
-                    let (games, apps) = (c.games.clone(), c.apps.clone());
-                    (State::new(games, apps), Some(c))
-                }
+                let (games, apps) = (c.games.clone(), c.apps.clone());
+                (State::new(games, apps), Some(c))
             }
             Err(e) => {
                 eprintln!("catálogo: {e}");
-                if demo_explicito {
-                    eprintln!("--demo: usando catálogo de demonstração");
-                    (State::new(demo_games(), demo_apps()), None)
-                } else {
-                    (State::new(Vec::new(), Vec::new()), None)
-                }
+                (State::new(Vec::new(), Vec::new()), None)
             }
+        }
         }
     };
 

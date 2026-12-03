@@ -1102,3 +1102,42 @@ o mesmo comando abriu o jogo.
 **Instalar o cartão não é instalar o jogo** — é a mesma família do §13 "o que o
 pacote não leva é descartado calado", agora do lado do PortMaster: o `.sh` sozinho
 é meia instalação, e a tela não distingue as duas.
+
+## 7.10 R35S × PC: o mesmo desenho, 95,6–99,8 % de pixels iguais
+
+Medido em 02/12/2026, no R35S (640×480, `fbcon/rotate = 0`, imagem
+`main-32767e1`) contra o PC, os dois com `--demo --idioma en` e o ambiente
+congelado. Régua do projeto: tolerância 12, amostra 3×3.
+
+| tela | acerto | quanto texto ela tem |
+| --- | --- | --- |
+| `sono` | **99,8 %** | quase nenhum |
+| `busca` | 98,3 % | um campo e um teclado |
+| `energia` | 97,8 % | três linhas |
+| `bluetooth` | 97,4 % | lista |
+| `wifi` | 97,2 % | lista |
+| `home` | **95,6 %** | carrossel + capas + dicas |
+
+**O acerto cresce quando o texto diminui**, e isso é o diagnóstico: os pixels
+que diferem estão concentrados onde há glifo. A diferença **não** é:
+
+- **deslocamento** — testadas as 8 vizinhanças de 1 e 2 px, `(0,0)` é a melhor;
+- **a fonte** — o PC renderiza `--font <DejaVuSans do aparelho>` com resultado
+  idêntico ao da fonte do PC (os arquivos têm md5 diferente, os glifos latinos
+  não);
+- **o backend de vídeo** — `software` × `opengles2` × `offscreen` dão **100,0 %**
+  entre si no mesmo PC;
+- **não-determinismo** — três capturas seguidas no aparelho dão o mesmo md5, e as
+  39 do `verificar-telas` no PC também.
+
+O que sobra, e **não está provado**: a rasterização de glifo entre as duas
+máquinas. As versões batem (`SDL2_ttf` 2.24.0 nos dois, FreeType 2.13.2), então
+"versão diferente" não explica. Fica registrado como **observação medida, não
+como causa** — a diferença é grande o suficiente para valer uma investigação
+(4,45 % dos pixels na Home, delta médio 158 de 765) e pequena o suficiente para
+não impedir uso.
+
+**O que isto muda na prática:** comparar quadro entre aparelho e PC tem um piso
+de ~95 % na Home. Quem usar isso como teste de regressão precisa comparar
+**aparelho com aparelho** (ou PC com PC), não os dois entre si — a mesma lição do
+`verificar`, que compara e diz 99,5 % no X55 porque lá a régua foi calibrada.

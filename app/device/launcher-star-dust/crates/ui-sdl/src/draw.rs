@@ -554,10 +554,17 @@ impl Painter {
                 canvas,
                 chamadas: 0,
                 clip_stack: Vec::new(),
-                rot,
                 // Esquecido quando `design` entrou (layout adaptativo): o build
                 // sem texto ficou sem compilar e ninguém viu, porque o caminho
                 // exercitado era sempre o com texto.
+                //
+                // `desenhos` repetiu o mesmo defeito em 02/12/2026: o campo
+                // nasceu para o `--desempenho` contar chamadas **ao backend**, e
+                // só foi somado ao inicializador com texto. O CI constrói as
+                // duas combinações do **launcher** e nenhuma do Star Dust — §13,
+                // "`cfg` que nunca é compilado".
+                desenhos: 0,
+                rot,
                 design: proj.design,
             })
         }

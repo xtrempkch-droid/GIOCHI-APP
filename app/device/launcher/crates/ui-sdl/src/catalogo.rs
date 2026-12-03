@@ -255,10 +255,11 @@ impl Catalogo {
         self.alvos_apps.get(indice as usize)
     }
 
-    /// `true` quando não há nem jogo nem app — a tela diz isso.
-    pub fn sem_nada(&self) -> bool {
-        self.games.is_empty() && self.apps.is_empty()
-    }
+    // `sem_nada` existiu para o `--demo` antigo, que só valia com catálogo
+    // vazio. Desde que `--demo` **força** a demonstração (02/12/2026), ninguém
+    // pergunta — e método público sem chamador é código que mente sobre estar
+    // em uso. O `vazio()` abaixo é de teste e continua: ele afirma sobre
+    // `games`, que é o que os testes de poda querem.
 
     #[cfg(test)]
     pub fn vazio(&self) -> bool {
@@ -1333,7 +1334,10 @@ mod tests {
 
         let catalogo = Catalogo::dos_detectados(varrer(&[raiz.to_string_lossy().into_owned()]))
             .podar_sem_binario(|_, _| {});
-        assert!(catalogo.sem_nada(), "entrypoint fora de bin/ virou cartão");
+        assert!(
+            catalogo.vazio() && catalogo.apps.is_empty(),
+            "entrypoint fora de bin/ virou cartão"
+        );
         let _ = fs::remove_dir_all(&raiz);
     }
 

@@ -218,13 +218,21 @@ jobs:
           --idioma en --rotacao 270 --tamanho 720x1280
           --saida dist/telas-rotacionadas
 
+      # As **duas** combinações, nos **dois** apps. Antes este passo cobria só o
+      # launcher, e o Star Dust ficou com o build sem texto quebrado desde que o
+      # campo `desenhos` entrou no `Painter`: ele foi somado ao inicializador com
+      # texto e esquecido no outro. Ninguém viu porque nenhum job compilava
+      # aquele `cfg` — a armadilha do §13, "`cfg` que nunca é compilado".
+      #
+      # Medido em 02/12/2026: `cargo build --no-default-features` no Star Dust
+      # dava `E0063: missing field desenhos in initializer of Painter`.
       - name: Build com e sem texto
-        working-directory: app/device/launcher/crates/ui-sdl
         run: |
           set -e
-          echo "::group::padrão (com texto)"
-          cargo build --locked
-          echo "::endgroup::"
-          echo "::group::sem texto"
-          cargo build --locked --no-default-features
-          echo "::endgroup::"
+          for app in app/device/launcher app/device/launcher-star-dust; do
+            for flags in "" "--no-default-features"; do
+              echo "::group::$app ${flags:-(padrão)}"
+              ( cd "$app/crates/ui-sdl" && cargo build --locked $flags )
+              echo "::endgroup::"
+            done
+          done
