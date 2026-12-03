@@ -23,7 +23,7 @@
 | --- | --- |
 | apps em `app/apps.json` | **7**: `launcher`, `launcher-star-dust` (imagem, tema) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
 | `validate-app.mjs --all` | **7 válidos** (nenhum em scaffold) |
-| `tests/run-all.mjs` | **279/279** JS |
+| `tests/run-all.mjs` | **281/281** JS |
 | `compilar-launcher.sh --testes` | **375** Rust (192 ui-sdl + 183 core) |
 | Star Dust | **199** Rust |
 | `compilar-musica.sh --testes` | **189** Rust (138 núcleo sem SDL + 51 binário) |
@@ -214,7 +214,7 @@ schemas/                   # metadata.schema.json + forge.schema.json
 # `aparelho.sh diagnostico` diz na linha `user/dados:` qual dos dois mundos é.
 
 scripts/                   # validador, empacotadores, ferramentas do aparelho e de issue
-tests/                     # 279 testes JS + suites Python de forge, store e painel
+tests/                     # 281 testes JS + suites Python de forge, store e painel
 docs/                      # 28+ páginas (inclui idiomas.md, portmaster.md, historico/)
 .github/workflows/         # validate.yml, pc-apps.yml, loja.yml
 ```
@@ -342,7 +342,7 @@ Detalhe de cada campo e o motivo:
 ```bash
 node scripts/validate-app.mjs --all         # valida todos
 node scripts/validate-app.mjs app/pc/loja      # valida um
-node tests/run-all.mjs                      # 279 testes JS (lista vem de readdir)
+node tests/run-all.mjs                      # 281 testes JS (lista vem de readdir)
 bash scripts/testar-apps-pc.sh              # 201 testes Python (forge + store + painel)
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
@@ -609,6 +609,16 @@ uma imagem construída com esse config. As três provas que diziam faltar
 O CI constrói **as duas**. `ttf::init()` **não pode ser chamado duas vezes** — a
 segunda devolve erro e o launcher volta do app **sem nenhum texto**; o contexto
 é por thread (`thread_local`).
+
+**O `bin/` é sempre o build COM `texto`.** O enxuto é diagnóstico, e o script
+grava em `bin/<nome>-sem-texto` — nunca no caminho do entregável. Em 03/12/2026
+o `bin/giochi-launcher` commitado era o **mudo**: `readelf -d` mostrava só
+`libSDL2-2.0.so.0`, e o aparelho dizia `aviso: nenhuma fonte carregada — o texto
+não será desenhado`. As fontes e o `libSDL2_ttf` estavam todos na imagem; o
+artefato é que não pedia a biblioteca. `tests/bin-com-texto.test.mjs` lê as
+`DT_NEEDED` dos três binários e reprova — é a pergunta que o carregador do
+aparelho faz, não um `grep` de string (que daria positivo para o `dlopen` do
+`libasound`).
 
 ### 6.8 Catálogo e lançamento
 
@@ -1121,6 +1131,8 @@ armadilha aqui; o caso completo em
 | `ssh` dentro de `while read` | come o stdin: só a primeira linha é processada (foi assim que a conferência examinou **só o primeiro app**). `</dev/null` + `read <&3` |
 | `sh -c` remoto com aspas duplas | expande no PC e vira `e: variável não associada`: aspas simples com `__MAC__` |
 | build `--no-default-features` | grava **no mesmo caminho** o binário sem texto, e a comparação passa a medir um launcher mudo (95,6 %). Rebuild antes de comparar |
+| pior que medir errado: **entregar** o binário mudo | o mesmo caminho do `--no-default-features` é o do `bin/`, e o `bin/` é o que vai para a imagem. Em 03/12/2026 o script respondia "não" quando o aparelho não estava alcançável e gravava ali o build sem `texto`: o dono ligou o console e a interface subiu **sem uma palavra**. O log do aparelho dizia a verdade (`nenhuma fonte carregada`) e ninguém o leram porque o sintoma parecia ser do aparelho. Um artefato de diagnóstico nunca mora no caminho do entregável |
+| "seguro" que escolhe o pior resultado | a mensagem do script dizia *"aparelho não alcançado: build sem texto é o seguro"*. Não era: o build sem texto **roda** em quem tem a biblioteca, e por isso nada falha; o com texto, num aparelho sem ela, falha na carga e alguém vê. Escolher o modo de falha silencioso não é ser conservador |
 | `--instalar <ip>` sem usuário | vira `charles@<ip>` e a mensagem manda procurar chave SSH |
 | dois significados para a mesma variável | `INSTALAR` bare + `HOST_SSH` com `root@` produziu `root@root@10.55.0.2`. Hoje **uma função** decide e todo `ssh`/`scp` a consulta |
 | servidor de teste que imita os nossos caminhos | o cliente do itch.io chamava `api.itch.io` e `games`/`uploads` no plural: **três 404** e os testes verdes, porque o servidor fake respondia os caminhos que nós inventamos. Ele agora imita o contrato medido com `curl` |
@@ -1233,6 +1245,7 @@ armadilha aqui; o caso completo em
 | o `Giochi Gamepad` é a fonte, e as fontes não se somam | **medido** no R35S em 27/11/2026: dos 4 nós de entrada o launcher em execução tem **2** abertos (`event1` volume, `event3` o virtual) e nenhum gamepad físico; o bitmask do virtual confere **17/17** códigos e 4 eixos (§6.3, `docs/controle-virtual.md`) |
 | desempenho do launcher | **medido** no R35S: **976** chamadas de backend por quadro e **10 MiB** de RSS (`--desempenho 15`); PC 1160 / 24 MiB. Star Dust com efeitos faz **23,8 fps** ([`docs/desempenho.md`](docs/desempenho.md)) |
 | capa embutida lida de arquivo de **terceiro** | **medido** em 02/12/2026: o `mutagen` 1.47.0 gravou os quatro contêineres (ID3v2.3, ID3v2.4, FLAC, Ogg) e o app leu todos — o Ogg deu **os mesmos 50 176 pixels** da capa no R35S e no PC, no retângulo 224×224 em (208,159). Sem esse escritor de fora, o Ogg teria ficado em "falta arquivo" e a chave em minúsculas passaria calada (§13) |
+| o launcher do `bin/` desenha texto | **medido** em 03/12/2026, depois de corrigir o artefato mudo: `readelf -d` com `libSDL2_ttf-2.0.so.0`, o aparelho listando `fontes: 4 candidata(s)` (DejaVu, wqy-zenhei, devanágari, bengali — as que a imagem tem), e o quadro do R35S **100,00 %** idêntico ao do PC com o mesmo `--demo`, tamanho e ambiente congelado |
 
 **Regra de honestidade:** nada aqui pode ser declarado "funciona" sem ter sido
 executado. "Compila" e "roda" são afirmações diferentes — e o `poweroff` já caiu

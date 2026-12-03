@@ -209,7 +209,19 @@ if [ -z "$TEM_TEXTO" ]; then
       'ls /usr/lib/libSDL2_ttf.so* >/dev/null 2>&1' 2>/dev/null; then
     TEM_TEXTO="sim"
   else
-    TEM_TEXTO="nao"
+    # O default é a **configuração da imagem**, não o que é mais fácil de
+    # linkar. As três imagens têm `BR2_PACKAGE_SDL2_TTF=y`, então o binário que
+    # viaja é o que tem glifos.
+    #
+    # O default anterior era `nao`, com a justificativa "build sem texto é o
+    # seguro". Não é: em 02/12/2026 isso gravou um launcher **mudo** em
+    # `bin/giochi-launcher`, commitado, e a interface subiu sem um rótulo. O
+    # custo do erro não era o link — era a imagem inteira sem texto, calada,
+    # que só aparece quando alguém liga o aparelho (§13).
+    TEM_TEXTO="sim"
+    log "AVISO: aparelho não alcançado — compilando COM texto (é a configuração da imagem)."
+    log "  se esta imagem não tiver libSDL2_ttf: use --sem-texto; o binário sai como"
+    log "  bin/$BIN_NAME-sem-texto e NÃO substitui o entregável."
   fi
 fi
 TEM_TEXTO_PEDIDO="$TEM_TEXTO"
@@ -368,9 +380,20 @@ BIN="$LAUNCHER/target/$ALVO/release/$BIN_NAME"
 [ -f "$BIN" ] || erro "binário não gerado em $BIN"
 
 mkdir -p "$LAUNCHER/bin"
-cp "$BIN" "$LAUNCHER/bin/$BIN_NAME"
-chmod +x "$LAUNCHER/bin/$BIN_NAME"
-log "pronto: $LAUNCHER/bin/$BIN_NAME ($(du -h "$BIN" | cut -f1))"
+chmod +x "$BIN"
+# **O `bin/` é o entregável** (§15): é dele que o `release.yml` do GIOCHI-OS
+# retira o que vai para a imagem. Um binário sem texto gravado aqui não é um
+# artefato de diagnóstico — é a interface do aparelho sem um único rótulo, e
+# nada falha ao instalá-lo.
+if [ "$TEM_TEXTO" = "sim" ]; then
+  cp "$BIN" "$LAUNCHER/bin/$BIN_NAME"
+  log "pronto: $LAUNCHER/bin/$BIN_NAME ($(du -h "$BIN" | cut -f1))"
+else
+  cp "$BIN" "$LAUNCHER/bin/$BIN_NAME-sem-texto"
+  log "pronto (SEM TEXTO): $LAUNCHER/bin/$BIN_NAME-sem-texto ($(du -h "$BIN" | cut -f1))"
+  log "AVISO: bin/$BIN_NAME NÃO foi tocado — ele é o entregável da imagem."
+  log "  este build roda, desenha as formas e não escreve palavra nenhuma."
+fi
 
 # ── 5b. registro do fonte que gerou este binário ────────────
 #
@@ -380,12 +403,20 @@ log "pronto: $LAUNCHER/bin/$BIN_NAME ($(du -h "$BIN" | cut -f1))"
 # `tests/bin-atualizado.test.mjs` reprova quando o fonte muda sem rebuild.
 # shellcheck source=lib/fonte-do-bin.sh
 . "$RAIZ/scripts/lib/fonte-do-bin.sh"
-# O Star Dust inclui 17 arquivos do launcher por `#[path]` e depende de
-# `giochi-launcher-core` por caminho: o hash dele tem de cobrir as duas pastas,
-# senão mudar o núcleo deixaria o binário do Star Dust "atualizado".
-EXTRA=""
-[ "$BIN_NAME" != "giochi-launcher" ] && EXTRA="$RAIZ/app/device/launcher/crates"
-registrar_fonte "$LAUNCHER" "$BIN_NAME" "$EXTRA"
+# O registro acompanha o entregável: um build sem texto **não** atualizou
+# `bin/`, então gravar o hash dele aqui faria o teste `bin-atualizado` declarar
+# "o binário é do fonte atual" sobre um binário diferente. Fonte e `bin/` andam
+# juntos, ou o registro mente.
+if [ "$TEM_TEXTO" != "sim" ]; then
+  log "registro do fonte NÃO atualizado (bin/$BIN_NAME não mudou)"
+else
+  # O Star Dust inclui 17 arquivos do launcher por `#[path]` e depende de
+  # `giochi-launcher-core` por caminho: o hash dele tem de cobrir as duas pastas,
+  # senão mudar o núcleo deixaria o binário do Star Dust "atualizado".
+  EXTRA=""
+  [ "$BIN_NAME" != "giochi-launcher" ] && EXTRA="$RAIZ/app/device/launcher/crates"
+  registrar_fonte "$LAUNCHER" "$BIN_NAME" "$EXTRA"
+fi
 
 # ── 6. instalar no aparelho ─────────────────────────────────
 if [ -n "$INSTALAR" ]; then
