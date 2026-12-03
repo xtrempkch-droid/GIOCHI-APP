@@ -1000,6 +1000,11 @@ Quatro consequências que mudam o que se pode afirmar:
 `verificar-telas.mjs` roda 13 telas × 3 tamanhos no CI. O que **não** há é
 medição de driver, rotação real, `KEY_POWER` ou rádio nesses painéis.
 
+**A prova do 3D é no X55** (decisão do dono, 02/12/2026): quadro e **RSS
+medidos no aparelho**, comparados com a referência 2D. O R35S fica fora — imagem
+antiga, sem previsão de volta — e o caso 640×480 que ele cobria continua coberto
+por `--tamanho` no PC, não por hardware.
+
 **O que fazer com o R35S quando ele voltar:** conferir
 `cat /etc/giochi/build-info.txt` antes de qualquer medição. Comparar número medido
 em imagem de dezembro com código de hoje é a armadilha do "verificador que mede o
@@ -1293,7 +1298,7 @@ raiz, então o registro não viaja para a imagem (conferido com a função deles
 | analógico | **lido** (01/12/2026): virtual na faixa `-32767..32767`, físico pela calibragem do mapa; o `Mapper`/`dominant_dir` do núcleo é o consumidor. Falta **medir no aparelho** (§6.3) |
 | controle virtual `Giochi Gamepad` | **implementado** (27/11/2026): o virtual é a fonte, o físico fica para volume/energia, e as fontes não se somam. **Eixos lidos** desde 01/12/2026 (§6.3) |
 | tema em tempo de execução | **a base existe**; falta o **segundo** tema (§6.10) |
-| launcher 3D sobre `giochi-engine-3d` (issue #10) | **bloqueado fora deste repo**, medido: a crate **não é publicada** (`crates.io` → 403) e o `release.yml` do `GIOCHI-OS` **não clona** o `GIOCHI-ENGINE-3D` — uma `path =` compila aqui e falha o release. O que dava deste lado foi feito: `reduce`/`views`/`main` divididos, com os 39 quadros ainda idênticos — reescrita de render sobre módulos separados, não sobre um `views.rs` de 2.731 linhas |
+| launcher 3D sobre `giochi-engine-3d` (issue #10) | **bloqueado fora deste repo** — pedido feito em [`GIOCHI-ENGINE-3D#23`](https://github.com/xtrempkch-droid/GIOCHI-ENGINE-3D/issues/23) (crate publicada, ou release com `sha256`, ou submódulo documentado) — medido: a crate **não é publicada** (`crates.io` → 403) e o `release.yml` do `GIOCHI-OS` **não clona** o `GIOCHI-ENGINE-3D` — uma `path =` compila aqui e falha o release. O que dava deste lado foi feito: `reduce`/`views`/`main` divididos, com os 39 quadros ainda idênticos — reescrita de render sobre módulos separados, não sobre um `views.rs` de 2.731 linhas |
 | idioma | **feito**: os dez do site, padrão inglês (§6.10) |
 | fonte para `zh`/`hi`/`bn` | **falta na imagem** — pedido nº 5 de `docs/issues-para-outros-repos.md` |
 | shaping de `ar`/`ur` | **funciona**; bidi de parágrafo e layout espelhado **não existem** |

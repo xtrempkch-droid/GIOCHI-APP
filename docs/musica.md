@@ -175,6 +175,7 @@ avisa quando falta.
 | --- | --- |
 | barra de progresso | o `SDL_mixer` não informa a posição da música; qualquer barra seria um número inventado |
 | duração de MP3/OGG/FLAC | só o WAV declara o tamanho no cabeçalho; a ficha mostra `—` em vez de adivinhar |
-| ler ID3/FLAC picture | exigiria um decodificador de metadados por formato; a capa derivada do nome cobre o caso |
+| ~~ler ID3/FLAC picture~~ | **feito em 02/12/2026** (§3.5): `capa_embutida.rs` acha os bytes sem dependência, `SDL2_image` decodifica. Medido no PC e no R35S: 50 176 pixels da capa, o mesmo número nos dois |
+| capa embutida em Ogg (`METADATA_BLOCK_PICTURE`) | a estrutura é a mesma do FLAC — falta **um arquivo real** para medir antes de declarar |
 | playlists, busca, favoritos | não existem |
 | trocar de pasta pela interface | não existe — `--pasta` ou `GIOCHI_MUSICA` |
