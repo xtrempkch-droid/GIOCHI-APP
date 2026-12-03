@@ -132,7 +132,7 @@ sem_ruido() {
   # Quem quiser vê-lo fala com o aparelho direto (`ssh root@<ip>`), e o comando
   # certo para resolvê-lo é `ssh-keygen -R <ip>`.
   grep -vE "WARNING:|post-quantum|store now|openssh\.com/pq" \
-    | grep -vE "^@{10,}$|IT IS POSSIBLE THAT SOMEONE|Someone could be eavesdropping|^The fingerprint for the|^Please contact your system administrator|^Add correct host key|^ *remove with: ssh-keygen|^Offending .* key in|^Password authentication is disabled|^Keyboard-interactive authentication is disabled|^UpdateHostkeys is disabled|^It is also possible that a host key" || true
+    | grep -vE "^@{5,}$|IT IS POSSIBLE THAT SOMEONE|Someone could be eavesdropping|^The fingerprint for the|^Please contact your system administrator|^Add correct host key|remove with:|^Offending .* key in|^Host key verification failed|^Password authentication is disabled|^Keyboard-interactive authentication is disabled|^UpdateHostkeys is disabled|^It is also possible that a host key|Permanently added|^(SHA256|MD5):|ssh-keygen -f .* -R" || true
 }
 
 # ── descoberta ──────────────────────────────────────────────
@@ -372,9 +372,20 @@ cmd_opcoes() {
 # kernel preenche a partir de `fbcon=rotate:N` na cmdline. Ler daqui garante que
 # o teste e o app concordem — se um dia discordarem, a comparação contra a
 # referência do PC acusa 180° de diferença e o problema aparece.
+# O primeiro inteiro isolado da saída — e **nada** quando não há um.
+#
+# O `tr -dc '0-9'` fabricava número a partir de qualquer texto. Em 03/12/2026
+# (X55 recém-gravado, `known_hosts` com a chave do R35S) o banner do ssh traz
+# `SHA256:<base64>`, o base64 tem dígitos, e o verificador recebeu uma rotação
+# inventada — reprovando um quadro **certo** com "painel retrato precisa de cw
+# ou ccw". Garimpar dígitos de texto alheio não é medir.
+numero_do_aparelho() {
+  no_aparelho "$1" | tr -d '\r' | grep -xE '[0-9]+' | head -1
+}
+
 rotacao_do_aparelho() {
   local n
-  n=$(no_aparelho 'cat /sys/class/graphics/fbcon/rotate 2>/dev/null' | tr -dc '0-9')
+  n=$(numero_do_aparelho 'cat /sys/class/graphics/fbcon/rotate 2>/dev/null')
 
   # Quando o sysfs diz 0, o `cmdline` é consultado — a **mesma** regra que o
   # launcher aplica (`display::rotacao_do_sistema_com_fonte`).
@@ -385,7 +396,7 @@ rotacao_do_aparelho() {
   # reprovando um desenho correto com "dimensões incompatíveis".
   if [ -z "$n" ] || [ "$n" = "0" ]; then
     local do_cmdline
-    do_cmdline=$(no_aparelho "grep -o 'fbcon=rotate:[0-9]' /proc/cmdline 2>/dev/null | head -1 | cut -d: -f2" | tr -dc '0-9')
+    do_cmdline=$(numero_do_aparelho "grep -o 'fbcon=rotate:[0-9]' /proc/cmdline 2>/dev/null | head -1 | cut -d: -f2")
     if [ -n "$do_cmdline" ] && [ "$do_cmdline" != "0" ]; then
       printf '  aviso: fbcon/rotate diz 0 mas o cmdline pede fbcon=rotate:%s\n' "$do_cmdline" >&2
       n="$do_cmdline"

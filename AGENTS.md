@@ -1034,6 +1034,13 @@ por `--tamanho` no PC, não por hardware.
 em imagem de dezembro com código de hoje é a armadilha do "verificador que mede o
 binário de duas semanas atrás", aplicada ao aparelho.
 
+**Em 03/12/2026 o `10.55.0.2` é a X55**, imagem `main-6f77ed5`, e ela já traz os
+três binários do repositório **byte a byte** (`md5` idêntico ao `bin/`): o
+launcher com texto (`libSDL2_ttf` mapeado no processo em execução), o Star
+Dust e a música. Medido com `aparelho.sh verificar`: **99,5 %** contra a
+referência do PC, `texto: orientação ok`, quadro em 720×1280 que casa com
+1280×720 girando `ccw`.
+
 ### O IP é um só, e o aparelho atrás dele muda — medido duas vezes
 
 | quando | `10.55.0.2` respondeu |
@@ -1133,6 +1140,7 @@ armadilha aqui; o caso completo em
 | build `--no-default-features` | grava **no mesmo caminho** o binário sem texto, e a comparação passa a medir um launcher mudo (95,6 %). Rebuild antes de comparar |
 | pior que medir errado: **entregar** o binário mudo | o mesmo caminho do `--no-default-features` é o do `bin/`, e o `bin/` é o que vai para a imagem. Em 03/12/2026 o script respondia "não" quando o aparelho não estava alcançável e gravava ali o build sem `texto`: o dono ligou o console e a interface subiu **sem uma palavra**. O log do aparelho dizia a verdade (`nenhuma fonte carregada`) e ninguém o leram porque o sintoma parecia ser do aparelho. Um artefato de diagnóstico nunca mora no caminho do entregável |
 | "seguro" que escolhe o pior resultado | a mensagem do script dizia *"aparelho não alcançado: build sem texto é o seguro"*. Não era: o build sem texto **roda** em quem tem a biblioteca, e por isso nada falha; o com texto, num aparelho sem ela, falha na carga e alguém vê. Escolher o modo de falha silencioso não é ser conservador |
+| filtro de ruído que conhece só as linhas de ontem | o `sem_ruido` do `aparelho.sh` descartava o banner de host key linha a linha, e o OpenSSH novo trouxe `SHA256:<base64>` e `  ssh-keygen -f ...`: as duas passavam. Junto com `tr -dc '0-9'` na leitura da rotação, o `verificar` recebeu uma rotação **inventada** e reprovou um quadro **certo** com "painel retrato precisa de cw ou ccw", no X55 recém-gravado (§12: regravar troca a host key). A defesa certa não é a lista de linhas de hoje — é exigir o **formato do dado** (`grep -xE '[0-9]+'`), e garimpar dígitos de texto alheio nunca é medir |
 | `--instalar <ip>` sem usuário | vira `charles@<ip>` e a mensagem manda procurar chave SSH |
 | dois significados para a mesma variável | `INSTALAR` bare + `HOST_SSH` com `root@` produziu `root@root@10.55.0.2`. Hoje **uma função** decide e todo `ssh`/`scp` a consulta |
 | servidor de teste que imita os nossos caminhos | o cliente do itch.io chamava `api.itch.io` e `games`/`uploads` no plural: **três 404** e os testes verdes, porque o servidor fake respondia os caminhos que nós inventamos. Ele agora imita o contrato medido com `curl` |
