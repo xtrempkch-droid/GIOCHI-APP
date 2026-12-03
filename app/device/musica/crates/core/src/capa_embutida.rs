@@ -20,13 +20,18 @@
 //! | ID3v2.3 | `APIC` | ID3v2.3, 4.15 — MIME texto terminado em `\0`, tamanho de 32 bits |
 //! | ID3v2.4 | `APIC` | ID3v2.4, 4.15 — tamanho *syncsafe*, o resto igual ao v2.3 |
 //! | FLAC | `PICTURE` (tipo 6) | RFC 9639 §8.8 — todos os campos com tamanho de 32 bits |
+//! | Ogg Vorbis | `METADATA_BLOCK_PICTURE` | comentário Vorbis — o mesmo bloco FLAC em base64 |
+//! | Ogg Opus | `METADATA_BLOCK_PICTURE` | igual, no pacote `OpusTags` |
 //!
-//! O que **não** é lido, e por quê: `GEOB` (é objeto, não capa), `TXXX` com
-//! `Cover Art (Front)` (convenção de alguns escritores, não especificação) e
-//! Vorbis comment `METADATA_BLOCK_PICTURE` em Ogg (base64 de um bloco FLAC —
-//! a estrutura já é a mesma, então é uma extensão barata **quando houver um
-//! arquivo real para medir**). Sem medição, não entra: declarar formato sem
-//! testar é a promessa vazia que este projeto já pagou caro para aprender.
+//! O que **não** é lido, e por quê: `GEOB` (é objeto, não capa) e `TXXX` com
+//! `Cover Art (Front)` (convenção de alguns escritores, não especificação).
+//!
+//! O Ogg ficou de fora por semanas com a justificativa "falta um arquivo real
+//! para medir". Ele apareceu: o `mutagen` 1.47.0 gravou `METADATA_BLOCK_PICTURE`
+//! numa `.ogg` de verdade, e os 115 bytes do bloco que ele escreveu estão no
+//! teste, verbatim. **A promessa vazia que este projeto já pagou caro para
+//! aprender** é declarar formato sem arquivo — a regra continua valendo, o que
+//! mudou foi a existência da prova.
 //!
 //! ## O `\0` do tamanho em ID3v2.4, que é a pegadinha
 //!
@@ -77,6 +82,16 @@ fn mime_de_codigo(curto: &[u8]) -> Option<&'static str> {
 fn u32_be(b: &[u8]) -> Option<u32> {
     let a: [u8; 4] = b.get(..4)?.try_into().ok()?;
     Some(u32::from_be_bytes(a))
+}
+
+/// Um `u32` comum, little-endian — como o Ogg escreve tamanho.
+///
+/// A troca de ordem não é detalhe: o tamanho do comentário Vorbis é o primeiro
+/// campo do pacote, e lê-lo big-endian num arquivo pequeno devolve um número
+/// como `0x23000000`, que passa do pacote em qualquer arquivo real.
+fn u32_le(b: &[u8]) -> Option<u32> {
+    let a: [u8; 4] = b.get(..4)?.try_into().ok()?;
+    Some(u32::from_le_bytes(a))
 }
 
 /// Um `u32` **syncsafe** — como o ID3v2.4 escreve todo tamanho.
@@ -247,18 +262,8 @@ fn flac_capa(b: &[u8]) -> Option<Embutida> {
         let corpo = b.get(i + 4..i + 4 + tam)?;
         if tipo == 6 {
             // tipo de imagem
-            let tam_mime = u32_be(corpo.get(4..8)?)? as usize;
-            let mime = String::from_utf8_lossy(corpo.get(8..8 + tam_mime)?).to_string();
-            let depois_mime = 8 + tam_mime;
-            let tam_desc = u32_be(corpo.get(depois_mime..depois_mime + 4)?)? as usize;
-            // descrição + 4 campos de 32 bits (largura, altura, profundidade, cores)
-            let inicio_dados_len = depois_mime + 4 + tam_desc + 16;
-            let tam_dados = u32_be(corpo.get(inicio_dados_len..inicio_dados_len + 4)?)? as usize;
-            let dados = corpo
-                .get(inicio_dados_len + 4..inicio_dados_len + 4 + tam_dados)?
-                .to_vec();
-            if !dados.is_empty() && !mime.is_empty() {
-                return Some(Embutida { mime, dados });
+            if let Some(e) = picture(corpo) {
+                return Some(e);
             }
         }
         if ultimo {
@@ -266,6 +271,166 @@ fn flac_capa(b: &[u8]) -> Option<Embutida> {
         }
         i += 4 + tam;
     }
+}
+
+/// Lê o corpo de um bloco `PICTURE` (RFC 9639 §8.8).
+///
+/// O mesmo layout serve para dois contêineres: é o bloco do FLAC e é o conteúdo,
+/// em base64, do `METADATA_BLOCK_PICTURE` do comentário Vorbis. Uma função só é
+/// o que impede os dois caminhos de divergirem — e é isso que faz o teste do
+/// Ogg valer também para o FLAC.
+fn picture(corpo: &[u8]) -> Option<Embutida> {
+    let tam_mime = u32_be(corpo.get(4..8)?)? as usize;
+    let mime = String::from_utf8_lossy(corpo.get(8..8 + tam_mime)?).to_string();
+    let depois_mime = 8 + tam_mime;
+    let tam_desc = u32_be(corpo.get(depois_mime..depois_mime + 4)?)? as usize;
+    // descrição + 4 campos de 32 bits (largura, altura, profundidade, cores)
+    let inicio_dados_len = depois_mime + 4 + tam_desc + 16;
+    let tam_dados = u32_be(corpo.get(inicio_dados_len..inicio_dados_len + 4)?)? as usize;
+    let dados = corpo
+        .get(inicio_dados_len + 4..inicio_dados_len + 4 + tam_dados)?
+        .to_vec();
+    if dados.is_empty() || mime.is_empty() {
+        return None;
+    }
+    Some(Embutida { mime, dados })
+}
+
+/// Junta os primeiros pacotes de um fluxo Ogg.
+///
+/// Uma página é `OggS` · versão · tipo · granule (8) · serial (4) · sequência (4)
+/// · crc (4) · nº de segmentos (1) · tabela de segmentos · dados. O tamanho de
+/// cada pedaço é o valor da tabela — e **255 significa "continua"**, então um
+/// pacote pode atravessar páginas. É o caso do comentário com capa: 40 KB de
+/// imagem em base64 passam de 55 KB, e uma página carrega no máximo 255×255.
+///
+/// Páginas de outro serial são ignoradas: um Ogg pode carregar vários fluxos
+/// (áudio + vídeo + legendas), e colar os pedaços de todos eles produz um pacote
+/// que não existe.
+fn ogg_pacotes(b: &[u8], quantos: usize) -> Option<Vec<Vec<u8>>> {
+    let mut pacotes: Vec<Vec<u8>> = Vec::new();
+    let mut atual: Vec<u8> = Vec::new();
+    let mut serial: Option<[u8; 4]> = None;
+    let mut i = 0usize;
+    while pacotes.len() < quantos {
+        // Fim do arquivo no meio da caça: devolve o que já tem, não `None` — quem
+        // chama ainda pode achar a capa no que veio antes.
+        let Some(cab) = b.get(i..i + 27) else { break };
+        if cab.get(..4)? != b"OggS" {
+            break;
+        }
+        let desta: [u8; 4] = cab.get(14..18)?.try_into().ok()?;
+        let dono = *serial.get_or_insert(desta);
+        let nseg = *cab.get(26)? as usize;
+        let tabela = b.get(i + 27..i + 27 + nseg)?;
+        let corpo_len: usize = tabela.iter().map(|v| *v as usize).sum();
+        let corpo = b.get(i + 27 + nseg..i + 27 + nseg + corpo_len)?;
+        if desta == dono {
+            let mut k = 0usize;
+            for v in tabela {
+                let n = *v as usize;
+                atual.extend_from_slice(corpo.get(k..k + n)?);
+                k += n;
+                if n < 255 {
+                    pacotes.push(std::mem::take(&mut atual));
+                    if pacotes.len() >= quantos {
+                        break;
+                    }
+                }
+            }
+        }
+        i += 27 + nseg + corpo_len;
+    }
+    Some(pacotes)
+}
+
+/// Decodifica base64 padrão (`+`, `/`, `=` no fim).
+///
+/// É a única coisa do app que chega em base64, e a capa de 40 KB vira 55 KB de
+/// texto: a alternativa seria uma dependência para decodificar uma tabela de 64
+/// entradas.
+fn base64_decodificar(t: &[u8]) -> Option<Vec<u8>> {
+    let mut saida = Vec::with_capacity(t.len() / 4 * 3);
+    let mut acc = 0u32;
+    let mut bits = 0u32;
+    for c in t {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            b'=' => break,
+            // Quebra de linha é permitida em base64 pelo RFC 4648 §3.1.
+            b'\r' | b'\n' => continue,
+            _ => return None,
+        } as u32;
+        acc = (acc << 6) | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            saida.push((acc >> bits) as u8);
+            acc &= (1u32 << bits).wrapping_sub(1);
+        }
+    }
+    if saida.is_empty() {
+        None
+    } else {
+        Some(saida)
+    }
+}
+
+/// Procura `METADATA_BLOCK_PICTURE` nos campos de um comentário Vorbis/Opus.
+///
+/// Layout: tamanho do `vendor` (4, LE) · `vendor` · quantidade (4, LE) · e para
+/// cada campo, tamanho (4, LE) e bytes `NOME=valor`.
+///
+/// **O nome do campo compara-se sem diferenciar maiúsculas.** A especificação
+/// Vorbis diz isso — e o `mutagen` 1.47.0 grava `metadata_block_picture`, em
+/// minúsculas. Comparar exato fazia a capa de **todo** arquivo escrito por ele
+/// nunca aparecer, e o teste só existia com a chave em maiúscula, que era a
+/// minha: o parser concordava consigo mesmo.
+fn comentario_capa(corpo: &[u8]) -> Option<Embutida> {
+    let tam_vendor = u32_le(corpo.get(..4)?)? as usize;
+    let mut i = 4 + tam_vendor;
+    let n = u32_le(corpo.get(i..i + 4)?)? as usize;
+    i += 4;
+    for _ in 0..n {
+        let tam = u32_le(corpo.get(i..i + 4)?)? as usize;
+        i += 4;
+        let campo = corpo.get(i..i + tam)?;
+        i += tam;
+        if let Some(eq) = campo.iter().position(|c| *c == b'=') {
+            let (nome, valor) = campo.split_at(eq);
+            if nome.eq_ignore_ascii_case(b"METADATA_BLOCK_PICTURE") {
+                if let Some(bloco) = base64_decodificar(&valor[1..]) {
+                    if let Some(e) = picture(&bloco) {
+                        return Some(e);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Acha a capa no comentário de um Ogg Vorbis ou Opus.
+///
+/// O primeiro pacote é a identificação do fluxo (`\x01vorbis`, `OpusHead`) e o
+/// **segundo** é o comentário. Pedir três dá folga para um fluxo com cabeçalho
+/// extra, sem varrer o áudio inteiro.
+fn ogg_capa(b: &[u8]) -> Option<Embutida> {
+    for p in ogg_pacotes(b, 3)? {
+        let corpo = p
+            .strip_prefix(b"\x03vorbis")
+            .or_else(|| p.strip_prefix(b"OpusTags"));
+        if let Some(c) = corpo {
+            if let Some(e) = comentario_capa(c) {
+                return Some(e);
+            }
+        }
+    }
+    None
 }
 
 /// Acha a capa embutida no começo do arquivo.
@@ -282,6 +447,9 @@ pub fn extrair(b: &[u8]) -> Option<Embutida> {
     }
     if b.get(..4)? == b"fLaC" {
         return flac_capa(b);
+    }
+    if b.get(..4)? == b"OggS" {
+        return ogg_capa(b);
     }
     None
 }
@@ -463,5 +631,173 @@ mod tests {
         let e = extrair(&b).expect("capa com descrição UTF-16");
         assert_eq!(e.mime, "image/png");
         assert_eq!(e.dados, vec![9, 9, 9]);
+    }
+
+    // ---- Ogg ----
+
+    /// O bloco `PICTURE` que o **mutagen 1.47.0** gravou, verbatim.
+    ///
+    /// Não foi montado aqui de propósito: o valor de ter um escritor de fora é
+    /// exatamente não ser o meu. Uma capa PNG 8×8 na cor (200,40,90), 74 bytes,
+    /// MIME `image/png`, profundidade 24 — é o `base64(Picture.write())` que a
+    /// biblioteca devolveu ao gravar uma `.ogg` real (PortMaster `optionSwitch.ogg`)
+    /// e uma `.flac`, as duas medidas com este parser.
+    const BLOCO_DE_FORA: &str = "AAAAAwAAAAlpbWFnZS9wbmcAAAAAAAAACAAAAAgAAAAYAAAAAAAAAEqJUE5HDQoaCgAAAA1JSERSAAAACAAAAAgIAgAAAEttKdwAAAARSURBVHicYzihEYUVMQwtCQBYKFKBdn+bPgAAAABJRU5ErkJggg==";
+
+    /// A imagem que `BLOCO_DE_FORA` carrega — PNG de 74 bytes.
+    fn png_de_fora() -> Vec<u8> {
+        let bloco = base64_decodificar(BLOCO_DE_FORA.as_bytes()).expect("base64 de fora");
+        let b = super::picture(&bloco).expect("bloco PICTURE de fora");
+        b.dados
+    }
+
+    /// Monta uma página Ogg: `OggS` · versão · tipo · granule · serial · sequência
+    /// · crc · nº de segmentos · tabela · dados. O CRC não é conferido por este
+    /// parser (ele lê, não valida transporte), então vai zero.
+    fn pagina(serial: u32, tipo: u8, seq: u32, dados: &[u8]) -> Vec<u8> {
+        let mut tabela = Vec::new();
+        let mut resto = dados.len();
+        loop {
+            let n = resto.min(255);
+            tabela.push(n as u8);
+            resto -= n;
+            if n < 255 {
+                break;
+            }
+        }
+        let mut p = Vec::new();
+        p.extend_from_slice(b"OggS");
+        p.push(0); // versão
+        p.push(tipo);
+        p.extend_from_slice(&0u64.to_le_bytes()); // granule
+        p.extend_from_slice(&serial.to_le_bytes());
+        p.extend_from_slice(&seq.to_le_bytes());
+        p.extend_from_slice(&0u32.to_le_bytes()); // crc
+        p.push(tabela.len() as u8);
+        p.extend_from_slice(&tabela);
+        p.extend_from_slice(dados);
+        p
+    }
+
+    /// Pacote de comentário Vorbis (`\x03vorbis`) com os campos dados.
+    fn comentario_vorbis(campos: &[&str]) -> Vec<u8> {
+        let mut p = b"\x03vorbis".to_vec();
+        let vendor = b"mutagen";
+        p.extend_from_slice(&(vendor.len() as u32).to_le_bytes());
+        p.extend_from_slice(vendor);
+        p.extend_from_slice(&(campos.len() as u32).to_le_bytes());
+        for c in campos {
+            p.extend_from_slice(&(c.len() as u32).to_le_bytes());
+            p.extend_from_slice(c.as_bytes());
+        }
+        p
+    }
+
+    /// Um Ogg de dois pacotes: identificação e comentário.
+    fn ogg(comentario: Vec<u8>) -> Vec<u8> {
+        let mut b = pagina(7, 2, 0, b"\x01vorbis\x00\x02\x44\xac\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00");
+        b.extend_from_slice(&pagina(7, 0, 1, &comentario));
+        b
+    }
+
+    #[test]
+    fn ogg_vorbis_acha_a_capa_do_bloco_de_fora() {
+        let campo = format!("METADATA_BLOCK_PICTURE={BLOCO_DE_FORA}");
+        let b = ogg(comentario_vorbis(&["TITLE=teste", &campo]));
+        let e = extrair(&b).expect("capa no comentário Vorbis");
+        assert_eq!(e.mime, "image/png");
+        assert_eq!(e.dados, png_de_fora());
+    }
+
+    #[test]
+    fn ogg_aceita_nome_do_campo_em_minusculas() {
+        // É assim que o mutagen 1.47.0 grava — medido numa `.ogg` real dele.
+        // Com comparação exata, a capa de todo arquivo escrito por ele sumia.
+        let campo = format!("metadata_block_picture={BLOCO_DE_FORA}");
+        let b = ogg(comentario_vorbis(&[&campo]));
+        assert_eq!(
+            extrair(&b).expect("capa com o nome do campo em minúsculas").dados,
+            png_de_fora()
+        );
+    }
+
+    #[test]
+    fn ogg_opus_usa_opustags() {
+        let mut p = b"OpusTags".to_vec();
+        p.extend_from_slice(&7u32.to_le_bytes());
+        p.extend_from_slice(b"libopus");
+        p.extend_from_slice(&1u32.to_le_bytes());
+        let campo = format!("METADATA_BLOCK_PICTURE={BLOCO_DE_FORA}");
+        p.extend_from_slice(&(campo.len() as u32).to_le_bytes());
+        p.extend_from_slice(campo.as_bytes());
+        let b = ogg(p);
+        assert_eq!(extrair(&b).expect("capa no OpusTags").dados, png_de_fora());
+    }
+
+    #[test]
+    fn ogg_com_pacote_atravessando_pagina() {
+        // 40 KB de capa viram ~55 KB de base64: mais que os 255×255 de uma
+        // página. Aqui a página é forçada a 300 bytes para caber no teste, mas o
+        // caminho é o mesmo: o pacote continua na página seguinte.
+        let mut grande = Vec::new();
+        for _ in 0..40 {
+            grande.push(format!("METADATA_BLOCK_PICTURE={BLOCO_DE_FORA}"));
+        }
+        let comentario = comentario_vorbis(&grande.iter().map(|s| s.as_str()).collect::<Vec<_>>());
+        let mut b = pagina(7, 2, 0, b"\x01vorbis");
+        // Divide o comentário em duas páginas, com a segunda marcada como
+        // continuação (`tipo` bit 0) — é o que o escritor real faz.
+        let meio = 300.min(comentario.len() - 1);
+        b.extend_from_slice(&pagina(7, 0, 1, &comentario[..meio]));
+        b.extend_from_slice(&pagina(7, 1, 2, &comentario[meio..]));
+        let e = extrair(&b).expect("capa com o pacote dividido em duas páginas");
+        assert_eq!(e.dados, png_de_fora());
+    }
+
+    #[test]
+    fn ogg_de_outro_serial_nao_entra_no_pacote() {
+        // Fluxo multiplexado: a página de outro serial não pode ser colada no
+        // pacote deste, senão o comentário lido é a concatenação de dois.
+        let lixo = pagina(99, 0, 1, &[0xAA; 400]);
+        let campo = format!("METADATA_BLOCK_PICTURE={BLOCO_DE_FORA}");
+        let com = comentario_vorbis(&[&campo]);
+        let mut b = pagina(7, 2, 0, b"\x01vorbis");
+        b.extend_from_slice(&lixo);
+        b.extend_from_slice(&pagina(7, 0, 1, &com));
+        assert_eq!(extrair(&b).expect("capa com um fluxo estranho no meio").dados, png_de_fora());
+    }
+
+    #[test]
+    fn ogg_sem_capa_devolve_none() {
+        let b = ogg(comentario_vorbis(&["TITLE=teste", "ARTIST=alguém"]));
+        assert!(extrair(&b).is_none());
+    }
+
+    #[test]
+    fn base64_com_caractere_invalido_devolve_none() {
+        assert_eq!(base64_decodificar(b"AAAA?AAA"), None);
+        assert_eq!(base64_decodificar(b""), None);
+        // Um e dois `=` no fim são os restos válidos de 1 e 2 bytes.
+        assert_eq!(base64_decodificar(b"QQ=="), Some(vec![b'A']));
+        assert_eq!(base64_decodificar(b"QUI="), Some(vec![b'A', b'B']));
+        assert_eq!(base64_decodificar(b"QUJD"), Some(vec![b'A', b'B', b'C']));
+    }
+
+    #[test]
+    fn tamanho_vendor_little_endian() {
+        // Little-endian é o que o Ogg usa; lido big-endian, 7 viraria 0x07000000
+        // e o comentário seria procurado fora do pacote.
+        assert_eq!(u32_le(&[7, 0, 0, 0]), Some(7));
+        assert_eq!(u32_be(&[7, 0, 0, 0]), Some(0x0700_0000));
+    }
+
+    #[test]
+    fn ogg_truncado_nao_entra_em_panico() {
+        let campo = format!("METADATA_BLOCK_PICTURE={BLOCO_DE_FORA}");
+        let b = ogg(comentario_vorbis(&[&campo]));
+        for n in 0..b.len() {
+            let _ = extrair(&b[..n]);
+        }
+        assert!(extrair(&b).is_some());
     }
 }

@@ -26,7 +26,7 @@
 | `tests/run-all.mjs` | **279/279** JS |
 | `compilar-launcher.sh --testes` | **375** Rust (192 ui-sdl + 183 core) |
 | Star Dust | **199** Rust |
-| `compilar-musica.sh --testes` | **180** Rust (129 núcleo sem SDL + 51 binário) |
+| `compilar-musica.sh --testes` | **189** Rust (138 núcleo sem SDL + 51 binário) |
 | `compilar-loja.sh --testes` | **147** Rust (100 núcleo + 47 interface) |
 | `testar-apps-pc.sh` | **201** Python (58 forge + 34 store + **109 painel**) |
 | apps no catálogo do aparelho | **4** — 3 jogos (`/user/games`) + `musica` (`/opt/giochi/apps`), detectados do disco (§8) — **mais um cartão por port do PortMaster** (§6.11) |
@@ -344,7 +344,7 @@ bash scripts/testar-apps-pc.sh              # 201 testes Python (forge + store +
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
 bash scripts/compilar-launcher.sh --testes  # 374 testes
 bash scripts/compilar-loja.sh --testes      # 147 testes
-bash scripts/compilar-musica.sh --testes    # 180 testes (129 núcleo + 51 binário)
+bash scripts/compilar-musica.sh --testes    # 189 testes (138 núcleo + 51 binário)
 bash scripts/compilar-musica.sh --clippy    # -D warnings nos dois crates
 bash scripts/compilar-musica.sh --verificar # determinismo, rotação e orçamento
 bash scripts/compilar-musica-arm64.sh --instalar   # aarch64 + instala no aparelho
@@ -1170,6 +1170,8 @@ armadilha aqui; o caso completo em
 | teclado que só digita maiúscula | a senha é *case-sensitive*; um teclado sem camada minúscula recusa a senha certa e o usuário culpa a rede |
 | hash do fonte calculado de dois jeitos | o registro do build e o teste que o confere precisam da **mesma** conta, e quatro divergências apareceram: `sha256sum` inclui o caminho na saída, o `$(…)` come o newline final, concatenar listas com `$(…)` funde o último de um diretório com o primeiro do seguinte (16 `.rs` viravam 15, calado), e o shell ordena por raiz enquanto o JS ordenava tudo junto. A correção foi **array**, não string |
 | `bin/` commitado e código mais novo que ele | o teclado ABNT entrou em `a3f7e5c` (02/12 07:22) e o `bin/giochi-launcher` commitado era de **01/12 19:56**: o repo tinha o código, o aparelho tinha o binário velho, e o relato foi "as mudanças do teclado ABNT não apareceram na imagem". Conferir pelo **conteúdo** do binário (a fileira `1..0` em `char` de 4 bytes), não pela data do commit — `bin/` é entregável e envelhece calado |
+| nome de campo que não diferencia caixa | o comentário Vorbis é *case-insensitive* e o `mutagen` 1.47.0 grava `metadata_block_picture`, **minúsculo**: comparar exato fazia a capa de todo arquivo escrito por ele nunca aparecer, calada. O teste não pegava porque a chave em maiúsculas era a minha — o parser concordava consigo mesmo |
+| prova que veio do meu próprio escritor | os testes de `APIC`/`PICTURE` montavam o frame com um helper do próprio arquivo: sintaxe certa e semântica não provada. A prova só veio quando um **escritor de fora** (mutagen) gravou os quatro contêineres e o app leu de volta — e foi ele que achou o campo em minúsculas. Vale para qualquer parser: o gerador do teste não pode ser o mesmo código que o parser lê |
 
 ## 14. O que está provado e o que é afirmação
 
@@ -1204,6 +1206,7 @@ armadilha aqui; o caso completo em
 | ports do PortMaster no launcher | **medido** no R35S em 26/11/2026: cartão criado, detectado e **lançado**, com o FORM rodando dentro do `bwrap` — inclusive o **ciclo inteiro**: launcher sai por `SIGTERM`, o port abre com `opengles2`, e o supervisor devolve a interface quando ele termina (§6.11) |
 | o `Giochi Gamepad` é a fonte, e as fontes não se somam | **medido** no R35S em 27/11/2026: dos 4 nós de entrada o launcher em execução tem **2** abertos (`event1` volume, `event3` o virtual) e nenhum gamepad físico; o bitmask do virtual confere **17/17** códigos e 4 eixos (§6.3, `docs/controle-virtual.md`) |
 | desempenho do launcher | **medido** no R35S: **976** chamadas de backend por quadro e **10 MiB** de RSS (`--desempenho 15`); PC 1160 / 24 MiB. Star Dust com efeitos faz **23,8 fps** ([`docs/desempenho.md`](docs/desempenho.md)) |
+| capa embutida lida de arquivo de **terceiro** | **medido** em 02/12/2026: o `mutagen` 1.47.0 gravou os quatro contêineres (ID3v2.3, ID3v2.4, FLAC, Ogg) e o app leu todos — o Ogg deu **os mesmos 50 176 pixels** da capa no R35S e no PC, no retângulo 224×224 em (208,159). Sem esse escritor de fora, o Ogg teria ficado em "falta arquivo" e a chave em minúsculas passaria calada (§13) |
 
 **Regra de honestidade:** nada aqui pode ser declarado "funciona" sem ter sido
 executado. "Compila" e "roda" são afirmações diferentes — e o `poweroff` já caiu

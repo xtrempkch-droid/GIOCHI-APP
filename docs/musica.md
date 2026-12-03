@@ -81,7 +81,7 @@ A divisão ficou assim, e é a mesma do resto do app:
 
 | peça | onde | o que faz |
 | --- | --- | --- |
-| achar os bytes | `crates/core/src/capa_embutida.rs` | ID3v2.2 `PIC`, ID3v2.3/2.4 `APIC`, FLAC `PICTURE` (RFC 9639 §8.8). **Sem dependência**, testável no CI sem SDL |
+| achar os bytes | `crates/core/src/capa_embutida.rs` | ID3v2.2 `PIC`, ID3v2.3/2.4 `APIC`, FLAC `PICTURE` (RFC 9639 §8.8) e Ogg `METADATA_BLOCK_PICTURE`. **Sem dependência**, testável no CI sem SDL |
 | decodificar | `src/arte.rs` → `SDL2_image` | JPEG/PNG → RGBA, e reduz para 96×96 por média de blocos |
 | desenhar | `src/tela.rs` | capa embutida se houver; senão a gerada do nome |
 
@@ -99,15 +99,40 @@ $ ./giochi-musica --pasta /tmp/musicacapa --tamanho 640x480 --dump-frame q.bmp
 $ # o quadro tem 50176 pixels exatamente nessa cor, num retângulo de 224x224
 ```
 
+Depois disso, a prova que faltava: **um escritor de fora**. Os quatro contêineres
+foram gravados pelo [`mutagen`](https://mutagen.readthedocs.io/) 1.47.0 — que não
+conhece este código — e lidos de volta pelo app:
+
+| arquivo | como nasceu | resultado |
+| --- | --- | --- |
+| `v3.mp3` | mutagen, ID3v2.3 + `APIC` | `image/png`, 74 B, 8×8 |
+| `v4.mp3` | mutagen, ID3v2.4 + `APIC` (tamanho **syncsafe**) | idem |
+| `teste.flac` | mutagen + bloco `PICTURE` num FLAC real | idem |
+| `teste.ogg` | mutagen + `metadata_block_picture` numa `.ogg` **real** (um som do PortMaster) | idem |
+
+O Ogg foi o que rendeu: **o nome do campo é comparado sem diferenciar
+maiúsculas**, porque o mutagen grava `metadata_block_picture` em minúsculas e a
+especificação Vorbis diz que o nome não diferencia caixa. Com comparação exata, a
+capa de **todo** arquivo escrito por ele nunca apareceria — e o teste não pegava,
+porque a chave em maiúsculas era a minha: o parser concordava consigo mesmo.
+
+No aparelho (R35S) o mesmo Ogg dá **os mesmos 50176 pixels**, no mesmo retângulo
+224×224 em (208,159) — o caminho `SDL2_image` do console decodifica igual ao do
+PC.
+
+**Limite declarado:** o app lê os primeiros **256 KiB** do arquivo. Uma capa
+maior que ~190 KB em Ogg (base64 cresce 4/3) não cabe nessa janela e simplesmente
+não aparece — sem erro, caindo na capa do nome. É deliberado: ler 500 MB de música
+num cartão SD para achar uma imagem é o custo que trava a abertura. Capas de
+30–100 KB, que é o caso comum, cabem com folga.
+
 Sem capa embutida, o log diz `capa: nenhum arquivo trouxe imagem embutida; usando
 a gerada do nome` e o quadro cai na capa do nome (0 pixels naquela cor). **A
 mensagem existe para "a capa não aparece" dizer em qual dos dois caminhos o app
 está** — sem ela, os dois casos são o mesmo sintoma.
 
-O que **não** é lido, e por quê: `GEOB` (é objeto, não capa), `TXXX` com
-`Cover Art (Front)` (convenção de alguns escritores, não especificação) e o
-`METADATA_BLOCK_PICTURE` em base64 do Ogg (a estrutura já é a mesma — é extensão
-barata **quando houver um arquivo real para medir**). Sem medição, não entra.
+O que **não** é lido, e por quê: `GEOB` (é objeto, não capa) e `TXXX` com
+`Cover Art (Front)` (convenção de alguns escritores, não especificação).
 
 ## 4. O que foi medido
 
@@ -176,6 +201,6 @@ avisa quando falta.
 | barra de progresso | o `SDL_mixer` não informa a posição da música; qualquer barra seria um número inventado |
 | duração de MP3/OGG/FLAC | só o WAV declara o tamanho no cabeçalho; a ficha mostra `—` em vez de adivinhar |
 | ~~ler ID3/FLAC picture~~ | **feito em 02/12/2026** (§3.5): `capa_embutida.rs` acha os bytes sem dependência, `SDL2_image` decodifica. Medido no PC e no R35S: 50 176 pixels da capa, o mesmo número nos dois |
-| capa embutida em Ogg (`METADATA_BLOCK_PICTURE`) | a estrutura é a mesma do FLAC — falta **um arquivo real** para medir antes de declarar |
+| ~~capa embutida em Ogg (`METADATA_BLOCK_PICTURE`)~~ | **feito em 02/12/2026**: o arquivo real apareceu — o `mutagen` gravou o campo numa `.ogg` de verdade e o app leu. Foi ele que mostrou que o **nome do campo vem em minúsculas** e a comparação tem de ignorar caixa (§3.5) |
 | playlists, busca, favoritos | não existem |
 | trocar de pasta pela interface | não existe — `--pasta` ou `GIOCHI_MUSICA` |
