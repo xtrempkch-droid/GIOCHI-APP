@@ -174,7 +174,7 @@ jobs:
 
           ./target/debug/giochi-launcher --demo --dump-frame /tmp/com.bmp \
             --tamanho 640x480 > /tmp/com.log 2>&1
-          grep -q -- "--demo: usando catálogo de demonstração" /tmp/com.log
+          grep -q -- "--demo: catálogo de demonstração (forçado)" /tmp/com.log
           echo "--demo: catalogo de demonstracao, como pedido"
 
       # O `--dump-frame` não precisa de tela; a pergunta é "cabe e aproveita o
