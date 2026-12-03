@@ -491,18 +491,58 @@ o mesmo canto).
 
 **O painel é retrato por natureza.** O 1280×720 que o usuário vê não existe no
 hardware: é rotação de software. O `fbcon` faz a dele no kernel (para o console);
-um cliente KMS — SDL/KMSDRM, um jogo — recebe o modo de 720×1280 e tem de girar
-sozinho. Não há um "driver que entrega paisagem" para eles, e é isso que está
-pedido à equipe de sistema em
+um cliente KMS — SDL/KMSDRM, um jogo — recebe o modo de 720×1280 e **tem de girar
+sozinho**, a menos que o sistema habilite a rotação por plano. Não há um "driver
+que entrega paisagem" hoje, e é isso que está pedido em
 [`GIOCHI-SYSTEM#22`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/22):
-que o `fb0/rotate` diga a verdade, ou que o sistema publique em algum lugar
-inequívoco qual é a rotação que o console usa. Cada primitiva pública mapeia a
+que o `fb0/rotate` diga a verdade, e que a rotação por plano seja habilitada se o
+VOP2 suportar. Cada primitiva pública mapeia a
 coordenada **uma vez** e delega para uma versão `*_dev`; sem isso
 `stroke_round_rect` giraria duas vezes. Errar o sentido dá "de ponta a cabeça"
 (horário e anti-horário diferem 180°).
 
-**Conferido na X55 em 03/12/2026** (imagem `main-6f77ed5`), comparando o quadro
-do aparelho com o do PC no mesmo instante congelado:
+### A informação está na origem; quem não a usa é cada app
+
+Medido na X55 em 03/12/2026, e é o que fecha a questão: a **device tree declara**
+a rotação do painel, em graus —
+
+```console
+$ od -An -tx1 /proc/device-tree/dsi@fe060000/panel@0/rotation
+ 00 00 01 0e          # big-endian = 270
+```
+
+— que é o mesmo 270 do `fbcon=rotate:3`. Não é o `fbcon` inventando: o painel é
+720×1280 nativo e é montado de lado.
+
+**O launcher gira; os outros apps não.** Medido no aparelho em 03/12/2026:
+
+| app | orientação na tela | quem gira |
+| --- | --- | --- |
+| launcher | **horizontal — certo** | lê `fbcon/rotate` e aplica `Ccw90` |
+| cobrinha, defender, tower, neon-drift | vertical | ninguém — a engine **detecta e avisa** que não gira |
+| PortMaster (pysdl2) | vertical | ninguém — é de terceiros |
+
+A engine loga a verdade (`the engine draws upright, so the picture will be
+turned`) e não aplica; o pedido está em
+[`GIOCHI-ENGINE#11`](https://github.com/xtrempkch-droid/GIOCHI-ENGINE/issues/11).
+
+**Existe rotação por plano, e ela está em zero:**
+
+```console
+$ grep rotation /sys/kernel/debug/dri/0/state
+	rotation=1          # DRM_MODE_ROTATE_0
+```
+
+Se o VOP2 aceitar 90/270 no plano, o giro sai de graça no scanout e nenhum
+cliente muda — inclusive o PortMaster. Pedido em
+[`GIOCHI-SYSTEM#22`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/22).
+
+### O oráculo independente é o console do boot
+
+Comparar o quadro do app com o do PC **desfazendo a rotação com a fórmula do
+próprio app** não prova nada — o app elogia a si mesmo. A testemunha é o console,
+que o kernel gira e o usuário vê em pé. Medido na X55 (`main-6f77ed5`),
+comparando o quadro do aparelho com o do PC no mesmo instante congelado:
 
 ```
 aparelho  720x1280  ·  log: rotação Ccw90 (fonte: sistema (fbcon/rotate))
@@ -1280,6 +1320,8 @@ armadilha aqui; o caso completo em
 | --- | --- |
 | launcher roda no aparelho | **medido**: KMSDRM, 100,0 % contra a referência do PC |
 | rotação segue o sistema | **medido** nos três aparelhos, com o `cmdline` desempatando o `0` || orientação da X55 (paisagem) | **medido** em 03/12/2026: quadro do aparelho 720x1280 des-rotacionado com a inversa exata do app dá **99,94 %** contra a referência de PC em 1280x720; com o sentido oposto, **24,04 %**. As sete faixas de texto caem nas mesmas coordenadas y nos dois |
+| a rotação está na device tree, e os apps não a usam | **medido** em 03/12/2026 no X55: `/proc/device-tree/dsi@fe060000/panel@0/rotation` = `00 00 01 0e` = **270**, o mesmo do `fbcon=rotate:3`. Na tela: launcher **horizontal** (lê e aplica), cobrinha/defender/tower/neon-drift e PortMaster **verticais** (não leem). A engine loga `the engine draws upright, so the picture will be turned` e não gira |
+| rotação por plano existe e está em zero | **medido** no X55 com `debugfs`: `/sys/kernel/debug/dri/0/state` traz `rotation=1` nos três planos — `DRM_MODE_ROTATE_0`. A propriedade existe; falta saber se o VOP2 aceita 90/270 (pedido em `GIOCHI-SYSTEM#22`) |
 | botões do controle embutido | **medido**: cobertura completa dos 20 códigos do X55 |
 | brilho, volume, dormir, desligar, reiniciar | **medido** no X55 |
 | senha Wi-Fi: digitar, ver e confirmar | **medido** — o caminho de produção `--conectar` conectou no X55 |
@@ -1452,6 +1494,7 @@ com medição, arquivo e linha, consequência e como conferir:
 | 18 | System | `/user` fica com **702 MiB** num cartão de 116 GiB: o `grow` do exFAT confunde as pastas do sistema com dado do usuário | **ATENDIDO no código** — [`GIOCHI-SYSTEM#19`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/19), fechada em 03/12/2026 (`18394db`). A outra equipe achou **um quarto defeito** que a issue não apontava: o retorno antecipado comparava filesystem × partição **os dois na visão do kernel**, e saía com `0` sem log (`_kernel_velho`). **A imagem ainda não existe** (último artefato `v0.1.5.7`, de 02/12 13:40, anterior ao commit): a prova no cartão continua sendo a que fiz à mão, 702.0M → **115.2G**. **Não reenviar** |
 | 19 | System | o `S50hwclock` pergunta a hora **antes de o `ntpd` acertá-la**: o `ntpd -q` do busybox daemoniza e devolve `0` na hora, o `relogio_plausivel` roda nessa janela, vê 2017 e desiste — enquanto o filho acerta a hora 15 s depois, escondido. O `-g` que eu ia pedir **não existe** no busybox (`usage: ntpd [-dnqNw]`) | **aberto** — [`GIOCHI-SYSTEM#21`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/21), aberta em 03/12/2026. Medido no X55 (`main-6f77ed5`, imagem limpa): sem `-n`, `ntpd -q` devolve 0 e o relógio continua 2017; com `-n`, imprime `setting time to 2026-12-03 18:05:51 (offset +294396949s)` e acerta antes de sair. Segundo ponto, mais mole: em imagem limpa não há `/user/.giochi/relogio`, e se o `S40wifi` não associou a tempo o `sincronizar_ntp` sai por "sem rota default" e nada tenta de novo. **Do lado do app:** `aparelho.sh relogio --acertar` (relógio do PC) e `portmaster --lista` (baixa no PC) cobrem o caminho manual |
 | 20 | System | `/sys/class/graphics/fb0/rotate` diz `0` com o console efetivamente girado em `3`: um cliente KMS (SDL, jogo, PortMaster) que leia esse arquivo desenha em retrato num painel que o usuário usa em paisagem. O painel é 720×1280 nativo — o 1280×720 é rotação de software e não existe no hardware | **aberto** — [`GIOCHI-SYSTEM#22`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/22), aberta em 03/12/2026 com a leitura do framebuffer cru (texto do console como tira vertical em `x 2..11 · y 1145..1279`) |
+| 21 | Engine (`giochi-engine`) | a engine **detecta** a rotação e **não a aplica**: `platform/sdl.rs:229-238` loga *"the engine draws upright, so the picture will be turned"* e segue. Resultado medido no X55: launcher horizontal (certo) e **cobrinha, defender, tower, neon-drift verticais**. O log manda ver `docs/KMSDRM.md §9`, que **não existe** (o arquivo tem 6 seções, nenhuma sobre rotação), e os jogos vendorizam a engine **sem** a pasta `docs/` | **aberto** — [`GIOCHI-ENGINE#11`](https://github.com/xtrempkch-droid/GIOCHI-ENGINE/issues/11), aberta em 03/12/2026 com a tabela dos seis apps, a `rotation = 270` da device tree e o `rotation=1` do plano |
 
 Os pedidos **2**, **3** e **4** foram entregues pelo formulário do `issues/new`
 já preenchido, aberto no navegador da máquina

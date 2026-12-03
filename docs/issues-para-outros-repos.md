@@ -2011,3 +2011,53 @@ travado por teste contra a medição do console
 (`fbcon_3_põe_a_origem_no_canto_inferior_esquerdo`, em `draw.rs`), porque
 inverter o giro deixa a interface de cabeça para baixo — e a olho nu "girado" e
 "de cabeça para baixo" se confundem.
+
+## 21. `giochi-engine` — a engine detecta a rotação e não a aplica
+
+> Medido no **X55** em 03/12/2026, imagem `main-6f77ed5`, com o aparelho na mão.
+
+**Título:** A engine detecta a rotação do painel e não a aplica — 4 jogos e o PortMaster saem verticais no X55
+
+**Issue aberta**: [`GIOCHI-ENGINE#11`](https://github.com/xtrempkch-droid/GIOCHI-ENGINE/issues/11)
+
+### O que se vê
+
+| app | orientação na tela |
+| --- | --- |
+| launcher | **horizontal — certo** |
+| cobrinha · giochi-defender · giochi-tower · neon-drift | vertical |
+| PortMaster (pysdl2) | vertical |
+
+Um acerto em seis. O único que gira é o launcher, e gira porque lê o sistema por
+conta própria.
+
+### O que a engine faz
+
+`src/platform/rotation.rs` tem a leitura pronta (`PanelRotation`,
+`fbcon_rotate_value`), e `src/platform/sdl.rs:229-238` usa — para **avisar**:
+
+```rust
+log::warn!(
+    "the panel reports rotation {rotation} (fbcon={:?}); the engine draws upright, \
+     so the picture will be turned. See docs/KMSDRM.md §9.",
+```
+
+O aviso está certo; o que ele anuncia é que a imagem sai virada.
+
+**Dois defeitos menores no mesmo trecho:** `docs/KMSDRM.md §9` **não existe** (o
+arquivo tem seis seções, e `grep -i rotat` volta vazio), e os jogos vendorizam a
+engine **sem** a pasta `docs/`, então a referência não aponta nem para um
+diretório existente.
+
+### Por que a correção pode ser de graça
+
+O DRM desta GPU **tem** a propriedade de rotação por plano, hoje em zero:
+
+```console
+$ grep rotation /sys/kernel/debug/dri/0/state
+	rotation=1          # DRM_MODE_ROTATE_0
+```
+
+Se o VOP2 aceitar 90/270, o giro sai no scanout e nenhum cliente muda — nem o
+PortMaster. É o pedido do `GIOCHI-SYSTEM#22`; até lá, girar na engine resolve os
+quatro jogos.
