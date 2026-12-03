@@ -1840,3 +1840,106 @@ script do aparelho foi restaurado ao original depois do teste.
 
 `awk '$4=="mmcblk1p3"' /proc/partitions` e `df -k /user` têm de bater. Se
 `particao_kib` ≫ `filesystem_kib` e o log diz *"já tem conteúdo"*, é este defeito.
+
+## 19. `GIOCHI-SYSTEM` — o `S50hwclock` pergunta a hora antes de o `ntpd` acertá-la
+
+> Medido no **X55** em 03/12/2026, imagem `main-6f77ed5` (a de hoje), recém-gravada.
+
+**Título:** S50hwclock: o `ntpd -q` do busybox daemoniza e devolve 0 antes de acertar — a checagem roda na janela e desiste
+
+**Issue aberta**: [`GIOCHI-SYSTEM#21`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/21)
+
+### O que se mediu
+
+O aparelho nasceu em 2017 (RTC sem bateria, `/user/.giochi/relogio` inexistente
+porque a imagem acabou de ser gravada). Depois de o Wi-Fi subir e haver rota
+default, rodei o `start` do script:
+
+```console
+# /etc/init.d/S50hwclock start
+S50hwclock: RTC: rk808-rtc rk808-rtc.3.auto
+S50hwclock: relógio no boot: 2017-08-05T09:07:13Z
+S50hwclock: ntpd disse ok e o ano continua implausível
+# date -u
+Sat Aug  5 09:07:13 UTC 2017        ← ainda 2017
+```
+
+O `ntpd` **funciona** nesta rede. UDP 123 responde dos dois servidores, sem passar
+por DNS:
+
+```console
+$ python3 -c 'socket UDP 123 para 162.159.200.1 e 200.160.7.186'
+162.159.200.1 RESPONDEU 48 bytes
+200.160.7.186 RESPONDEU 48 bytes
+```
+
+E 15 segundos depois daquele `start`, o relógio **estava certo**:
+
+```console
+Thu Dec  3 18:03:34 UTC 2026
+```
+
+### A causa, isolada
+
+O `ntpd` do busybox **sem `-n` daemoniza**: devolve `0` na hora e acerta a hora
+num filho. Medido com o relógio posto em 2017 de propósito:
+
+```console
+# date -u -s "2017-08-05 09:09:00"
+# ntpd -q -p pool.ntp.org; echo "saiu com $?"; date -u
+saiu com 0
+Sat Aug  5 09:09:00 UTC 2017        ← imediatamente depois: ainda 2017
+# sleep 15; date -u
+Thu Dec  3 18:03:34 UTC 2026        ← o filho acertou, escondido
+```
+
+O `S50hwclock:141-142` faz exatamente isso:
+
+```sh
+if timeout "$NTP_TENTATIVAS" ntpd -q -p "$NTP_SERVIDOR" >/dev/null 2>&1; then
+    relogio_plausivel || { log "ntpd disse ok e o ano continua implausível"; return 1; }
+```
+
+O `ntpd` devolve `0` **antes** de escrever a hora, a checagem roda nessa janela,
+vê 2017 e conclui "implausível". O estado fica `confiavel=nao` e `fonte=rtc`
+enquanto o filho acerta o relógio em segundo plano.
+
+**O `-g` não existe no busybox.** A `usage` desta imagem é
+`ntpd [-dnqNw] [-S PROG] [-p PEER]...` — não há `-g`, e passar `-g` não muda
+nada (medido: relógio ficou em 2017). O que resolve é **`-n`**: roda em
+primeiro plano, e então o `-q` ("quit after clock is set") sai **depois** de
+acertar.
+
+### Por que isso importa para o PortMaster
+
+Todo HTTPS do aparelho falha com `certificate is not yet valid` enquanto o
+relógio estiver em 2017 — a mensagem nomeia certificado, não data. Com o relógio
+certo, o **próprio** PortMaster baixou a lista: `last_checked` preenchido,
+`version: 2`, **1526 ports**, sem nenhuma ajuda do PC.
+
+### O que se pede
+
+1. `ntpd -q -n -p "$NTP_SERVIDOR"` (ou `-d`, que também fica em primeiro plano),
+   para o `-q` valer;
+2. opcional, e é outro defeito: numa imagem **limpa** não há arquivo em
+   `/user/.giochi/relogio` e, se o `S40wifi` ainda não associou quando o `S50hwclock`
+   roda, o `sincronizar_ntp` sai por "sem rota default" e nada tenta de novo
+   quando a rede aparece. Uma repetição oportunista (ou um `sh` em background
+   com algumas tentativas) cobriria o primeiro boot.
+
+### Como conferir
+
+```console
+# date -u -s "2017-08-05 09:10:00"
+# ntpd -q -p pool.ntp.org; date -u
+Sat Aug  5 09:10:00 UTC 2017        ← devolveu 0 e NÃO acertou
+
+# date -u -s "2017-08-05 09:10:00"
+# ntpd -q -n -p pool.ntp.org; date -u
+ntpd: setting time to 2026-12-03 18:05:51.693879 (offset +294396949.497002s)
+Thu Dec  3 18:05:51 UTC 2026        ← com `-n` acerta antes de sair
+```
+
+O desvio de `294396949 s` (~9,3 anos) é o que o ntpd vai corrigir. É o teste que
+distingue os dois comportamentos, e ele não depende de relógio nenhum além do
+próprio aparelho.

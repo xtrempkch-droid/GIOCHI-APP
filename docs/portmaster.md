@@ -677,6 +677,45 @@ O NAT continua sendo impresso, não executado: `iptables` exige root, e um scrip
 que tenta e falha em silêncio deixaria o usuário achando que a internet está
 ligada.
 
+### Medido de novo em 03/12/2026: **três** camadas, não uma
+
+O dono gravou a imagem limpa e o PortMaster seguiu sem baixar a lista. As três
+camadas, medidas em ordem, e cada uma sozinha basta para o mesmo sintoma:
+
+| # | Medida | Resultado |
+| --- | --- | --- |
+| 1 | `ip route show default` / `cat /etc/resolv.conf` | **vazio e vazio** — sem rota, sem DNS |
+| 2 | TCP a `1.1.1.1:443` e `140.82.112.3:443` **sem DNS**, com a rota posta à mão | **timeout** — não há NAT no PC, então o cabo não dá internet |
+| 3 | `date -u` | **2017-08-05** — e com rede, `urllib` devolve `certificate is not yet valid` |
+
+A camada 2 é a que engana: `ping 10.55.0.1` responde, `ssh` funciona, e a
+conclusão natural é "a rede está ok". O teste que separa é TCP para **fora** do
+`/24`, sem DNS — foi ele que mostrou que o `giochi-net --usb` estava certo ao
+desfazer a rota.
+
+A camada 3 é independente: **mesmo com internet, HTTPS não passa** enquanto o
+relógio estiver em 2017, porque o `notBefore` do certificado fica no futuro.
+
+### O que faz a lista aparecer, medido
+
+Wi-Fi conectado (`giochi-net --wifi`, grava em `/etc/wpa_supplicant.conf`),
+relógio acertado, e **nada mais**: o próprio PortMaster baixou a lista.
+
+```console
+$ python3 -c 'json do 020_portmaster.source.json'
+last_checked: 2026-12-03T18:05:17.138636 | version: 2 | ports: 1526
+```
+
+Antes disso, o cache estava zerado à mão (`data: {}`, `last_checked: null`) para
+o teste medir a **descida** e não o nosso preenchimento pelo PC. Ou seja: a lista
+desce pelo aparelho quando há rede e hora certa; o `portmaster --lista` é
+atalho para quando uma das duas falta.
+
+> O relógio tem um defeito próprio, que não é deste repositório: o `ntpd -q` do
+> busybox daemoniza e devolve `0` **antes** de acertar a hora, então o
+> `S50hwclock` verifica cedo demais e desiste. Medido e pedido em
+> [`GIOCHI-SYSTEM#21`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/21).
+
 ## 7.5 O `autoinstall/` não instala sozinho — e por que
 
 Relato do dono (02/12/2026): *"peguei o arquivo `cromagrally.zip` e coloquei na

@@ -1577,9 +1577,16 @@ cmd_relogio_acertar() {
   agora=$(date -u '+%Y-%m-%d %H:%M:%S')
   no_aparelho "date -u -s '$agora' >/dev/null 2>&1" || true
   ok "console em $(no_aparelho 'date -u "+%Y-%m-%d %H:%M:%S"' 2>/dev/null | tr -d '\r') UTC"
-  aviso "isto NAO sobrevive a reboot: nao ha RTC preservado nem NTP (pedido no §17)"
-  echo "  para o PortMaster baixar agora:"
+  # A mensagem antiga dizia "nao ha RTC preservado nem NTP". Isso deixou de ser
+  # verdade em 02/12/2026: o `S50hwclock` do sistema tem três fontes (arquivo em
+  # `/user/.giochi/relogio`, NTP, RTC) e grava no desligamento. O que continua
+  # valendo é o RTC desta placa **não segurar** a hora entre desligamentos.
+  aviso "o RTC desta placa nao segura a hora: quem persiste e o /user/.giochi/relogio"
+  echo "  para gravar agora (o que o desligamento faria):"
+  echo "    ssh root@\$HOST /etc/init.d/S50hwclock stop"
+  echo "  para o PortMaster baixar a lista agora:"
   echo "    bash scripts/aparelho.sh portmaster --lista"
+  echo "  (a lista tambem baixa sozinha no aparelho, com rede e relogio certo)"
 }
 
 cmd_lista_ports() {
