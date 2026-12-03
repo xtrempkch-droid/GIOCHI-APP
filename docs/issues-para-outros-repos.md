@@ -1752,6 +1752,33 @@ sai vazio.
 
 **Issue aberta**: [`GIOCHI-SYSTEM#19`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/19)
 
+> **ATENDIDA** — fechada em 03/12/2026, commit `18394db`. Os três pontos pedidos
+> foram feitos, e a outra equipe achou **um quarto defeito que este documento não
+> aponta** — e é o que explica o silêncio que eu descrevi:
+>
+> ```sh
+> if [ "$_precisa_tabela" = 0 ] && [ "$_precisa_fs" = 0 ]; then return 0; fi
+> ```
+>
+> `_precisa_fs` compara filesystem × partição, e os **dois** são medidos na visão
+> do kernel: "704 de 704" fecha a conta, o script sai com `0` sem uma linha de
+> log, e a tabela certa na MBR não é relida. Agora o `_kernel_velho` compara a
+> partição vista pelo kernel com o `lba_tam` da MBR, e o retorno exige as três
+> condições.
+>
+> **Correção de uma afirmação minha, neste documento.** Eu escrevi "falta
+> `blockdev`/`partx` na imagem" — medido **no R35S**, e generalizado. O X55 e o
+> X35H já tinham as duas (`UTIL_LINUX` + `BINARIES` + `PARTX` no defconfig); o
+> R35S só tinha `BR2_TARGET_UBOOT_NEEDS_UTIL_LINUX`, que é ferramenta de **host**.
+> Não é a imagem que estava incompleta: é um aparelho. A correção deles foi de
+> **classe**, no `common.fragment` (`BR2_PACKAGE_UTIL_LINUX_PARTX=y`), porque a
+> regra vale para todo aparelho que roda o `S20userdata`.
+>
+> **O que falta:** a **imagem**. O último artefato publicado é `v0.1.5.7`, de
+> 02/12/2026 13:40, anterior ao commit. A prova no cartão continua sendo a que
+> foi feita à mão neste repositório: com os três nomes na whitelist, `df /user`
+> foi de **702.0M** para **115.2G** no mesmo aparelho.
+
 ### Os três números que não batem
 
 ```text
