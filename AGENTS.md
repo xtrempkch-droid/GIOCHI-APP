@@ -943,6 +943,9 @@ Completo: [`docs/historico/pc-e-pacote.md`](docs/historico/pc-e-pacote.md),
 
 ## 11. Verificação no aparelho
 
+**Um aparelho: o X55 (§12.0).** Estes comandos descobrem o aparelho, não o
+nomeiam — mas o resultado é sempre o mesmo X55, e é isso que se pode escrever.
+
 ```bash
 bash scripts/aparelho.sh procurar     # 10.55.0.2 (usb0), depois varre a /24
 bash scripts/aparelho.sh diagnostico  # sistema, tela, áudio, entrada, libs
@@ -971,6 +974,67 @@ Completo: [`docs/historico/verificacao-e-ambientes.md`](docs/historico/verificac
 
 ## 12. Ambientes medidos
 
+### 12.0 Um aparelho de teste: o X55 — decisão do dono, 02/12/2026
+
+```text
+Disponível para teste:  X55  ← o único
+R35S:                   existe, imagem ANTIGA, guardado para teste futuro
+X35H:                   indisponível
+```
+
+O motivo é do dono: **com um console o projeto avança mais rápido**. Um aparelho
+a menos não é menos trabalho — é menos espera entre medir e corrigir, e fim da
+pergunta "em qual dos dois eu vi isso?".
+
+Quatro consequências que mudam o que se pode afirmar:
+
+| Se você pensou… | O correto |
+| --- | --- |
+| "medido no aparelho" (e é o R35S antigo) | é o **X55**; a imagem do R35S é anterior a 02/12 e não serve de referência |
+| "funciona nos aparelhos" | funciona **no X55**. Um aparelho é uma amostra, não uma família |
+| "compila para o aparelho" | compila **para o X55**. O `compilar-launcher-arm64.sh` pergunta ao aparelho quais features ele tem (`libSDL2_ttf`, `libasound`) e monta o binário com elas — com um só aparelho, o binário é certificado só nele |
+| "a tela tem 640×480" | a do X55 é **720×1280**, girada para paisagem pelo `fbcon=rotate:3` |
+
+**O caso 640×480 continua coberto, e não por hardware:** `--tamanho 640x480` com
+`SDL_VIDEODRIVER=dummy` exercita o layout do X35H/R35S no PC, e
+`verificar-telas.mjs` roda 13 telas × 3 tamanhos no CI. O que **não** há é
+medição de driver, rotação real, `KEY_POWER` ou rádio nesses painéis.
+
+**O que fazer com o R35S quando ele voltar:** conferir
+`cat /etc/giochi/build-info.txt` antes de qualquer medição. Comparar número medido
+em imagem de dezembro com código de hoje é a armadilha do "verificador que mede o
+binário de duas semanas atrás", aplicada ao aparelho.
+
+### O IP é um só, e o aparelho atrás dele muda — medido duas vezes
+
+| quando | `10.55.0.2` respondeu |
+| --- | --- |
+| durante toda a rodada de 02/12 | `device=powkiddy-x55` |
+| **02/12 22:35** | `device=r35s` |
+
+Mesma imagem (`main-32767e1`) nos dois. Quem troca o cabo não avisa o
+`~/.ssh/known_hosts`, e o sintoma é o pior tipo: `Permission denied
+(publickey,password)` com aviso de que o host key mudou — que parece ataque e é
+só outro aparelho.
+
+**Senha do aparelho: `giochi-dev`.** `sshpass` não está instalado nesta máquina;
+o caminho que funciona é `SSH_ASKPASS` + `setsid`:
+
+```bash
+printf '#!/bin/sh\necho giochi-dev\n' > /tmp/askpass.sh && chmod 700 /tmp/askpass.sh
+SSH_ASKPASS=/tmp/askpass.sh SSH_ASKPASS_REQUIRE=force setsid -w ssh \
+  -o PreferredAuthentications=password -o PubkeyAuthentication=no root@10.55.0.2
+```
+
+Com senha, sempre `ssh-keygen -R 10.55.0.2` antes: regravar apaga
+`authorized_keys` e o `known_hosts` guarda a chave do aparelho anterior.
+
+**O `/user` do R35S tinha 702 MiB num cartão de 116 GiB** — a p3 estava certa na
+MBR e o exFAT nunca cresceu. Medido e provado em [`GIOCHI-SYSTEM#19`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/19):
+a whitelist do `grow` não conhecia `.config`, `.giochi` e `home`, que o próprio
+sistema cria. Com a correção aplicada à mão o `df` foi de **702.0M** para
+**115.2G** no mesmo aparelho.
+
 | | X55 | X35H | R35S |
 | --- | --- | --- | --- |
 | SoC / GPU | RK3566 / Mali-G52 | RK3566 / Mali-G52 | RK3326 / Mali-G31 |
@@ -981,6 +1045,7 @@ Completo: [`docs/historico/verificacao-e-ambientes.md`](docs/historico/verificac
 | `KEY_POWER` | sim (`rk805`) | sim | **não** |
 | Wi-Fi / BT | sim | sim | **sem rádio** |
 | `libasound` | sim | sim | **sim** na imagem de 15/11 |
+| **disponível para teste** | **sim** | **não** | imagem antiga, guardado |
 
 **O R35S mudou na imagem de 15/11/2026**: `libasound` presente, SDL2 2.28.5 +
 `SDL2_mixer` 2.6.3 + `SDL2_image` 2.0.8, 17 códigos de entrada — e `KEY_POWER`
@@ -1073,6 +1138,8 @@ armadilha aqui; o caso completo em
 | sandbox que bloqueia o que o port precisa | `--unshare-all` inclui `--unshare-user`; dentro de user namespace `mount` dá **`permission denied`**, e quase todo port monta o squashfs do runtime. O isolamento estava certo no propósito e errado no detalhe: `--ro-bind / /` já impede escrever no sistema, e quem precisa de `mount` é o conteúdo que ele deveria deixar rodar |
 | verificador que mede o binário de duas semanas atrás | `verificar-star-dust.sh` usava `target/release` fixo; o Star Dust não compilava desde a divisão do `views.rs` e o binário de 15/11 **passou** em tudo. O script agora escolhe o mais recente entre debug/release e **falha** se um `.rs` for mais novo — avisar não bastava, porque o sintoma é um OK falso |
 | caminho de módulo que muda quando o arquivo é incluído por `#[path]` | `views.rs` com `mod chrome;` resolvia para `src/chrome.rs` quando incluído pelo Star Dust. `#[path = "views/chrome.rs"]` explícito funciona nos dois casos |
+| whitelist de "conteúdo esperado" que esquece o que o sistema cria | o `grow` do `/user` reformata o exFAT só se ele estiver "vazio", e o teste era `ls -A | grep -vxE 'games|apps|musica|ports|giochi-user|LEIA-ME.txt'`. O `.config`/`.giochi`/`home` **não estavam na lista** — e são do próprio sistema. Resultado: 702 MiB num cartão de 116 GiB, para sempre, e o log dizendo "já tem conteúdo" com a razão errada. A correção foi testada à mão antes de pedir: 702.0M → 115.2G (`GIOCHI-SYSTEM#19`) |
+| "medido no aparelho" com dois aparelhos na mesa | a partir de 02/12/2026 só há **um** (X55) e o R35S está com imagem antiga. Uma medição de 27/11 feita no R35S não é medição do código de hoje: a imagem mudou desde então, e o que se prova num aparelho não se prova numa família. Escreva **qual** aparelho, e com qual imagem |
 | refactor "obviamente igual" medido com o relógio solto | a primeira comparação dos 39 quadros acusou **todos** diferentes: a barra de status desenha a hora. Sem `GIOCHI_HORA_FIXA`/`BATERIA`/`TEMPERATURA`, o relógio "prova" que o refactor quebrou o desenho — e o contrário também vale, um refactor que quebrasse passaria despercebido na janela seguinte |
 | relógio errado disfarçado de certificado | `SSL: CERTIFICATE_VERIFY_FAILED / certificate is not yet valid` com ping, DNS e TCP funcionando: o relógio do aparelho estava em **2017**, e o `notBefore` do certificado fica no futuro. A mensagem nomeia CA/certificado e manda olhar o lugar errado. Antes de investigar TLS num handheld, rodar `date` |
 | lista vazia que parece defeito | a aba de ports vinha vazia e não era erro de código: `020_portmaster.source.json` tinha `data: {}` e `last_checked: null`, porque a lista é **remota** e o console não tem rede. O `base.py:45-49` chama `load()` (cache) quando está offline — cache vazio, lista vazia. Antes de procurar defeito, ler `last_checked`: `null` diz que nunca baixou |
@@ -1230,6 +1297,7 @@ raiz, então o registro não viaja para a imagem (conferido com a função deles
 | fonte para `zh`/`hi`/`bn` | **falta na imagem** — pedido nº 5 de `docs/issues-para-outros-repos.md` |
 | shaping de `ar`/`ur` | **funciona**; bidi de parágrafo e layout espelhado **não existem** |
 | **jogos Electron/Chromium** do itch.io | **não rodam, e não é configuração**: medido com o PolyTrack 0.6.3 (`linux-arm64`, 124.959.180 bytes) — instalou, apareceu no launcher e falhou em `libnspr4.so`; o `ldd` acusa **20** bibliotecas ausentes (X11 e família, xcb, xkbcommon, udev, atspi, pango, nspr/nss). O Chromium não tem backend KMS/DRM. O importador **reconhece** a assinatura do Electron e avisa antes de instalar (`docs/retroarch.md` §7) |
+| `/user` de 702 MiB num cartão de 116 GiB (R35S) | **aberto** — [`GIOCHI-SYSTEM#19`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/19): o `grow` do exFAT recusa porque a whitelist de "vazio" não conhece `.config`, `.giochi` e `home`, que o **próprio sistema** cria. Medido e provado no R35S: com os três nomes na lista, `df /user` foi de **702.0M** para **115.2G**. Também falta `blockdev`/`partx` na imagem — sem eles, tabela relida só no reboot, e o `grow` cai na segunda arrancada |
 | **bibliotecas que os ports esperam do sistema** | **falta `libopenal.so.1` e `libsqlite3.so.0`**. Medido com `ldd` no `supertuxkart` em 02/12/2026: `libopenal` existe no runtime `qt6-eglfs-6.6.3.squashfs` (montável agora), `libsqlite3` **não existe em lugar nenhum** — nem na imagem, nem nos 51 runtimes. Com o `qt6` no `LD_LIBRARY_PATH` o port passa do `openal` e para no `sqlite3`: cada biblioteca ausente é uma rodada, e o conjunto é o pedido (`docs/portmaster.md` §7.9) |
 | **pyglet / arcade** (jogos Python com janela) | **não abrem** — medido no X55: `import pyglet` funciona (2.1.19, Python puro, `python3` 3.12.9 na imagem), mas criar janela dá `ImportError: Library "GL" not found`. O pyglet 2.1.19 não tem backend KMSDRM **nem** caminho de link GL por EGL (`pyglet/gl/lib.py` escolhe `lib_glx` por plataforma, sem ramo EGL, e `pyglet/gl/lib_egl.py` não existe) — são **duas** peças, não uma. O `pygame` (SDL2/KMSDRM) **não** sofre disso. O launcher roda entrypoint Python normalmente (medido). O importador do painel separa "falta python3" de "falta janela" (`docs/pyglet.md`) |
 | **RetroArch** (família libretro do PortMaster) | **funciona**, e sem configurar nada — medido em 02/12/2026 na imagem `main-32767e1`: o runtime vem do tarball `runtime-retroarch-1.22.2` **`-r2`** (6,4 MB, sha256 `54708bd4…` conferido) extraído em `/user/retroarch`, e o dispatcher `/usr/bin/retroarch` aplica `--appendconfig retroarch.cfg` (`input_driver = "sdl2"`, `input_joypad_driver = "sdl2"`, `video_driver = "kms"`). `retroarch --menu` → pid vivo com **6 descritores de `/dev/dri`**, **0** erros. O driver de vídeo chama-se **`kms`**, não `kmsdrm`. Detalhe: [`docs/retroarch.md`](docs/retroarch.md) |

@@ -31,19 +31,19 @@ Giochi app/
 └── docs/
 ```
 
-O que existe hoje, medido em 15/11/2026:
+O que existe hoje, medido em 02/12/2026:
 
 | Item | Estado |
 | --- | --- |
 | apps em `apps.json` | **7**: `launcher`, `launcher-star-dust` (image, tema) + `musica` (image, app) + `forge`, `store`, `painel`, `loja` (host) |
 | `validate-app.mjs --all` | **7 válidos** |
-| `tests/run-all.mjs` | **233/233** JS |
-| `testar-apps-pc.sh` | **90** Python (58 forge + 32 painel) |
-| `compilar-launcher.sh --testes` | **289/289** Rust (151 ui-sdl + 138 core) |
-| `compilar-musica.sh --testes` | **158** Rust (120 núcleo sem SDL + 38 binário) |
-| `compilar-loja.sh --testes` | **116/116** Rust |
+| `tests/run-all.mjs` | **279/279** JS |
+| `testar-apps-pc.sh` | **201** Python (58 forge + 34 store + 109 painel) |
+| `compilar-launcher.sh --testes` | **375** Rust (192 ui-sdl + 183 core) |
+| `compilar-musica.sh --testes` | **166** Rust (120 núcleo sem SDL + 46 binário) |
+| `compilar-loja.sh --testes` | **147** Rust (100 núcleo + 47 interface) |
 | apps no catálogo do aparelho | **4**: 3 jogos (`/user/games`) + `musica` (`/opt/giochi/apps`), detectados do disco |
-| aparelhos medidos | X55 (720×1280), X35H e R35S (640×480) |
+| aparelho de teste | **X55** (720×1280), o único disponível desde 02/12/2026. O layout de 640×480 é conferido pelo `verificar-telas` no PC, não em hardware |
 
 Cada app tem a mesma anatomia:
 

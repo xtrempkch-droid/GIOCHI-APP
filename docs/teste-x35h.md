@@ -1,5 +1,11 @@
 # Testar esta versão no X35H
 
+> ⚠️ **Documento histórico.** Desde 02/12/2026 o único aparelho de teste é o
+> **X55**; o X35H está **indisponível**. O que está aqui nunca foi medido nele
+> — o próprio texto abaixo diz isso desde 04/11/2026 — e continua sendo
+> projeção, não medição. Ver `AGENTS.md` §12.0.
+
+
 > Escrito em 04/11/2026, atualizado em 06/11/2026.
 > O X35H esteve fora da rede em todo o trabalho até agora.
 > **Nada do que está aqui foi verificado no X35H — só no X55.**

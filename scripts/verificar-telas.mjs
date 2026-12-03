@@ -65,7 +65,15 @@ const TELAS = [
 ];
 
 function argumentos(argv) {
-  const opcoes = { tamanhos: [], telas: [], bin: null, saida: join(raiz, "dist/telas"), demo: true, idioma: null };
+  const opcoes = {
+    tamanhos: [],
+    telas: [],
+    bin: null,
+    saida: join(raiz, "dist/telas"),
+    demo: true,
+    idioma: null,
+    rotacao: null,
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const proximo = () => {
@@ -87,13 +95,34 @@ function argumentos(argv) {
     // margens e ocupação deram 70/69/69 % nos dois. Quem compara quadro no PC
     // com idioma gravado precisa da flag; quem lê a tabela, não.
     else if (a === "--idioma") opcoes.idioma = proximo();
+    // `--rotacao` põe o desenho girado pelo mesmo caminho do aparelho: o
+    // `GIOCHI_ROTATE` é a fonte de maior precedência em `draw::rotacao_configurada`.
+    //
+    // Existe porque o **único** aparelho de teste (X55, §12.0) roda girado —
+    // `fbcon=rotate:3` → Ccw90 — e o CI media 13 telas × 3 tamanhos **sem giro
+    // nenhum**. Um erro de mapeamento de coordenada (a inversa de `girar_rect`
+    // troca as dimensões, §13) passaria verde.
+    else if (a === "--rotacao") opcoes.rotacao = proximo();
     else if (a === "-h" || a === "--ajuda") {
       console.log(
-        "uso: node scripts/verificar-telas.mjs [--tamanho LxA]... [--tela nome]... [--bin caminho] [--saida dir] [--idioma en] [--sem-demo]",
+        "uso: node scripts/verificar-telas.mjs [--tamanho LxA]... [--tela nome]... [--bin caminho] [--saida dir] [--idioma en] [--rotacao 0|90|270] [--sem-demo]",
       );
       process.exit(0);
     } else throw new Error(`argumento desconhecido: ${a}`);
   }
+  // O launcher **descarta em silêncio** um `GIOCHI_ROTATE` que não entende
+  // (`rotacao_de_valor` devolve `None`) e segue com a rotação do sistema. Pedir
+  // `--rotacao 45` e receber "todas as telas cabem" é a ferramenta medindo a
+  // intenção — a mesma família de `--tamanho` que não conferia o drawable (§13).
+  // Aqui o valor é conferido **antes** de rodar, contra a lista do launcher.
+  const ROTACOES = ["0", "90", "270"];
+  if (opcoes.rotacao !== null && !ROTACOES.includes(opcoes.rotacao)) {
+    throw new Error(
+      `--rotacao ${opcoes.rotacao} não é aceita pelo launcher\n` +
+        `aceitas: ${ROTACOES.join(", ")} (0 = sem giro, 90 = Cw90, 270 = Ccw90)`,
+    );
+  }
+
   // Os dois painéis que existem de fato: X35H e X55. 800×600 é uma tela
   // intermediária usada para ver se a transição entre os dois é suave.
   if (opcoes.tamanhos.length === 0) opcoes.tamanhos = ["640x480", "800x600", "1280x720"];
@@ -192,14 +221,18 @@ function ambiente(bin) {
   };
 }
 
-function renderizar(bin, tamanho, tela, destino, demo, idioma) {
+function renderizar(bin, tamanho, tela, destino, demo, idioma, rotacao) {
   const args = ["--tamanho", tamanho, "--tela", tela, "--dump-frame", destino];
   if (demo) args.push("--demo");
   if (idioma) args.push("--idioma", idioma);
   const r = spawnSync(
     bin,
     args,
-    { env: ambiente(bin), encoding: "utf8", timeout: 25_000 },
+    {
+      env: { ...ambiente(bin), ...(rotacao ? { GIOCHI_ROTATE: rotacao } : {}) },
+      encoding: "utf8",
+      timeout: 25_000,
+    },
   );
   if (r.error) return `falhou ao executar: ${r.error.message}`;
   if (r.status !== 0) return `saiu com ${r.status}: ${(r.stderr ?? "").trim().split("\n")[0]}`;
@@ -258,7 +291,7 @@ function main() {
 
     for (const tela of opcoes.telas) {
       const bmp = join(dir, `${tela}.bmp`);
-      const erro = renderizar(bin, tamanho, tela, bmp, opcoes.demo, opcoes.idioma);
+      const erro = renderizar(bin, tamanho, tela, bmp, opcoes.demo, opcoes.idioma, opcoes.rotacao);
       if (erro) {
         console.log(`  ${tela.padEnd(12)}  ${erro}`);
         falhas++;

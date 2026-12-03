@@ -196,6 +196,28 @@ jobs:
           GIOCHI_TEMPERATURA_FIXA: "40"
         run: node scripts/verificar-telas.mjs --bin app/device/launcher/target/debug/giochi-launcher --idioma en
 
+      # O **único** aparelho de teste (X55, AGENTS §12.0) roda girado:
+      # `fbcon=rotate:3` no cmdline → `Ccw90`. Até aqui o CI media as 13 telas
+      # em três tamanhos **sem giro nenhum**, e a rodada acima também.
+      #
+      # O que isso deixava passar: a inversa de `girar_rect` **não** é "girar
+      # para o outro lado" — as dimensões trocam, e errar dá uma transposição que
+      # some num quadro quase simétrico (§13). É o defeito que só aparece no
+      # aparelho, com a interface de ponta a cabeça.
+      #
+      # 720×1280 é o painel do X55 e `--rotacao 270` é o que o cmdline dele
+      # pede; 2,1 s medidos no PC. Vale a rodada.
+      - name: Telas no painel do X55, giradas como no aparelho
+        env:
+          GIOCHI_HORA_FIXA: "12:00"
+          GIOCHI_BATERIA_FIXA: "50"
+          GIOCHI_TEMPERATURA_FIXA: "40"
+        run: >-
+          node scripts/verificar-telas.mjs
+          --bin app/device/launcher/target/debug/giochi-launcher
+          --idioma en --rotacao 270 --tamanho 720x1280
+          --saida dist/telas-rotacionadas
+
       - name: Build com e sem texto
         working-directory: app/device/launcher/crates/ui-sdl
         run: |

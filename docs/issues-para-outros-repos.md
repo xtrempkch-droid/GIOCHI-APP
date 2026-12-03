@@ -1739,3 +1739,77 @@ porque cada ausente é uma rodada de descobrir e testar.
 
 **Como conferir**: `ldd /user/ports/SuperTuxKart/supertuxkart | grep "not found"`
 sai vazio.
+
+---
+
+## 18. `GIOCHI-SYSTEM` — o `/user` fica com 702 MiB num cartão de 116 GiB
+
+> Medido no **R35S** em 02/12/2026, imagem `main-32767e1`. É o mesmo defeito do
+> pedido 7, por outra porta: lá a partição estava certa e o filesystem não; aqui o
+> `grow` **desiste** antes de tentar.
+
+**Título:** /user fica com 702 MiB num cartão de 116 GiB: o grow do exFAT confunde as pastas do sistema com dado do usuário
+
+**Issue aberta**: [`GIOCHI-SYSTEM#19`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/19)
+
+### Os três números que não batem
+
+```text
+cartão      116,5 GiB     (/sys/block/mmcblk1/size = 244277248 setores)
+MBR p3      117 931 MiB   (lba_tam = 241522688 setores)
+kernel p3       704 MiB   (/proc/partitions = 720896 KiB)
+exFAT           704 MiB   (df -h /user = 702.0M)
+```
+
+A MBR está **certa**. O kernel tinha a visão velha, e sem `blockdev`/`partx` na
+imagem (`sh: blockdev: not found`) só o reboot relê — e depois dele o filesystem
+continua em 720 896 KiB, porque o `grow` já desistiu.
+
+### A desistência, e a razão errada
+
+O caminho do exFAT é "não tem resize, então reformatar — mas só se estiver
+vazio", e "vazio" é `ls -A | grep -vxE 'games|apps|musica|ports|giochi-user|LEIA-ME.txt'`.
+Rodando o filtro exato no aparelho:
+
+```text
+$ ls -A /user | grep -vxE 'games|apps|musica|ports|giochi-user|LEIA-ME.txt'
+.config
+.giochi
+home
+```
+
+Os três são criados **pelo sistema**: `.config/giochi` e `.giochi` pelo
+`giochi-init`, `home` pelo `garantir_home` do `giochi-ports` (a correção do
+`GIOCHI-SYSTEM#10`). O `grow` lê as três como dado do usuário e não toca em nada.
+
+**É uma corrida**: se o `grow` rodar antes de o init criar as três, reformata e o
+cartão inteiro aparece — foi o que aconteceu no X55, com `particao_kib` e
+`filesystem_kib` iguais em 120 761 344. Se o kernel precisar de reboot para reler a
+tabela, o `grow` cai na segunda arrancada e desiste. Mesma imagem, dois
+resultados.
+
+### Prova da correção, no aparelho
+
+Com `.config|.giochi|home` na whitelist:
+
+```text
+S20userdata:   filesystem × partição: 704 MiB de 117931 MiB
+S20userdata:   crescido para 117931 MiB (reformatado — estava vazio)
+S20userdata: pronto: 115.2G total, 115.2G livre
+```
+
+`df /user`: **702.0M → 115.2G**, com o conteúdo esperado migrado do rootfs. O
+script do aparelho foi restaurado ao original depois do teste.
+
+### O que se pede
+
+1. os três nomes na whitelist;
+2. dizer quando MBR e kernel discordarem — hoje o caminho devolve `0` **em
+   silêncio**, e "nada a fazer" é a mensagem errada para "reinicie para reler";
+3. `blockdev`/`partx` no Buildroot (ou `BLKRRPART` por ioctl), para não depender
+   de reboot.
+
+### Como conferir
+
+`awk '$4=="mmcblk1p3"' /proc/partitions` e `df -k /user` têm de bater. Se
+`particao_kib` ≫ `filesystem_kib` e o log diz *"já tem conteúdo"*, é este defeito.
