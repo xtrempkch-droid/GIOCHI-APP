@@ -1323,6 +1323,47 @@ mod tests {
     }
 
     #[test]
+    fn fbcon_3_põe_a_origem_no_canto_inferior_esquerdo() {
+        // Este teste amarra o app ao **console do boot**, que é a única
+        // testemunha do sentido certo: o kernel já gira a tela, o usuário vê o
+        // texto do console em pé, e um app que gire ao contrário aparece de
+        // cabeça para baixo.
+        //
+        // Medido na X55 em 03/12/2026 (`fbcon=rotate:3`), lendo o framebuffer
+        // cru enquanto o console mostrava uma linha de texto na primeira linha
+        // lógica:
+        //
+        //   texto do console no `fb0`: x 2..11 · y 1145..1279
+        //
+        // Ou seja: a origem lógica cai no **canto inferior-esquerdo** do painel
+        // retrato, e a linha do topo corre para **cima** pela borda esquerda.
+        // `FB_ROTATE_CCW` é o valor 3 do kernel (`include/uapi/linux/fb.h`), e
+        // é isso que `rotacao_do_valor_fbcon` traduz para `Ccw90`.
+        //
+        // O launcher faz o mesmo com o espaço de projeto: `(0,0)` cai em
+        // `(0, DESIGN_W-1)`, que é o mesmo canto. Se alguém inverter o sentido
+        // (trocar `Cw90` por `Ccw90` no mapeamento), este teste reprova — e o
+        // sintoma no aparelho seria a interface de cabeça para baixo, que é
+        // difícil de distinguir de "rotação errada" a olho nu.
+        let (x, y, w, h) = rotate_rect(Rotation::Ccw90, REF, 0, 0, 1, 1);
+        assert_eq!((x, y), (0, DESIGN_W - 1), "origem do projeto: canto inferior esquerdo");
+
+        // E a linha do topo do projeto (y=0) tem de correr pela **borda
+        // esquerda**, de baixo para cima — a mesma direção do texto do console.
+        let (x0, y0, _, _) = rotate_rect(Rotation::Ccw90, REF, 0, 0, 1, 1);
+        let (x1, y1, _, _) = rotate_rect(Rotation::Ccw90, REF, DESIGN_W - 1, 0, 1, 1);
+        assert_eq!((x0, x1), (0, 0), "a linha do topo fica na coluna 0");
+        assert_eq!(y0, DESIGN_W - 1, "começa no fim do eixo y");
+        assert_eq!(y1, 0, "termina no começo do eixo y");
+        let _ = (w, h);
+
+        // O canto oposto (fim do projeto) vai para o topo-esquerdo: se os dois
+        // cantos fossem para o mesmo lado, o painel teria tarja.
+        let (xf, yf, _, _) = rotate_rect(Rotation::Ccw90, REF, DESIGN_W - 1, DESIGN_H - 1, 1, 1);
+        assert_eq!((xf, yf), (DESIGN_H - 1, 0), "fim do projeto: canto superior esquerdo");
+    }
+
+    #[test]
     fn rotacao_cobre_o_painel_inteiro() {
         // Os quatro cantos do projeto precisam cair nos quatro cantos do painel
         // retrato: se algum sair fora, aparece tarja preta.

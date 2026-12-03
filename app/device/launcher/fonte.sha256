@@ -3,4 +3,4 @@
 # O teste tests/bin-atualizado.test.mjs recalcula e reprova se divergir.
 bin=giochi-launcher
 arquivos=42
-fonte=1f1000b8852eccc118d0974c75216787f05483a32a8fcc453bd80eeab1749e2d
+fonte=15f36b2715d297513b0ae483b98a588083d6e869a30b1935fd152a6b12884b99

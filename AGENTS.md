@@ -461,7 +461,42 @@ a fonte: `GIOCHI_ROTATE` → `/user/.config/giochi/rotation` (relê a cada 1 s) 
 quando o sysfs diz `0`) → formato do output (marca `Deduzido`).
 
 O cruzamento com o `cmdline` existe por medição: no X55 o sysfs dizia `0`
-enquanto o `cmdline` pedia `fbcon=rotate:3`. Cada primitiva pública mapeia a
+enquanto o `cmdline` pedia `fbcon=rotate:3`.
+
+### Dois `rotate` que discordam — e qual é o que vale
+
+Medido na X55 em 03/12/2026 (imagem `main-6f77ed5`), com a tela mostrando o
+console do boot:
+
+```console
+$ cat /sys/class/graphics/fb0/rotate         -> 0
+$ cat /sys/class/graphics/fbcon/rotate       -> 3
+$ cat /sys/class/graphics/fb0/virtual_size   -> 720,1280
+$ cat /sys/class/drm/card0-DSI-1/modes       -> 720x1280
+```
+
+Os dois arquivos discordam, e **o console está de fato girado** — o texto no
+framebuffer cru sai como tira vertical na borda esquerda, não como linha
+horizontal. Quem manda é o `fbcon/rotate`: é ele que reflete a rotação efetiva
+do console, e o `fb0/rotate` fica em `0` porque o painel não tem rotação de
+hardware (é o `fbcon` que gira o texto, não o controlador).
+
+**Um app que leia `fb0/rotate` desenha em retrato num painel que o usuário usa
+em paisagem.** É por isso que a precedência é `fbcon/rotate` → `cmdline`, nessa
+ordem, e por isso o teste
+`fbcon_3_põe_a_origem_no_canto_inferior_esquerdo` existe: ele amarra o mapeamento
+do app ao que o console faz, com os números medidos (origem lógica do console cai
+em `x 2..11 · y 1145..1279`, canto inferior-esquerdo; o do app cai em `(0, 1279)`,
+o mesmo canto).
+
+**O painel é retrato por natureza.** O 1280×720 que o usuário vê não existe no
+hardware: é rotação de software. O `fbcon` faz a dele no kernel (para o console);
+um cliente KMS — SDL/KMSDRM, um jogo — recebe o modo de 720×1280 e tem de girar
+sozinho. Não há um "driver que entrega paisagem" para eles, e é isso que está
+pedido à equipe de sistema em
+[`GIOCHI-SYSTEM#22`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/22):
+que o `fb0/rotate` diga a verdade, ou que o sistema publique em algum lugar
+inequívoco qual é a rotação que o console usa. Cada primitiva pública mapeia a
 coordenada **uma vez** e delega para uma versão `*_dev`; sem isso
 `stroke_round_rect` giraria duas vezes. Errar o sentido dá "de ponta a cabeça"
 (horário e anti-horário diferem 180°).
@@ -1416,6 +1451,7 @@ com medição, arquivo e linha, consequência e como conferir:
 | 17 | System | a imagem sem `libsqlite3` e `libopenal`: port que não traz a biblioteca no pacote não abre | **ATENDIDO** — [`GIOCHI-SYSTEM#18`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/18), fechada em 02/12/2026. Verificado **no `rootfs.ext4` publicado**, com `debugfs`, e não no código: as **seis** estão lá (`libsqlite3`, `libopenal`, `libvorbis`, `libogg`, `libFLAC`, `libmodplug`) com os SONAMEs que o `ldd` do port pedia. **Não reenviar** |
 | 18 | System | `/user` fica com **702 MiB** num cartão de 116 GiB: o `grow` do exFAT confunde as pastas do sistema com dado do usuário | **ATENDIDO no código** — [`GIOCHI-SYSTEM#19`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/19), fechada em 03/12/2026 (`18394db`). A outra equipe achou **um quarto defeito** que a issue não apontava: o retorno antecipado comparava filesystem × partição **os dois na visão do kernel**, e saía com `0` sem log (`_kernel_velho`). **A imagem ainda não existe** (último artefato `v0.1.5.7`, de 02/12 13:40, anterior ao commit): a prova no cartão continua sendo a que fiz à mão, 702.0M → **115.2G**. **Não reenviar** |
 | 19 | System | o `S50hwclock` pergunta a hora **antes de o `ntpd` acertá-la**: o `ntpd -q` do busybox daemoniza e devolve `0` na hora, o `relogio_plausivel` roda nessa janela, vê 2017 e desiste — enquanto o filho acerta a hora 15 s depois, escondido. O `-g` que eu ia pedir **não existe** no busybox (`usage: ntpd [-dnqNw]`) | **aberto** — [`GIOCHI-SYSTEM#21`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/21), aberta em 03/12/2026. Medido no X55 (`main-6f77ed5`, imagem limpa): sem `-n`, `ntpd -q` devolve 0 e o relógio continua 2017; com `-n`, imprime `setting time to 2026-12-03 18:05:51 (offset +294396949s)` e acerta antes de sair. Segundo ponto, mais mole: em imagem limpa não há `/user/.giochi/relogio`, e se o `S40wifi` não associou a tempo o `sincronizar_ntp` sai por "sem rota default" e nada tenta de novo. **Do lado do app:** `aparelho.sh relogio --acertar` (relógio do PC) e `portmaster --lista` (baixa no PC) cobrem o caminho manual |
+| 20 | System | `/sys/class/graphics/fb0/rotate` diz `0` com o console efetivamente girado em `3`: um cliente KMS (SDL, jogo, PortMaster) que leia esse arquivo desenha em retrato num painel que o usuário usa em paisagem. O painel é 720×1280 nativo — o 1280×720 é rotação de software e não existe no hardware | **aberto** — [`GIOCHI-SYSTEM#22`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/22), aberta em 03/12/2026 com a leitura do framebuffer cru (texto do console como tira vertical em `x 2..11 · y 1145..1279`) |
 
 Os pedidos **2**, **3** e **4** foram entregues pelo formulário do `issues/new`
 já preenchido, aberto no navegador da máquina

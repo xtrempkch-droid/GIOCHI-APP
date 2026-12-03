@@ -1943,3 +1943,71 @@ Thu Dec  3 18:05:51 UTC 2026        ← com `-n` acerta antes de sair
 O desvio de `294396949 s` (~9,3 anos) é o que o ntpd vai corrigir. É o teste que
 distingue os dois comportamentos, e ele não depende de relógio nenhum além do
 próprio aparelho.
+
+## 20. `GIOCHI-SYSTEM` — `fb0/rotate` diz `0` com a tela girada, e o painel é retrato
+
+> Medido no **X55** em 03/12/2026, imagem `main-6f77ed5`.
+
+**Título:** fb0/rotate diz 0 com o console girado em 3, e nenhum cliente KMS sabe a rotação sem ler fbcon/rotate
+
+**Issue aberta**: [`GIOCHI-SYSTEM#22`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/22)
+
+### O que se mediu
+
+```console
+$ cat /sys/class/graphics/fb0/rotate        -> 0
+$ cat /sys/class/graphics/fbcon/rotate      -> 3
+$ cat /sys/class/graphics/fb0/virtual_size  -> 720,1280
+$ cat /sys/class/drm/card0-DSI-1/modes      -> 720x1280
+$ cat /proc/cmdline                         -> ... fbcon=rotate:3
+```
+
+Os dois atributos **discordam**, e o console está de fato girado: lendo o
+framebuffer cru (`dd if=/dev/fb0`) enquanto a primeira linha lógica mostrava
+texto, o conteúdo aparece como **tira vertical na borda esquerda**:
+
+```text
+texto do console no framebuffer: x 2..11 · y 1145..1279
+                                  (10 px de largura, 135 de altura)
+```
+
+Uma linha horizontal de 17 caracteres (8 px cada) virou 135 px de altura: o
+`fbcon` girou. O `fb0/rotate` em `0` não descreve esse estado.
+
+### Por que isso importa
+
+Um app de tela cheia por KMS (SDL/KMSDRM, jogo, PortMaster) recebe o **modo
+nativo 720×1280** e precisa girar sozinho para o usuário, que segura o aparelho
+em paisagem, ver a interface em 1280×720. A única fonte que diz *como* girar é o
+`fbcon/rotate` — e o nome do arquivo convida ao engano: `fb0/rotate` é o do
+framebuffer, parece mais "do aparelho", e está errado.
+
+Quem escolher o arquivo errado desenha em retrato num painel usado em paisagem,
+e o sintoma é o pior tipo: o desenho existe, está nítido, e está deitado.
+
+### O que se pede
+
+1. `fb0/rotate` refletir a rotação em uso (ou deixar de existir, se o driver não
+   a conhece — um `0` que mente é pior que um arquivo ausente);
+2. se houver rotação de hardware disponível para o painel, dizer onde — hoje a
+   única saída é cada cliente girar por conta própria;
+3. documentar no `AGENTS` de vocês qual arquivo é o contrato, para o próximo
+   frontend não repetir a escolha.
+
+### Como conferir
+
+```sh
+# console com texto na primeira linha, e o framebuffer cru:
+dd if=/dev/fb0 of=/tmp/fb.raw bs=2880 count=1280
+# se o texto aparecer como tira vertical à esquerda, o console está girado
+# e `fb0/rotate` deveria dizer isso — hoje diz 0
+```
+
+### Do lado do app (feito)
+
+O launcher lê `fbcon/rotate` primeiro e o `cmdline` quando ele diz `0`, e o log
+diz a fonte (`rotação: Ccw90 (fonte: sistema (fbcon/rotate))`). O sentido está
+travado por teste contra a medição do console
+(`fbcon_3_põe_a_origem_no_canto_inferior_esquerdo`, em `draw.rs`), porque
+inverter o giro deixa a interface de cabeça para baixo — e a olho nu "girado" e
+"de cabeça para baixo" se confundem.
