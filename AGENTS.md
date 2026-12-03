@@ -466,6 +466,22 @@ coordenada **uma vez** e delega para uma versão `*_dev`; sem isso
 `stroke_round_rect` giraria duas vezes. Errar o sentido dá "de ponta a cabeça"
 (horário e anti-horário diferem 180°).
 
+**Conferido na X55 em 03/12/2026** (imagem `main-6f77ed5`), comparando o quadro
+do aparelho com o do PC no mesmo instante congelado:
+
+```
+aparelho  720x1280  ·  log: rotação Ccw90 (fonte: sistema (fbcon/rotate))
+PC        1280x720  ·  desenha paisagem sem girar
+desfazendo CCW (o que o app faz):   99,94 %
+desfazendo CW  (o sentido errado):  24,04 %
+```
+
+As faixas de texto saem nas **mesmas sete posições** nos dois (y = 12, 21, 44,
+167, 620, 636…), com alturas iguais — o texto é horizontal e direito no
+paisagem. O painel físico é 720×1280 retrato (`modes`, `fb0/virtual_size`) e é a
+rotação de software que entrega os 1280×720 que o usuário vê; `fb0/rotate` diz
+`0` e `fbcon/rotate` diz `3`, e o app lê o segundo — que é o que o console usa.
+
 ### 6.2 Layout adaptativo — escala 1,0 em qualquer painel
 
 `draw::projecao(rot, output)` devolve o espaço de projeto: sem giro, projeto =
@@ -1135,6 +1151,7 @@ armadilha aqui; o caso completo em
 | BMP de 32 bpp | calcular o *stride* como `ceil(largura*bpp/4)*4`; ler como 24 bpp invalida a rodada. Girar 90° e voltar tem de dar 100,00 % |
 | `--dump-frame` grava preto | com backend acelerado o swap esvazia o buffer: use `GIOCHI_GLES=0` |
 | inversa de `girar_rect` | não é "girar para o outro lado" — as dimensões trocam. Errar dá uma **transposição**, invisível em quadro quase simétrico |
+| inversa da rotação escrita de cabeça, com 1 px de erro | ao conferir a X55 eu deduzi "project(x,y) = device(y, 1280-x)" e o melhor alinhamento deu `dy=-1` — quase declarei off-by-one **no app**. O app está certo: `rotate_rect` usa `design.0 - x - w`, que é borda, e a inversa que casa com ela é `1279 - x`. A inversa da rotação sai do **fonte que desenha**, não da intuição sobre índices de pixel; errar por 1 px dá 99,9 % de acerto e a conclusão errada |
 | `ssh` dentro de `while read` | come o stdin: só a primeira linha é processada (foi assim que a conferência examinou **só o primeiro app**). `</dev/null` + `read <&3` |
 | `sh -c` remoto com aspas duplas | expande no PC e vira `e: variável não associada`: aspas simples com `__MAC__` |
 | build `--no-default-features` | grava **no mesmo caminho** o binário sem texto, e a comparação passa a medir um launcher mudo (95,6 %). Rebuild antes de comparar |
@@ -1227,7 +1244,7 @@ armadilha aqui; o caso completo em
 | Alegação | Como |
 | --- | --- |
 | launcher roda no aparelho | **medido**: KMSDRM, 100,0 % contra a referência do PC |
-| rotação segue o sistema | **medido** nos três aparelhos, com o `cmdline` desempatando o `0` |
+| rotação segue o sistema | **medido** nos três aparelhos, com o `cmdline` desempatando o `0` || orientação da X55 (paisagem) | **medido** em 03/12/2026: quadro do aparelho 720x1280 des-rotacionado com a inversa exata do app dá **99,94 %** contra a referência de PC em 1280x720; com o sentido oposto, **24,04 %**. As sete faixas de texto caem nas mesmas coordenadas y nos dois |
 | botões do controle embutido | **medido**: cobertura completa dos 20 códigos do X55 |
 | brilho, volume, dormir, desligar, reiniciar | **medido** no X55 |
 | senha Wi-Fi: digitar, ver e confirmar | **medido** — o caminho de produção `--conectar` conectou no X55 |
