@@ -76,7 +76,22 @@ impl Telas {
             return Some(*textura);
         }
 
-        let pixels = arte::pintar(&capa_de(&faixa.arquivo));
+        // A capa que o arquivo traz ganha da gerada: é a que o artista publicou.
+        // `None` — arquivo sem capa, imagem corrompida, `SDL_image` ausente — cai
+        // na gerada do nome, que é o comportamento de antes. A primeira faixa
+        // que exercita o caminho é logada, porque "a capa não aparece" precisa
+        // dizer **em qual** dos dois caminhos o app está.
+        let embutida = arte::capa_do_arquivo(&faixa.caminho);
+        if embutida.is_none() {
+            static AVISOU: std::sync::Once = std::sync::Once::new();
+            AVISOU.call_once(|| {
+                eprintln!("capa: nenhum arquivo trouxe imagem embutida; usando a gerada do nome");
+            });
+        }
+        let pixels = match embutida {
+            Some(pixels) => pixels,
+            None => arte::pintar(&capa_de(&faixa.arquivo)),
+        };
         let textura = pintor
             .criar_textura(arte::LADO, arte::LADO, &pixels)
             .map_err(|e| eprintln!("aviso: capa de {} falhou: {e}", faixa.titulo))

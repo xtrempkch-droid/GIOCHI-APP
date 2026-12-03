@@ -29,5 +29,9 @@ giochi-launcher-core = { path = "../launcher/crates/core" }
 # `sdl2-system`: no aparelho o SDL2 vem da imagem (Buildroot, com KMSDRM).
 giochi-engine = { path = "../../../../GIOCHI-ENGINE-3D/giochi-engine", default-features = false, features = ["sdl2-system"] }
 
-# Só para TTF (glifos) e para os tipos de cor/tecla. A engine não expõe texto.
-sdl2 = { version = "0.38", default-features = false, features = ["ttf"] }
+# TTF para glifos (a engine não expõe texto) e **image** para a capa embutida:
+# `SDL2_image` decodifica o JPEG/PNG que o MP3/FLAC traz, e ele já está na
+# imagem do aparelho e no pacote do PC. A alternativa era escrever um decodificador
+# de JPEG aqui — e aí o app ficaria com a única cópia do projeto, sem manutenção.
+sdl2 = { version = "0.38", default-features = false, features = ["ttf", "image"] }
+sdl2-sys = "0.38"

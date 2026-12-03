@@ -69,6 +69,46 @@ inverter a direção da dependência.
 Três ícones novos entraram em `icons.rs` (`nota`, `pause`, `anterior`,
 `proximo`) porque o glifo pertence à tabela compartilhada, não ao app.
 
+## 3.5 A capa que o arquivo traz — feito em 02/12/2026
+
+Até aqui a capa era **gerada do nome** (`capa::capa_de` + `arte::pintar`): mesma
+cor para a mesma faixa, sempre. O comentário original dizia que ler a capa
+embutida "exigiria um decodificador de metadados por formato" — e isso era
+verdade pela metade. **Achar** a imagem é um parser pequeno; o que exige
+biblioteca é **decodificar** JPEG/PNG.
+
+A divisão ficou assim, e é a mesma do resto do app:
+
+| peça | onde | o que faz |
+| --- | --- | --- |
+| achar os bytes | `crates/core/src/capa_embutida.rs` | ID3v2.2 `PIC`, ID3v2.3/2.4 `APIC`, FLAC `PICTURE` (RFC 9639 §8.8). **Sem dependência**, testável no CI sem SDL |
+| decodificar | `src/arte.rs` → `SDL2_image` | JPEG/PNG → RGBA, e reduz para 96×96 por média de blocos |
+| desenhar | `src/tela.rs` | capa embutida se houver; senão a gerada do nome |
+
+**Por que reduzir no CPU:** uma capa de 1000×1000 é 4 MB de VRAM por textura, e o
+cache guarda **16** — 64 MB num aparelho de 1 GB. Reduzida a 96×96 são 36 KB, o
+mesmo orçamento de antes, agora com a imagem certa.
+
+### O que foi verificado, e como
+
+Dois arquivos construídos à mão (PNG 64×64 na cor `200,40,90`, dentro de um FLAC
+e de um MP3 com ID3v2.3):
+
+```text
+$ ./giochi-musica --pasta /tmp/musicacapa --tamanho 640x480 --dump-frame q.bmp
+$ # o quadro tem 50176 pixels exatamente nessa cor, num retângulo de 224x224
+```
+
+Sem capa embutida, o log diz `capa: nenhum arquivo trouxe imagem embutida; usando
+a gerada do nome` e o quadro cai na capa do nome (0 pixels naquela cor). **A
+mensagem existe para "a capa não aparece" dizer em qual dos dois caminhos o app
+está** — sem ela, os dois casos são o mesmo sintoma.
+
+O que **não** é lido, e por quê: `GEOB` (é objeto, não capa), `TXXX` com
+`Cover Art (Front)` (convenção de alguns escritores, não especificação) e o
+`METADATA_BLOCK_PICTURE` em base64 do Ogg (a estrutura já é a mesma — é extensão
+barata **quando houver um arquivo real para medir**). Sem medição, não entra.
+
 ## 4. O que foi medido
 
 | Medida | Resultado | Como |

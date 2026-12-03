@@ -27,6 +27,7 @@
 pub mod app;
 pub mod biblioteca;
 pub mod capa;
+pub mod capa_embutida;
 pub mod carrossel;
 pub mod faixa;
 pub mod layout;
@@ -37,6 +38,7 @@ pub mod transporte;
 pub use app::{Acao, Efeito, Estado};
 pub use biblioteca::{montar, pasta_padrao, Biblioteca, Entrada, Vazio};
 pub use capa::Capa;
+pub use capa_embutida::Embutida;
 pub use carrossel::{Carrossel, Geometria};
 pub use faixa::{Faixa, Formato};
 pub use layout::Layout;

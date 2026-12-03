@@ -35,6 +35,7 @@ dependencies = [
  "giochi-launcher-core",
  "giochi-musica-core",
  "sdl2",
+ "sdl2-sys",
 ]
 
 [[package]]

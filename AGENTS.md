@@ -26,7 +26,7 @@
 | `tests/run-all.mjs` | **279/279** JS |
 | `compilar-launcher.sh --testes` | **375** Rust (192 ui-sdl + 183 core) |
 | Star Dust | **199** Rust |
-| `compilar-musica.sh --testes` | **166** Rust (120 núcleo sem SDL + 46 binário) |
+| `compilar-musica.sh --testes` | **180** Rust (129 núcleo sem SDL + 51 binário) |
 | `compilar-loja.sh --testes` | **147** Rust (100 núcleo + 47 interface) |
 | `testar-apps-pc.sh` | **201** Python (58 forge + 34 store + **109 painel**) |
 | apps no catálogo do aparelho | **4** — 3 jogos (`/user/games`) + `musica` (`/opt/giochi/apps`), detectados do disco (§8) — **mais um cartão por port do PortMaster** (§6.11) |
@@ -344,7 +344,7 @@ bash scripts/testar-apps-pc.sh              # 201 testes Python (forge + store +
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
 bash scripts/compilar-launcher.sh --testes  # 374 testes
 bash scripts/compilar-loja.sh --testes      # 147 testes
-bash scripts/compilar-musica.sh --testes    # 166 testes (120 núcleo + 46 binário)
+bash scripts/compilar-musica.sh --testes    # 180 testes (129 núcleo + 51 binário)
 bash scripts/compilar-musica.sh --clippy    # -D warnings nos dois crates
 bash scripts/compilar-musica.sh --verificar # determinismo, rotação e orçamento
 bash scripts/compilar-musica-arm64.sh --instalar   # aarch64 + instala no aparelho

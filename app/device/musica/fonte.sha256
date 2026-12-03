@@ -2,5 +2,5 @@
 # Hash do fonte (*.rs, Cargo.toml, Cargo.lock) que produziu bin/giochi-musica.
 # O teste tests/bin-atualizado.test.mjs recalcula e reprova se divergir.
 bin=giochi-musica
-arquivos=16
-fonte=54569cdb196bdeb3064ea10717fff06c8ae71eaf9b069e85f30a96e0f8153a4f
+arquivos=17
+fonte=bae796699247c9b3647eddfe25bc9e3a3284b8ad3ee136428ba55f2d2ba30f82
