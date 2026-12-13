@@ -5,6 +5,13 @@ banco de prova `launcher-teste` (removido em 02/12/2026). Mesma base, mesma
 navegação, mesmo catálogo, mesma integração com o sistema — e oito efeitos
 desenhados por cima das telas.
 
+> **Desde 13/12/2026 (issue #11) o efeito também é um tema do launcher**
+> (`Tema::StarDust`, em Config › Aparência), e a camada mora em
+> `app/device/launcher/crates/ui-sdl/src/efeitos.rs` — este app a inclui por
+> `#[path]`. O binário separado continua porque ele é a **prova**: com
+> `--sem-efeitos` o quadro tem de ser idêntico byte a byte ao do launcher de
+> produção. Ver [docs/star-dust.md](../../../docs/star-dust.md).
+
 ```bash
 cargo build --release
 SDL_VIDEODRIVER=dummy ./target/release/giochi-launcher-star-dust \
