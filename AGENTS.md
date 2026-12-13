@@ -640,6 +640,21 @@ mudança de API no que o launcher usa.
 dois triângulos, mapeamento afim) e capa do pacote (`capa.png` exige a feature
 `image`, que é dependência de link nova e precisa de medição no aparelho).
 
+#### Quando o X55 voltar, esta é a ordem — e o que cada passo decide
+
+| # | comando | o que ele responde |
+| --- | --- | --- |
+| 1 | `aparelho.sh procurar` + `diagnostico` | a imagem mudou desde 06/12? **leia `/etc/giochi/build-info.txt`** antes de qualquer número (§12) |
+| 2 | `aparelho.sh instalar` | os dois `bin/` chegaram, com `sha256` conferido |
+| 3 | `aparelho.sh verificar` | **não-regressão**: o modo 2D continua em 100,0 % (é o padrão, e continua sendo) |
+| 4 | `--carrossel 3d --desempenho 15` | **fps**, não desenho: o PC mede 613 chamadas/quadro, e o teto do sistema é 49,0 kdraws/s — a conta do PC não vale para a Mali, onde o custo é rasterização (um cartão girado cobre mais pixels que o reto) |
+| 5 | `--dump-frame` em 3D e a mesma Home no PC, girada | a régua do §11: tolerância 12, amostra 3×3 — **não** comparação exata (antialiasing de glifo reprova) |
+
+**Critério para virar padrão:** o aparelho desenhar a Home em 3D com a câmera
+animando sem *stutter* perceptível e sem cair abaixo do que o modo 2D faz hoje.
+Abaixo disso o 3D fica como opção — foi para isso que ele nasceu como bandeira,
+e não como padrão.
+
 ### 6.3 Entrada por evdev, não por SDL gamepad
 
 `crates/ui-sdl/src/input_evdev.rs` lê `/dev/input/event*` direto. Motivo medido:
