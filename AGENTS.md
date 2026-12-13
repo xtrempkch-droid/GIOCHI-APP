@@ -1026,8 +1026,12 @@ removido em 02/12/2026 por não compilar há semanas: dependia do repo irmão
 
 Efeitos: `draw_rect` é **uma chamada de backend por retângulo**, e é por isso que
 o halo custa 4 bandas em vez de `stroke_round_rect` (162 chamadas/+7,3 ms contra
-27 chamadas/+3,1 ms). A cadência é própria (30 fps) e o `rastro` é disparado por
-`cmd.is_user_input()`, não por "o estado mudou".
+27 chamadas/+3,1 ms). A conta do traço arredondado é `6,4 × raio + 4`: o
+`arc_corner_dev` emite **uma `draw_line` por segmento**, com `r × 1,6` segmentos
+por canto. Medido no §2 de [`docs/desempenho.md`](docs/desempenho.md): é o que
+faz o cartão 3D (dois quads) custar 362 chamadas **menos** que o 2D. A cadência é
+própria (30 fps) e o `rastro` é disparado por `cmd.is_user_input()`, não por "o
+estado mudou".
 
 ```bash
 bash scripts/verificar-star-dust.sh              # 640x480

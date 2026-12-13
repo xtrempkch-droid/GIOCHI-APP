@@ -76,6 +76,44 @@ Duas conclusões, e a segunda é a que importa:
    em nenhuma medição anterior porque todas eram de desenho correto, não de
    ritmo.
 
+### O carrossel 3D (`--carrossel 3d`)
+
+Mesmo binário, mesmo catálogo, mesmo ambiente congelado; muda só o modo.
+
+| catálogo | 2D (cartões) | 3D | diferença |
+| --- | --- | --- | --- |
+| 1 jogo, 1280×720 | **975** | **613** | −362 |
+| 5 jogos, 1280×720 | **979** | **614** | −365 |
+| 9 jogos, 1280×720 | **983** | **617** | −366 |
+| 1 jogo, 640×480 | **462** | **295** | −167 |
+
+Duas coisas que a tabela diz e que não eram esperadas:
+
+1. **cartão a mais custa ≲1 chamada nos dois modos** (o 3D só desenha os
+   vizinhos visíveis, e custa ~0,5). A diferença não está no
+   número de cartões — está em como **um** cartão é preenchido. Ela é fixa.
+2. **o 3D custa menos submissão que o 2D**, e a explicação foi medida, não
+   deduzida: trocando `BAND` de 4 para 8 no `vgradient_round_rect` (uma rodada
+   descartável, revertida em seguida), o 2D foi de **975 para 885** — ou seja,
+   **180 chamadas** são só as faixas do gradiente do cartão em destaque e dos
+   dois vizinhos. As outras **~182** são a borda arredondada: `arc_corner_dev`
+   emite **uma `draw_line` por segmento**, com `r × 1,6` segmentos por canto, e
+   `stroke_round_rect` faz quatro cantos — `6,4 × r + 4` chamadas por traço. O
+   halo do cartão e o contorno do botão somam os 182 (r ≈ 20 e r ≈ 8).
+
+No 3D as duas coisas são de graça: o gradiente vem da **cor do vértice** (um
+`SDL_RenderGeometry` de quatro cantos) e a borda é um segundo quad expandido —
+sem banda, sem arco.
+
+**É a regra de orçamento que falta no §7 do `AGENTS.md`, e que vale para
+qualquer tela nova**: `stroke_round_rect` custa `6,4 × raio`, então um contorno
+de raio 25 é 164 chamadas — mais que um cartão inteiro desenhado como quad.
+
+O que **não** está medido: o custo de rasterização do `RenderGeometry` na Mali.
+`--desempenho` conta submissão e roda com `SDL_RENDER_DRIVER=software`; um
+cartão girado cobre mais pixels que o reto, e a GPU pode cobrar a diferença. O
+X55 está fora da rede desde 13/12/2026 — até ele voltar, este número é do PC.
+
 ## 3. O que **não** foi medido
 
 - **Uso de GPU**: `--desempenho` roda com `SDL_RENDER_DRIVER=software` para ser
