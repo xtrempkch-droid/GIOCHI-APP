@@ -5,9 +5,9 @@ Tocador de música do Giochi, sobre a **GIOCHI-ENGINE** (o crate 2D do
 interface**: aparece na aba de apps do launcher e abre de lá.
 
 ```bash
-# no PC (precisa do repositório irmão GIOCHI-ENGINE-3D ao lado)
+# no PC (a engine vem do crates.io: `giochi-engine` 0.5.6, sem vizinho)
 bash scripts/compilar-musica.sh                       # compila
-bash scripts/compilar-musica.sh --testes              # 120 + 38 testes
+bash scripts/compilar-musica.sh --testes              # 142 núcleo + 53 binário
 app/device/musica/target/debug/giochi-musica --demo          # biblioteca sintética
 
 # no aparelho
@@ -67,8 +67,10 @@ app/device/musica/
 ```
 
 A divisão não é estilo: `crates/core` não conhece pixel nem placa de som, então
-roda `cargo test` em qualquer runner. O binário depende da engine, que depende do
-**repositório irmão** — e isso o CI não tem.
+roda `cargo test` em qualquer runner. O binário depende da engine, que até
+13/12/2026 vinha do **repositório irmão** por `path` — e isso o CI não tinha. Com
+a crate publicada no crates.io (`giochi-engine` 0.5.6), o `Cargo.lock` fixa a
+versão e o job `musica-build` compila e testa o binário no CI.
 
 ## O que foi medido (15/11/2026)
 

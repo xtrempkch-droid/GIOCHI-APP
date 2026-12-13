@@ -25,9 +25,21 @@ giochi-musica-core = { path = "crates/core" }
 # e a do launcher foi medida no aparelho (230 ms de atraso, 100 ms de intervalo).
 giochi-launcher-core = { path = "../launcher/crates/core" }
 
-# A engine 2D do workspace GIOCHI-ENGINE-3D (0.2.0, superfície C-shaped).
-# `sdl2-system`: no aparelho o SDL2 vem da imagem (Buildroot, com KMSDRM).
-giochi-engine = { path = "../../../../GIOCHI-ENGINE-3D/giochi-engine", default-features = false, features = ["sdl2-system"] }
+# A engine 2D do workspace GIOCHI-ENGINE-3D, **do crates.io** desde 13/12/2026
+# (`giochi-engine-3d` e `giochi-engine` publicados em 0.5.6 pela equipe da
+# engine). Era `path = "../../../../GIOCHI-ENGINE-3D/giochi-engine"`, e a
+# dependência por caminho custava duas coisas medidas:
+#
+#  1. o **CI deste repositório não consegue compilar o binário** — o runner não
+#     tem o repositório irmão, e o job `musica-core` só cobria o núcleo;
+#  2. o `release.yml` do `GIOCHI-OS` **não clona** o `GIOCHI-ENGINE-3D`, então
+#     qualquer build de imagem que recompilasse o app falharia com `no such
+#     file or directory` — o motivo de a issue #10 estar bloqueada.
+#
+# Com a crate publicada, o `Cargo.lock` fixa a versão e o build não depende de
+# vizinho nenhum. `sdl2-system` continua porque no aparelho o SDL2 vem da
+# imagem (Buildroot, com KMSDRM) e no CI vem do `libsdl2-dev`.
+giochi-engine = { version = "0.5.6", default-features = false, features = ["sdl2-system"] }
 
 # TTF para glifos (a engine não expõe texto) e **image** para a capa embutida:
 # `SDL2_image` decodifica o JPEG/PNG que o MP3/FLAC traz, e ele já está na

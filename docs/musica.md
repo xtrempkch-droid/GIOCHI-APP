@@ -17,7 +17,7 @@ entram no catálogo (1):
 ## 1. O que ele é
 
 Um tocador de música sobre a **GIOCHI-ENGINE** (o crate 2D do
-`GIOCHI-ENGINE-3D`, versão 0.5.1), com:
+`GIOCHI-ENGINE-3D`, versão **0.5.6** — do crates.io desde 13/12/2026), com:
 
 | Peça | Como |
 | --- | --- |
@@ -42,9 +42,12 @@ asset ausente. O que mudou, peça por peça, está no README do app.
 | desenho | `src/pintor.rs`, `src/tela.rs` | pixels, glifos, texturas | — |
 | mundo | `src/audio.rs`, `src/entrada.rs` | mixer e `/dev/input` | 40 (junto do resto do binário) |
 
-`crates/core` **não tem nenhuma dependência**. É o que o CI consegue rodar: o
-binário depende da engine, que depende de SDL2 e de um repositório irmão. A
-mesma divisão do `giochi-launcher-core`, pelo mesmo motivo.
+`crates/core` **não tem nenhuma dependência** e roda em qualquer runner. O
+binário depende da engine (do **crates.io** desde 13/12/2026) e do SDL2 — que o
+`libsdl2-dev` fornece —, então desde aquela data o CI também compila e testa o
+binário (job `musica-build`). Antes, a dependência era `path` para o
+repositório irmão e só o núcleo rodava no CI. A mesma divisão do
+`giochi-launcher-core`, pelo mesmo motivo.
 
 O reducer devolve um `Efeito` (`Tocar(i)`, `Pausar`, `Retomar`, `Parar`,
 `Volume(n)`, `Recarregar`, `Sair`) em vez de agir: assim "apertar A na faixa em

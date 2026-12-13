@@ -26,7 +26,7 @@
 | `tests/run-all.mjs` | **290/290** JS |
 | `compilar-launcher.sh --testes` | **395** Rust (210 ui-sdl + 185 core) |
 | Star Dust | **205** Rust |
-| `compilar-musica.sh --testes` | **193** Rust (142 núcleo sem SDL + 51 binário) |
+| `compilar-musica.sh --testes` | **195** Rust (142 núcleo sem SDL + 53 binário) |
 | `compilar-loja.sh --testes` | **147** Rust (100 núcleo + 47 interface) |
 | `testar-apps-pc.sh` | **201** Python (58 forge + 34 store + **109 painel**) |
 | apps no catálogo do aparelho | **4** — 3 jogos (`/user/games`) + `musica` (`/opt/giochi/apps`), detectados do disco (§8) — **mais um cartão por port do PortMaster** (§6.11) |
@@ -1366,6 +1366,7 @@ armadilha aqui; o caso completo em
 | prova que veio do meu próprio escritor | os testes de `APIC`/`PICTURE` montavam o frame com um helper do próprio arquivo: sintaxe certa e semântica não provada. A prova só veio quando um **escritor de fora** (mutagen) gravou os quatro contêineres e o app leu de volta — e foi ele que achou o campo em minúsculas. Vale para qualquer parser: o gerador do teste não pode ser o mesmo código que o parser lê |
 | rotação declarada × rotação aplicada | na imagem `main-1263fc60` o `libSDL2` gira o quadro e continua declarando 270 no `fbcon/rotate`, porque o arquivo descreve o **painel**. Aplicar o declarado na janela já girada dá **180° fora**, e o sintoma ("a interface está de cabeça para baixo") manda procurar defeito no app. A pergunta certa é o formato da **janela**, que é fato do runtime: `display::rotacao_aplicavel` só aplica 90/270 se ela veio retrato |
 | verificador que desfaz um giro que não houve | o `aparelho.sh verificar` passava o `fbcon/rotate` direto ao `verificar-frame.mjs`; na imagem nova a captura sai 1280×720 e desfazer um `ccw` produz uma imagem 720×1280 contra a referência paisagem — "dimensões incompatíveis" com o desenho **correto**. Agora quem decide é a captura (`rotacao_da_captura`): retrato = o app girou; paisagem = nada a desfazer |
+| API que responde 403 quando falta um header | o `crates.io` recusa requisição **sem `User-Agent`** com **403** — o mesmo código que devolveria para um recurso proibido. Concluí "a crate não é publicada" a partir disso, e a crate **estava** publicada desde 13/12/2026. A pergunta que separa os dois: uma crate inexistente devolve **404** com o mesmo header; e `serde` devolve **403** sem ele. Sem header, o erro do cliente vira conclusão sobre o servidor |
 
 ## 14. O que está provado e o que é afirmação
 
@@ -1374,6 +1375,9 @@ armadilha aqui; o caso completo em
 | launcher roda no aparelho | **medido**: KMSDRM, 100,0 % contra a referência do PC |
 | rotação segue o sistema | **medido** nos três aparelhos, com o `cmdline` desempatando o `0` || orientação da X55 (paisagem) | **medido** em 03/12/2026: quadro do aparelho 720x1280 des-rotacionado com a inversa exata do app dá **99,94 %** contra a referência de PC em 1280x720; com o sentido oposto, **24,04 %**. As sete faixas de texto caem nas mesmas coordenadas y nos dois |
 | a imagem `main-1263fc60` gira no toolkit e o app não gira | **medido** em 13/12/2026 no X55: `KMSDRM: painel 'Left Side Up' -> apresentar girado 270 graus` / `apresentando em 1280x720`, o launcher loga `rotação: None (fonte: toolkit …)` e a captura de 1280x720 casa **99,9 %** com a referência do PC (texto, correlação 1,00). Forçando `SDL_VIDEO_KMSDRM_ROTATE=0` (caminho antigo) a janela volta a 720x1280 e o app gira `Ccw90` — as duas metades medidas no mesmo aparelho |
+| `giochi-engine` e `giochi-engine-3d` estão no crates.io | **medido** em 13/12/2026: versão **0.5.6** nos dois, conferida no **índice esparso** (`index.crates.io/gi/oc/…`) e baixada (2D 302 KB, 3D 287 KB) — o `src/` publicado é **idêntico** ao do repositório local no commit da publicação. Uma crate inexistente responde **404** com `User-Agent`, o que separa "não existe" de "recusou o cliente" |
+| o app de música compila sem o repositório irmão | **medido** em 13/12/2026: `giochi-engine` trocado de `path` para `0.5.6` do registry; build numa **cópia fora da árvore** (`/tmp`) sem `GIOCHI-ENGINE-3D`, `cargo metadata` com `source = registry` para a engine; arm64 gerado e `bin/` trocado. No PC, `verificar-musica.mjs` passa inteiro (determinístico, rotação 99,97 %, 112 desenhos). **No aparelho ainda não foi executado** — o X55 saiu da rede em 13/12/2026 antes da instalação |
+| 2D e 3D convivem no mesmo binário | **medido**: crate de prova com `giochi-engine` **e** `giochi-engine-3d` 0.5.6, `sdl2-system`; compila e roda em **x86_64** e em **aarch64** (ELF aarch64 conferido). Os tipos de render são distintos (`RenderContext` × `RenderContext3D`), então não há colisão de nomes — a coexistência é de link e de API, não de opinião |
 | a guarda não muda o comportamento de quem não tem o patch | **medido** no mesmo dia: com a janela retrato (720x1280) o app aplica `Ccw90` como antes, e o `verificar-telas` continua rodando `--rotacao 270 --tamanho 720x1280` no CI |
 | a rotação está na device tree, e os apps não a usam | **medido** em 03/12/2026 no X55: `/proc/device-tree/dsi@fe060000/panel@0/rotation` = `00 00 01 0e` = **270**, o mesmo do `fbcon=rotate:3`. Na tela: launcher **horizontal** (lê e aplica), cobrinha/defender/tower/neon-drift e PortMaster **verticais** (não leem). A engine loga `the engine draws upright, so the picture will be turned` e não gira |
 | rotação por plano existe e está em zero | **medido** no X55 com `debugfs`: `/sys/kernel/debug/dri/0/state` traz `rotation=1` nos três planos — `DRM_MODE_ROTATE_0`. A propriedade existe; falta saber se o VOP2 aceita 90/270 (pedido em `GIOCHI-SYSTEM#22`) |
@@ -1450,10 +1454,13 @@ gerado à mão e não reprodutível.
 
 **O que este repositório faz hoje, e o que ele não faz:** nenhum workflow
 constrói `aarch64`. O `validate.yml` roda `cargo build --workspace` e `clippy` no
-x86-64, os testes de tela e os dois `--no-default-features`; o
-`compilar-launcher-arm64.sh` é **local** e chamado por `aparelho.sh instalar`.
-Então o `bin/` versionado é artefato de build local — reprodutível enquanto o
-toolchain do `.cargo/config` estiver fixo, e **não verificado pelo CI**.
+x86-64, os testes de tela e os dois `--no-default-features`; desde 13/12/2026 o
+job `musica-build` compila, testa e roda clippy no **binário** da música — o que
+só passou a ser possível porque a engine deixou de ser `path` (crate 0.5.6 no
+crates.io). O `compilar-*-arm64.sh` continua **local** e chamado por
+`aparelho.sh instalar`. Então o `bin/` versionado é artefato de build local —
+reprodutível enquanto o toolchain do `.cargo/config` estiver fixo, e **não
+verificado pelo CI no tamanho do aparelho**.
 
 Isso é uma lacuna honesta, não um defeito escondido: quem quiser fechá-la
 acrescenta um job `aarch64` que **recompila** e compara `sha256` com o `bin/`
@@ -1502,7 +1509,7 @@ raiz, então o registro não viaja para a imagem (conferido com a função deles
 | analógico | **lido** (01/12/2026): virtual na faixa `-32767..32767`, físico pela calibragem do mapa; o `Mapper`/`dominant_dir` do núcleo é o consumidor. Falta **medir no aparelho** (§6.3) |
 | controle virtual `Giochi Gamepad` | **implementado** (27/11/2026): o virtual é a fonte, o físico fica para volume/energia, e as fontes não se somam. **Eixos lidos** desde 01/12/2026 (§6.3) |
 | tema em tempo de execução | **feito** (13/12/2026, issue #11): `Giochi Dark` e `Star Dust`, com a camada de efeitos dentro do launcher (§6.10) |
-| launcher 3D sobre `giochi-engine-3d` (issue #10) | **bloqueado fora deste repo** — pedido feito em [`GIOCHI-ENGINE-3D#23`](https://github.com/xtrempkch-droid/GIOCHI-ENGINE-3D/issues/23) (crate publicada, ou release com `sha256`, ou submódulo documentado) — medido: a crate **não é publicada** (`crates.io` → 403) e o `release.yml` do `GIOCHI-OS` **não clona** o `GIOCHI-ENGINE-3D` — uma `path =` compila aqui e falha o release. O que dava deste lado foi feito: `reduce`/`views`/`main` divididos, com os 39 quadros ainda idênticos — reescrita de render sobre módulos separados, não sobre um `views.rs` de 2.731 linhas |
+| launcher 3D sobre `giochi-engine-3d` (issue #10) | **desbloqueado em 13/12/2026** — a crate **está publicada** (`giochi-engine-3d` e `giochi-engine` 0.5.6, conferido no índice esparso). O "403" que eu citei era o `crates.io` recusando requisição **sem `User-Agent`**: uma crate inexistente devolve **404**, e a mesma consulta sem header devolve **403** até para `serde`. O `release.yml` do `GIOCHI-OS` nunca precisou clonar o irmão porque ele **não compila Rust** — consome o `bin/` commitado; quem não compilava o binário era o **CI daqui**, e agora compila (`musica-build`). Escopo decidido pelo dono: o 3D e o HUD 2D **coexistem**. O que falta é a reescrita do carrossel — §16 |
 | idioma | **feito**: os dez do site, padrão inglês (§6.10) |
 | fonte para `zh`/`hi`/`bn` | **falta na imagem** — pedido nº 5 de `docs/issues-para-outros-repos.md` |
 | shaping de `ar`/`ur` | **funciona**; bidi de parágrafo e layout espelhado **não existem** |

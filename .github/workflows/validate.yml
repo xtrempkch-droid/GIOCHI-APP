@@ -75,6 +75,37 @@ jobs:
         working-directory: app/device/musica/crates/core
         run: cargo clippy --all-targets --locked -- -D warnings
 
+  # O **binário** do app de música compilado, testado e com clippy no CI.
+  #
+  # Este job só passou a ser possível em 13/12/2026: até então o `Cargo.toml`
+  # apontava para o repositório irmão `GIOCHI-ENGINE-3D` por `path`, e o runner
+  # não o tem — a crate publicada no crates.io (`giochi-engine` 0.5.6) removeu
+  # a dependência de vizinho. Sem este job, o mesmo defeito de `cfg` que ficou
+  # semanas no Star Dust (`missing field desenhos`) podia viver aqui sem
+  # ninguém ver: o `musica-core` só cobria o núcleo.
+  musica-build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust
+        run: rustup toolchain install stable --profile minimal --no-self-update
+
+      - name: Install SDL2
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libsdl2-dev libsdl2-ttf-dev libsdl2-mixer-dev libsdl2-image-dev
+
+      - name: Build e testes do binário
+        working-directory: app/device/musica
+        run: cargo test --locked
+
+      - name: Clippy do binário (avisos sao erro)
+        working-directory: app/device/musica
+        run: cargo clippy --all-targets --locked -- -D warnings
+
   # O `rustc` compila o `ui-sdl` sem SDL; quem falha é o link. Este job existe
   # porque essa distinção já custou tempo: sem ele, o verde do job acima daria
   # a impressão de que o launcher inteiro compila.

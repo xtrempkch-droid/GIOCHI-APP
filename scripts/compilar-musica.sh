@@ -10,10 +10,10 @@
 #
 # ## Por que o núcleo é testado separado
 #
-# `crates/core` não tem dependência nenhuma: é o que o CI consegue rodar. O
-# binário depende da **engine**, que mora num repositório irmão e depende do
-# SDL2 — e é por isso que ele não roda no CI. Testar os dois aqui é o que fecha
-# a lacuna localmente.
+# `crates/core` não tem dependência nenhuma e roda em qualquer lugar. O binário
+# depende da **engine** (do crates.io desde 13/12/2026, `giochi-engine`
+# 0.5.6) e do SDL2 — que o `libsdl2-dev` fornece. Como a dependência deixou de
+# ser `path`, o CI também compila o binário; aqui os dois rodam por inteiro.
 #
 # ## Por que este script confere as bibliotecas antes de compilar
 #
@@ -44,17 +44,11 @@ done
 
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP="$RAIZ/app/device/musica"
-ENGINE="$RAIZ/../GIOCHI-ENGINE-3D/giochi-engine"
 
 log() { printf '\033[1m%s\033[0m\n' "$*"; }
 erro() { printf '\033[31merro:\033[0m %s\n' "$*" >&2; exit 1; }
 
 command -v cargo >/dev/null || erro "cargo não encontrado. Instale o Rust: https://rustup.rs"
-
-[ -f "$ENGINE/Cargo.toml" ] || erro "engine não encontrada em $ENGINE
-  o app depende do repositório irmão GIOCHI-ENGINE-3D:
-  git clone <url> $(dirname "$ENGINE")
-  é a única dependência fora deste repositório."
 
 # O `sdl2-sys` usa pkg-config. `--exists` valida também os `Requires.private`
 # (harfbuzz/freetype do SDL2_ttf), que o linker dinâmico não precisa — por isso
