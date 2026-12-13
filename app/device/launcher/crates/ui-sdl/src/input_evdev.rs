@@ -367,6 +367,14 @@ pub struct EvdevInput {
     /// inicial (controle Bluetooth que conectou com o launcher já rodando).
     tx: Sender<Ev>,
     dir: PathBuf,
+    /// Raiz do sysfs onde a classificação é lida.
+    ///
+    /// Produção usa `/sys/class/input`; o teste injeta um diretório falso. Sem
+    /// isso o teste dependia do **hardware de quem roda** — e reprovou no CI
+    /// quando o runner passou a rodar o binário inteiro: o `event1` da máquina
+    /// (um `Sleep Button`) não declara botão de controle, e o `event1` do
+    /// fixture era classificado como ignorado por causa dele.
+    sysfs: PathBuf,
     abertos: HashSet<PathBuf>,
     /// Papel e chave de "ainda vale ler" de cada nó aberto.
     ///
@@ -416,6 +424,11 @@ impl EvdevInput {
     /// Não filtra por capacidade: um teclado também é aberto, e os códigos que não
     /// interessam simplesmente nunca aparecem no mapa.
     pub fn open(input_dir: &Path, map: ButtonsMap) -> Self {
+        Self::open_com_sysfs(input_dir, map, Path::new(SYSFS_INPUT))
+    }
+
+    /// O mesmo, com a raiz do sysfs injetada — é o que torna o teste hermético.
+    pub fn open_com_sysfs(input_dir: &Path, map: ButtonsMap, sysfs: &Path) -> Self {
         let (tx, rx) = channel();
         let mut this = Self {
             rx,
@@ -429,6 +442,7 @@ impl EvdevInput {
             _threads: Vec::new(),
             tx,
             dir: input_dir.to_path_buf(),
+            sysfs: sysfs.to_path_buf(),
             abertos: HashSet::new(),
             papeis: HashMap::new(),
             proxima_revisao: Instant::now() + Duration::from_millis(REVISAO_MS),
@@ -470,11 +484,11 @@ impl EvdevInput {
             if self.abertos.contains(&path) {
                 continue;
             }
-            let nome = device_name(&path).unwrap_or_default();
+            let nome = device_name(&self.sysfs, &path).unwrap_or_default();
             let papel = Papel::de(
                 &nome,
-                declara_codigos(&path, "key"),
-                declara_codigos(&path, "abs"),
+                declara_codigos(&self.sysfs, &path, "key"),
+                declara_codigos(&self.sysfs, &path, "abs"),
             );
             candidatos.push((path, nome, papel));
         }
@@ -738,9 +752,12 @@ impl EvdevInput {
     }
 }
 
-fn device_name(path: &Path) -> Option<String> {
+/// Raiz de onde a classificação lê o que o kernel declara.
+pub const SYSFS_INPUT: &str = "/sys/class/input";
+
+fn device_name(sysfs: &Path, path: &Path) -> Option<String> {
     let name = path.file_name()?.to_str()?;
-    let sys = format!("/sys/class/input/{name}/device/name");
+    let sys = sysfs.join(name).join("device/name");
     fs::read_to_string(sys)
         .ok()
         .map(|text| text.trim().to_string())
@@ -752,12 +769,11 @@ fn device_name(path: &Path) -> Option<String> {
 /// e a mesma armadilha de ordem (ver `core::capacidades`). Vazio ou ausente
 /// devolve `false`: sem a informação, o nó não é tratado como controle, e isso
 /// é o lado conservador.
-fn declara_codigos(path: &Path, classe: &str) -> bool {
+fn declara_codigos(sysfs: &Path, path: &Path, classe: &str) -> bool {
     let Some(nome) = path.file_name().and_then(|n| n.to_str()) else {
         return false;
     };
-    let nome = nome.to_string();
-    let arquivo = format!("/sys/class/input/{nome}/device/capabilities/{classe}");
+    let arquivo = sysfs.join(nome).join("device/capabilities").join(classe);
     let Ok(texto) = fs::read_to_string(arquivo) else {
         return false;
     };
@@ -853,15 +869,37 @@ mod tests {
     #[test]
     fn dispositivo_novo_e_aberto_na_revisao_seguinte() {
         let dir = std::env::temp_dir().join(format!("giochi-evdev-{}", std::process::id()));
+        let sysfs = dir.join("sys");
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("dir");
         fs::write(dir.join("event0"), []).expect("event0");
 
-        let mut entrada = EvdevInput::open(&dir, ButtonsMap::parse("a = BTN_EAST\n"));
+        // Sysfs **falso**: o teste tem de decidir pelo que ele mesmo declarou.
+        // Ler `/sys/class/input` da máquina fazia o `event1` do fixture herdar
+        // a classificação do `event1` do host — e no runner (um `Sleep Button`
+        // que não declara botão de controle) o nó novo era ignorado, reprovando
+        // o teste no CI e passando na máquina de quem tem outra placa.
+        let capacidades = sysfs.join("event0/device/capabilities");
+        fs::create_dir_all(&capacidades).expect("sysfs");
+        // Máscara do kernel: palavra 0 no fim, bit do `BTN_EAST` (305) na 5ª.
+        // `305 = 4 * 64 + 49`, então a palavra 4 tem o bit 49.
+        fs::write(capacidades.join("key"), "2000000000000 0 0 0 0").expect("key");
+        fs::write(sysfs.join("event0/device/name"), "controle-de-teste\n").expect("nome");
+
+        let mut entrada = EvdevInput::open_com_sysfs(
+            &dir,
+            ButtonsMap::parse("a = BTN_EAST\n"),
+            &sysfs,
+        );
         assert_eq!(entrada.device_count(), 1, "o event0 existente tem de ser aberto");
 
-        // O controle conectou: o nó apareceu com o launcher já rodando.
+        // O controle conectou: o nó apareceu com o launcher já rodando, e o
+        // sysfs falso passa a declarar o mesmo botão para ele.
         fs::write(dir.join("event1"), []).expect("event1");
+        let capacidades1 = sysfs.join("event1/device/capabilities");
+        fs::create_dir_all(&capacidades1).expect("sysfs do event1");
+        fs::write(capacidades1.join("key"), "2000000000000 0 0 0 0").expect("key do event1");
+        fs::write(sysfs.join("event1/device/name"), "controle-de-teste\n").expect("nome");
 
         // `revisar` tem uma janela de 2 s; aqui ela é vencida à mão.
         entrada.proxima_revisao = Instant::now() - Duration::from_millis(1);
@@ -876,6 +914,33 @@ mod tests {
         entrada.proxima_revisao = Instant::now() - Duration::from_millis(1);
         entrada.revisar();
         assert_eq!(entrada.device_count(), 2, "a segunda revisão duplicou o leitor");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// O sysfs injetado é **a** fonte da classificação: um nó que ele não
+    /// declara não é aberto, mesmo que o `/sys/class/input` da máquina declare.
+    ///
+    /// É o outro lado do teste acima, e o que impede o retorno do defeito: era
+    /// exatamente isso que fazia o resultado depender da placa de quem roda.
+    #[test]
+    fn sysfs_injetado_decide_a_classificacao() {
+        let dir = std::env::temp_dir().join(format!("giochi-evdev-vazio-{}", std::process::id()));
+        let sysfs = dir.join("sys");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&sysfs).expect("sysfs");
+        fs::write(dir.join("event0"), []).expect("event0");
+
+        let entrada = EvdevInput::open_com_sysfs(
+            &dir,
+            ButtonsMap::parse("a = BTN_EAST\n"),
+            &sysfs,
+        );
+        assert_eq!(
+            entrada.device_count(),
+            0,
+            "sem capacidade declarada no sysfs injetado, o nó tem de ser ignorado"
+        );
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -1204,6 +1269,7 @@ mod tests {
             _threads: Vec::new(),
             tx: channel().0,
             dir: PathBuf::from("/dev/input"),
+            sysfs: PathBuf::from(SYSFS_INPUT),
             abertos: HashSet::new(),
             papeis: HashMap::new(),
             avisou_virtual: false,

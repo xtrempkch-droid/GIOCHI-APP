@@ -24,9 +24,9 @@
 | apps em `app/apps.json` | **7**: `launcher` (imagem, tema — com 2 temas internos) , `launcher-star-dust` (imagem, tema, prova byte a byte) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
 | `validate-app.mjs --all` | **7 válidos** (nenhum em scaffold) |
 | `tests/run-all.mjs` | **290/290** JS |
-| `compilar-launcher.sh --testes` | **413** Rust (212 ui-sdl + 201 core) |
-| Star Dust | **207** Rust |
-| `compilar-musica.sh --testes` | **195** Rust (142 núcleo sem SDL + 53 binário) |
+| `compilar-launcher.sh --testes` | **414** Rust (213 ui-sdl + 201 core) |
+| Star Dust | **208** Rust |
+| `compilar-musica.sh --testes` | **196** Rust (142 núcleo sem SDL + 54 binário) |
 | `compilar-loja.sh --testes` | **147** Rust (100 núcleo + 47 interface) |
 | `testar-apps-pc.sh` | **201** Python (58 forge + 34 store + **109 painel**) |
 | apps no catálogo do aparelho | **4** — 3 jogos (`/user/games`) + `musica` (`/opt/giochi/apps`), detectados do disco (§8) — **mais um cartão por port do PortMaster** (§6.11) |
@@ -346,9 +346,9 @@ node tests/run-all.mjs                      # 281 testes JS (lista vem de readdi
 bash scripts/testar-apps-pc.sh              # 201 testes Python (forge + store + painel)
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
-bash scripts/compilar-launcher.sh --testes  # 374 testes
+bash scripts/compilar-launcher.sh --testes  # 414 testes
 bash scripts/compilar-loja.sh --testes      # 147 testes
-bash scripts/compilar-musica.sh --testes    # 189 testes (138 núcleo + 51 binário)
+bash scripts/compilar-musica.sh --testes    # 196 testes (142 núcleo + 54 binário)
 bash scripts/compilar-musica.sh --clippy    # -D warnings nos dois crates
 bash scripts/compilar-musica.sh --verificar # determinismo, rotação e orçamento
 bash scripts/compilar-musica-arm64.sh --instalar   # aarch64 + instala no aparelho
@@ -1408,6 +1408,7 @@ armadilha aqui; o caso completo em
 | rotação declarada × rotação aplicada | na imagem `main-1263fc60` o `libSDL2` gira o quadro e continua declarando 270 no `fbcon/rotate`, porque o arquivo descreve o **painel**. Aplicar o declarado na janela já girada dá **180° fora**, e o sintoma ("a interface está de cabeça para baixo") manda procurar defeito no app. A pergunta certa é o formato da **janela**, que é fato do runtime: `display::rotacao_aplicavel` só aplica 90/270 se ela veio retrato |
 | verificador que desfaz um giro que não houve | o `aparelho.sh verificar` passava o `fbcon/rotate` direto ao `verificar-frame.mjs`; na imagem nova a captura sai 1280×720 e desfazer um `ccw` produz uma imagem 720×1280 contra a referência paisagem — "dimensões incompatíveis" com o desenho **correto**. Agora quem decide é a captura (`rotacao_da_captura`): retrato = o app girou; paisagem = nada a desfazer |
 | API que responde 403 quando falta um header | o `crates.io` recusa requisição **sem `User-Agent`** com **403** — o mesmo código que devolveria para um recurso proibido. Concluí "a crate não é publicada" a partir disso, e a crate **estava** publicada desde 13/12/2026. A pergunta que separa os dois: uma crate inexistente devolve **404** com o mesmo header; e `serde` devolve **403** sem ele. Sem header, o erro do cliente vira conclusão sobre o servidor |
+| teste hermético que lê o `/sys` de quem roda | o teste do `event*` novo criava `event0`/`event1` vazios num diretório temporário e a classificação lia `/sys/class/input` da **máquina**: aqui o `event1` do host declarava botão de controle e o teste passava; no runner o `event1` é um `Sleep Button`, foi classificado `Ignorado`, e o `musica-build` reprovou. O fixture estava hermético e a **decisão** não: a raiz do sysfs virou parâmetro (`open_com_sysfs`), e há um teste que injeta um sysfs vazio e exige que o nó seja ignorado — o negativo é o que prova que a decisão vem do fixture |
 
 ## 14. O que está provado e o que é afirmação
 
