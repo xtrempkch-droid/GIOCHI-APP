@@ -359,6 +359,15 @@ impl SemFio {
     }
 }
 
+/// Menor brilho que o usuário consegue escolher, em porcentagem.
+///
+/// **A tela não apaga pelo brilho** — decisão do dono, 13/12/2026. Abaixo disto
+/// o painel é indistinguível de desligado, e "o controle parou de responder" e
+/// "a tela apagou" viram o mesmo sintoma para quem está com o aparelho na mão.
+/// Dormir continua apagando de propósito ([`crate::Screen::Sleeping`]); o piso
+/// vale para a escolha de brilho, não para o sono.
+pub const BRILHO_MIN: u8 = 5;
+
 /// Configurações gerais do aparelho.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {

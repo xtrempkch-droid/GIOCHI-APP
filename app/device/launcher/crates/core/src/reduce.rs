@@ -555,6 +555,39 @@ mod tests {
         assert_eq!(s.focus, Focus::at(Zone::LibraryGrid, 3));
     }
 
+    /// O brilho tem piso: abaixo de [`BRILHO_MIN`] o painel é indistinguível de
+    /// desligado, e "a tela apagou" volta a ser confundido com "travou".
+    #[test]
+    fn brilho_nunca_desce_abaixo_do_piso() {
+        use crate::state::BRILHO_MIN;
+
+        let mut s = demo();
+        s.settings.brightness = BRILHO_MIN + 5;
+
+        // Uma descida de passo não pode furar o piso, e insistir também não.
+        let mut atual = s.clone();
+        for _ in 0..40 {
+            atual = reduce(atual, Cmd::AdjustBrightness(-1));
+        }
+        assert_eq!(atual.settings.brightness, BRILHO_MIN);
+
+        // O caminho absoluto (slider, `--brilho`, toque) obedece ao mesmo piso.
+        assert_eq!(
+            reduce(s.clone(), Cmd::SetBrightness(0)).settings.brightness,
+            BRILHO_MIN
+        );
+        assert_eq!(
+            reduce(s.clone(), Cmd::SetBrightness(BRILHO_MIN - 1)).settings.brightness,
+            BRILHO_MIN
+        );
+
+        // E subir continua funcionando: o piso não prende o controle.
+        assert_eq!(
+            reduce(s, Cmd::SetBrightness(100)).settings.brightness,
+            100
+        );
+    }
+
     #[test]
     fn desligar_limpa_toast_e_overlays() {
         let mut s = demo();

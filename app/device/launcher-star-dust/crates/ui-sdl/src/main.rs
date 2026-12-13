@@ -210,6 +210,23 @@ fn main() -> Result<(), String> {
         None => None,
     };
     let forcar_boas_vindas = args.iter().any(|a| a == "--boas-vindas");
+    // `--carrossel 2d|3d`: o mesmo modo do launcher de produção.
+    //
+    // Sem esta chave o Star Dust não conseguia desenhar a Home 3D, e a medição
+    // de ritmo com `--efeitos` (que é o que **força** quadro novo) ficava sem
+    // os dois lados do par. `GIOCHI_CARROSSEL` também vale, pelo mesmo motivo
+    // do launcher: trocar o modo sem argumento.
+    let carrossel_forcado = match args.iter().position(|a| a == "--carrossel") {
+        Some(i) => {
+            let id = args.get(i + 1).ok_or("--carrossel precisa de 2d ou 3d")?;
+            Some(giochi_launcher_core::carrossel3d::Modo::de_id(id).ok_or_else(|| {
+                format!("--carrossel {id:?} não existe (use 2d ou 3d)")
+            })?)
+        }
+        None => std::env::var("GIOCHI_CARROSSEL")
+            .ok()
+            .and_then(|v| giochi_launcher_core::carrossel3d::Modo::de_id(&v)),
+    };
 
     if avulsos::catalogo_adicionar(&args)? {
         return Ok(());
@@ -412,6 +429,11 @@ fn main() -> Result<(), String> {
     // **não** grava. `idioma_definido` fica `true` porque a pergunta "primeira
     // abertura?" já foi respondida por quem passou a chave — senão a tela de
     // boas-vindas cobriria justamente a foto que se queria tirar.
+    if let Some(modo) = carrossel_forcado {
+        state.settings.carrossel = modo;
+        eprintln!("--carrossel: {} — não grava", modo.id());
+    }
+
     if let Some(idioma) = idioma_forcado {
         state.settings.idioma = idioma;
         state.idioma_definido = true;

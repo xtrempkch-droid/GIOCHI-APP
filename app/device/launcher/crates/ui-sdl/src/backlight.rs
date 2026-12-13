@@ -9,6 +9,8 @@
 
 use std::path::{Path, PathBuf};
 
+use giochi_launcher_core::state::BRILHO_MIN;
+
 /// Onde o `giochi-init` lê o brilho salvo no boot.
 const BRILHO_SALVO: &str = "/user/.config/giochi/brightness";
 
@@ -45,6 +47,7 @@ impl Backlight {
         let mut bl = Self::com_arquivo(caminhos.into_iter().next());
         bl.destravar_tela_apagada();
         bl.restaurar_salvo();
+        bl.garantir_minimo();
         bl
     }
 
@@ -74,6 +77,12 @@ impl Backlight {
             Some(max) => valor.min(max),
             None => valor,
         };
+        // Uma escolha gravada antes do piso (ou um `1` de uma tela apagada que
+        // não foi restaurada) não pode reabrir o launcher no escuro.
+        let valor = match self.valor_minimo() {
+            Some(minimo) => valor.max(minimo),
+            None => valor,
+        };
         self.escrever(valor);
     }
 
@@ -92,9 +101,32 @@ impl Backlight {
             .and_then(|t| t.trim().parse::<u32>().ok())
             .filter(|v| *v > 0)
             .unwrap_or_else(|| self.metade());
+        let valor = match self.valor_minimo() {
+            Some(minimo) => valor.max(minimo),
+            None => valor,
+        };
         if self.escrever(valor) {
             eprintln!("aviso: backlight estava em 0; reacendido para {valor}");
         }
+    }
+
+    /// Sobe o painel até o piso quando ele está mais escuro que isso.
+    ///
+    /// Existe porque o piso do núcleo só vale para o que o **usuário escolhe**:
+    /// o brilho em vigor é o que o arquivo salvo (ou um `--brilho 0` antigo, ou
+    /// uma imagem anterior) deixou no `sysfs`. Medido no X55: `brightness=833`
+    /// de `1666`, e um `1` gravado por engano dá 0,06 % — tela preta com o
+    /// launcher desenhando. Aqui isso é corrigido na abertura, antes do
+    /// primeiro quadro, e a UI lê o valor já consertado.
+    fn garantir_minimo(&mut self) {
+        let Some(atual) = self.fracao_atual() else {
+            return;
+        };
+        if atual >= BRILHO_MIN {
+            return;
+        }
+        self.definir_fracao(BRILHO_MIN);
+        eprintln!("aviso: backlight estava em {atual}% (abaixo do piso) — ajustado para {BRILHO_MIN}%");
     }
 
     fn metade(&self) -> u32 {
@@ -180,6 +212,15 @@ impl Backlight {
         self.escrever(valor);
     }
 
+    /// Menor valor cru que ainda corresponde ao piso de porcentagem.
+    ///
+    /// `max * 5 / 100` em `1666` dá `83`, e é o valor que o `sysfs` aceita sem
+    /// arredondar de volta para o escuro.
+    fn valor_minimo(&self) -> Option<u32> {
+        let max = self.maximo()?;
+        Some((BRILHO_MIN as u32 * max / 100).max(1))
+    }
+
     fn maximo(&self) -> Option<u32> {
         let dir = self.arquivo.as_ref()?.parent()?;
         let texto = std::fs::read_to_string(dir.join("max_brightness")).ok()?;
@@ -203,7 +244,10 @@ impl Backlight {
         let Some(max) = self.maximo() else {
             return;
         };
-        let valor = ((pct.min(100) as u32 * max) / 100).max(1);
+        // O piso também vale aqui: este é o único ponto que escreve no `sysfs`
+        // para acender, e `apagar()` é o único que escreve zero de propósito.
+        let pct = pct.clamp(BRILHO_MIN, 100);
+        let valor = ((pct as u32 * max) / 100).max(1);
         if !self.escrever(valor) {
             return;
         }
@@ -383,17 +427,56 @@ mod tests {
         assert_eq!(bl.fracao_atual(), Some(20));
     }
 
+    /// Zero no slider é "o mais escuro possível", não "desligar a tela".
+    ///
+    /// Este teste já afirmou `"1"`, e o `1` **era** o defeito: `1/1666` é
+    /// 0,06 %, indistinguível de apagado. Quem está com o aparelho na mão vê
+    /// tela preta com o launcher desenhando e conclui que travou. O piso de 5 %
+    /// é decisão do dono (13/12/2026); desligar de verdade continua sendo o
+    /// sono, que passa por `apagar()`.
     #[test]
-    fn brilho_zero_vira_um_e_nao_apaga_de_vez() {
-        // Zero no slider é "o mais escuro possível", não "desligar a tela":
-        // desligar é função do sono. Deixar 0 aqui tornaria a tela
-        // irrecuperável sem teclado.
+    fn brilho_zero_vira_o_piso_e_nao_apaga_de_vez() {
         let dir = dir_com_max("zero", 833, 1666);
         let mut bl = Backlight::com_arquivo(Some(dir.join("brightness")));
 
         bl.definir_fracao(0);
 
-        assert_eq!(ler(&dir.join("brightness")), "1");
+        assert_eq!(ler(&dir.join("brightness")), "83", "5% de 1666");
+        assert_eq!(bl.fracao_atual(), Some(BRILHO_MIN));
+    }
+
+    #[test]
+    fn garantir_minimo_sobe_painel_abaixo_do_piso() {
+        // Medido no caminho de verdade: um `1` gravado no `sysfs` (ou no arquivo
+        // de escolha) abre o launcher numa tela que parece apagada.
+        let dir = dir_com_max("piso-baixo", 1, 1666);
+        let mut bl = Backlight::com_arquivo(Some(dir.join("brightness")));
+
+        bl.garantir_minimo();
+
+        assert_eq!(ler(&dir.join("brightness")), "83");
+    }
+
+    #[test]
+    fn garantir_minimo_nao_mexe_em_brilho_utilizavel() {
+        let dir = dir_com_max("piso-alto", 833, 1666);
+        let mut bl = Backlight::com_arquivo(Some(dir.join("brightness")));
+
+        bl.garantir_minimo();
+
+        assert_eq!(ler(&dir.join("brightness")), "833", "50% está acima do piso");
+    }
+
+    #[test]
+    fn escolha_salva_abaixo_do_piso_sobe_ate_ele() {
+        let dir = dir_com_max("escolha-baixa", 833, 1666);
+        let escolha = dir.join("escolha");
+        std::fs::write(&escolha, "1").unwrap();
+
+        let mut bl = Backlight::com_arquivos(Some(dir.join("brightness")), escolha);
+        bl.restaurar_salvo();
+
+        assert_eq!(ler(&dir.join("brightness")), "83", "1/1666 seria tela preta");
     }
 
     #[test]

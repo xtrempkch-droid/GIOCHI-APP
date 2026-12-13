@@ -78,7 +78,11 @@ pub(super) fn set_volume(state: State, value: i16) -> State {
 }
 
 pub(super) fn set_brightness(state: State, value: i16) -> State {
-    let brightness = value.clamp(0, 100) as u8;
+    // O piso é do núcleo, e não da UI: qualquer caminho que chegue aqui — a
+    // seta, o slider, um comando de diagnóstico — passa pelo mesmo limite. Com
+    // `0` o `definir_fracao` escrevia `1/1666` (0,06%) e a tela ficava preta
+    // com o launcher vivo, que é o pior tipo de defeito: parece travamento.
+    let brightness = value.clamp(crate::state::BRILHO_MIN as i16, 100) as u8;
     State {
         settings: Settings {
             brightness,

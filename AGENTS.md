@@ -24,8 +24,8 @@
 | apps em `app/apps.json` | **7**: `launcher` (imagem, tema — com 2 temas internos) , `launcher-star-dust` (imagem, tema, prova byte a byte) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
 | `validate-app.mjs --all` | **7 válidos** (nenhum em scaffold) |
 | `tests/run-all.mjs` | **290/290** JS |
-| `compilar-launcher.sh --testes` | **414** Rust (213 ui-sdl + 201 core) |
-| Star Dust | **208** Rust |
+| `compilar-launcher.sh --testes` | **418** Rust (216 ui-sdl + 202 core) |
+| Star Dust | **211** Rust |
 | `compilar-musica.sh --testes` | **196** Rust (142 núcleo sem SDL + 54 binário) |
 | `compilar-loja.sh --testes` | **147** Rust (100 núcleo + 47 interface) |
 | `testar-apps-pc.sh` | **201** Python (58 forge + 34 store + **109 painel**) |
@@ -346,7 +346,7 @@ node tests/run-all.mjs                      # 281 testes JS (lista vem de readdi
 bash scripts/testar-apps-pc.sh              # 201 testes Python (forge + store + painel)
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
-bash scripts/compilar-launcher.sh --testes  # 414 testes
+bash scripts/compilar-launcher.sh --testes  # 418 testes
 bash scripts/compilar-loja.sh --testes      # 147 testes
 bash scripts/compilar-musica.sh --testes    # 196 testes (142 núcleo + 54 binário)
 bash scripts/compilar-musica.sh --clippy    # -D warnings nos dois crates
@@ -739,6 +739,25 @@ para qualquer código nesta imagem; o `/proc` é a única fonte. `None` (não me
    fica no START.
 5. **Volume controla o mixer ALSA de verdade**, e o brilho grava
    `/user/.config/giochi/brightness` (é o que o `giochi-init` lê no boot).
+
+**O brilho tem piso de 5% (`state::BRILHO_MIN`, decisão do dono em 13/12/2026),
+e o sono continua apagando.** Abaixo de 5% o painel é indistinguível de
+desligado — e aí "a tela apagou" e "o launcher travou" viram o mesmo sintoma
+para quem está com o aparelho na mão. O piso vale em **quatro** pontos, e os
+quatro foram medidos no X55:
+
+| ponto | por quê |
+| --- | --- |
+| `reduce::energia::set_brightness` | qualquer caminho de escolha (seta, slider, toque) passa pelo mesmo `clamp` |
+| `Backlight::definir_fracao` | é o único ponto que escreve no `sysfs` para **acender**; sem ele um `--brilho 0` furava o piso |
+| `Backlight::restaurar_salvo` | uma escolha gravada antes do piso (ou um `1` de uma tela apagada) reabriria o launcher no escuro |
+| `Backlight::garantir_minimo`, na abertura | o `sysfs` pode já estar em `1/1666` por uma sessão anterior; a UI lê o valor **já consertado** |
+
+Medido no X55 (`main-71fa755b`, painel `1666`): `--brilho 0` → **83/1666 = 5 %**;
+com o painel em `1` e sem arquivo de escolha, abrir o launcher → **83**, e a
+escolha gravada passa a ser 83, então o `giochi-init` também nunca restaura
+abaixo do piso. `apagar()` continua escrevendo `0` — desligar é função do sono,
+não do slider.
 
 **`libasound` é resolvida por `dlopen`, não por link**: o R35S não tem a
 biblioteca, e biblioteca ausente é falha de carga — o processo não sobe. Um
@@ -1427,6 +1446,7 @@ armadilha aqui; o caso completo em
 | rotação declarada × rotação aplicada | na imagem `main-1263fc60` o `libSDL2` gira o quadro e continua declarando 270 no `fbcon/rotate`, porque o arquivo descreve o **painel**. Aplicar o declarado na janela já girada dá **180° fora**, e o sintoma ("a interface está de cabeça para baixo") manda procurar defeito no app. A pergunta certa é o formato da **janela**, que é fato do runtime: `display::rotacao_aplicavel` só aplica 90/270 se ela veio retrato |
 | verificador que desfaz um giro que não houve | o `aparelho.sh verificar` passava o `fbcon/rotate` direto ao `verificar-frame.mjs`; na imagem nova a captura sai 1280×720 e desfazer um `ccw` produz uma imagem 720×1280 contra a referência paisagem — "dimensões incompatíveis" com o desenho **correto**. Agora quem decide é a captura (`rotacao_da_captura`): retrato = o app girou; paisagem = nada a desfazer |
 | API que responde 403 quando falta um header | o `crates.io` recusa requisição **sem `User-Agent`** com **403** — o mesmo código que devolveria para um recurso proibido. Concluí "a crate não é publicada" a partir disso, e a crate **estava** publicada desde 13/12/2026. A pergunta que separa os dois: uma crate inexistente devolve **404** com o mesmo header; e `serde` devolve **403** sem ele. Sem header, o erro do cliente vira conclusão sobre o servidor |
+| medição que deixa o aparelho sem tela | para medir fps eu criei `/run/giochi/dev-free-console`, que é a bandeira que manda o `giochi-init` **não** subir o launcher, e matei o processo. O `stop_bash` matou o `ssh` do PC e **não** o `python3` que já rodava no aparelho: um launcher órfão ficou segurando `/dev/dri/card0` em `--teclas`, o supervisor subiu, achou o DRM ocupado e morreu com `No available video device`. Resultado: tela preta, sem uma palavra. Quem experimenta no aparelho usa `aparelho.sh verificar` (que limpa as duas flags e reinicia o supervisor) ou **limpa o que criou** — flag e processo. Processo remoto não morre junto com o `ssh` |
 | teste hermético que lê o `/sys` de quem roda | o teste do `event*` novo criava `event0`/`event1` vazios num diretório temporário e a classificação lia `/sys/class/input` da **máquina**: aqui o `event1` do host declarava botão de controle e o teste passava; no runner o `event1` é um `Sleep Button`, foi classificado `Ignorado`, e o `musica-build` reprovou. O fixture estava hermético e a **decisão** não: a raiz do sysfs virou parâmetro (`open_com_sysfs`), e há um teste que injeta um sysfs vazio e exige que o nó seja ignorado — o negativo é o que prova que a decisão vem do fixture |
 
 ## 14. O que está provado e o que é afirmação
