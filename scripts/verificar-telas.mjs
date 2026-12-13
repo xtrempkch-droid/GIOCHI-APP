@@ -74,6 +74,9 @@ function argumentos(argv) {
     idioma: null,
     rotacao: null,
     tema: null,
+    // `null` = não passar a bandeira, e aí vale o padrão do binário. O padrão
+    // deixou de ser o de cartões em 13/12/2026 (medição no X55, AGENTS §6.2b),
+    // e o nome fica aqui para a régua de layout não depender de adivinhação.
     carrossel: null,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -156,8 +159,15 @@ function argumentos(argv) {
   // carrossel continua fora da tela, como num cover-flow. A margem continua
   // sendo medida e impressa, mas não reprova: a régua do layout não descreve
   // um desenho que atravessa a borda por construção.
+  //
+  // A **ausência** da bandeira vale como o padrão do binário (3D), e não como
+  // "cartões": sem isto, a rodada sem `--carrossel` desenharia cartões
+  // sangrando para fora e reprovaria por margem — um defeito da régua, não do
+  // desenho.
+  const CARROSSEL_PADRAO = "3d";
   opcoes.temaComEfeitos =
-    ["star-dust"].includes(opcoes.tema) || ["3d"].includes(opcoes.carrossel);
+    ["star-dust"].includes(opcoes.tema) ||
+    (opcoes.carrossel ?? CARROSSEL_PADRAO) === "3d";
 
   if (opcoes.rotacao === "90" || opcoes.rotacao === "270") {
     for (const tamanho of opcoes.tamanhos) {

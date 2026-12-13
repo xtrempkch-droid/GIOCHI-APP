@@ -35,16 +35,23 @@
 
 /// Como a Home desenha o carrossel.
 ///
-/// Dois modos, e o padrão é o **de cartões** até a medição no aparelho: o modo
-/// 3D entra por `--carrossel 3d` / `GIOCHI_CARROSSEL=3d`, é medido, e só então
-/// vira padrão. Trocar o padrão antes de medir seria declarar "funciona" sem
-/// ter executado — a regra que o §14 do `AGENTS.md` cobra.
+/// O padrão é o **3D** desde 13/12/2026, e a ordem foi essa de propósito: o
+/// modo entrou por `--carrossel 3d` / `GIOCHI_CARROSSEL=3d`, foi medido no
+/// aparelho, e só então virou padrão. Trocar antes de medir seria declarar
+/// "funciona" sem ter executado — a regra que o §14 do `AGENTS.md` cobra.
+///
+/// A medição que autorizou a troca (X55, com o `opengles2` já corrigido):
+/// **25,4 fps** no 3D contra 23,6 no 2D com efeitos ligados, e **20,5 ms** por
+/// quadro contra 22,3 — o 3D é um pouco mais barato, coerente com 613 contra
+/// 975 chamadas de desenho. O modo de cartões continua disponível por
+/// `--carrossel 2d`, e é o que as comparações de quadro usam como referência
+/// histórica.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Modo {
-    /// O cartão grande com dois vizinhos menores — o desenho de sempre.
-    #[default]
+    /// O cartão grande com dois vizinhos menores — o desenho de antes.
     Cartoes,
-    /// O carrossel em perspectiva.
+    /// O carrossel em perspectiva. **Padrão.**
+    #[default]
     Tridimensional,
 }
 
@@ -398,7 +405,10 @@ mod tests {
 
     #[test]
     fn o_modo_volta_do_id_e_o_padrao_e_o_de_cartoes() {
-        assert_eq!(Modo::default(), Modo::Cartoes);
+        // O padrão é o 3D desde a medição no X55 (13/12/2026). Este teste é o
+        // que amarra a decisão: trocar sem medir volta a ser uma afirmação.
+        assert_eq!(Modo::default(), Modo::Tridimensional);
+        assert_eq!(Modo::TODOS[0], Modo::Cartoes, "os dois modos continuam existindo");
         assert_eq!(Modo::de_id("3d"), Some(Modo::Tridimensional));
         assert_eq!(Modo::de_id("2D"), Some(Modo::Cartoes));
         // Desconhecido não cai no padrão em silêncio: quem lê decide.

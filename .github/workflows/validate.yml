@@ -318,8 +318,11 @@ jobs:
           cmp /tmp/c3d-a.bmp /tmp/c3d-b.bmp
           echo "carrossel 3d: determinístico"
 
+          # `--carrossel 2d` explícito: desde 13/12/2026 o padrão é o 3D, e sem
+          # a bandeira este lado desenharia o mesmo modo do outro e a comparação
+          # passaria a comparar o 3D com ele mesmo.
           "$BIN" --demo --idioma en --tamanho 1280x720 --tela home \
-            --dump-frame /tmp/c2d-a.bmp >/dev/null 2>&1
+            --carrossel 2d --dump-frame /tmp/c2d-a.bmp >/dev/null 2>&1
           if cmp -s /tmp/c2d-a.bmp /tmp/c3d-a.bmp; then
             echo "o modo 3d nao desenhou nada diferente do modo de cartoes"
             exit 1

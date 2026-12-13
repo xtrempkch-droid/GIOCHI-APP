@@ -155,9 +155,10 @@ fn main() -> Result<(), String> {
     };
     // `--carrossel 2d|3d`: escolhe o desenho da Home **sem gravar**.
     //
-    // O padrão é o de cartões até a medição no aparelho; `GIOCHI_CARROSSEL`
-    // existe para o `giochi-init` (e para quem estiver medindo) trocar o modo
-    // sem passar argumento. Id desconhecido falha com a lista, como o `--tema`.
+    // O padrão é o 3D desde a medição no X55 (13/12/2026, §6.2b do AGENTS.md);
+    // `GIOCHI_CARROSSEL` existe para o `giochi-init` (e para quem estiver
+    // medindo) trocar o modo sem passar argumento. Id desconhecido falha com a
+    // lista, como o `--tema`.
     let carrossel_forcado = match args.iter().position(|a| a == "--carrossel") {
         Some(i) => {
             let id = args.get(i + 1).ok_or("--carrossel precisa de 2d ou 3d")?;

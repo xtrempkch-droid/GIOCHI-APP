@@ -627,9 +627,13 @@ existir.
 | desenho da Home em perspectiva | `views/carrossel3d.rs` | 2 |
 
 **Modo:** `state.settings.carrossel` (`Modo::Cartoes` \| `Modo::Tridimensional`),
-`--carrossel 2d|3d` sem gravar e `GIOCHI_CARROSSEL=3d`. O padrão continua sendo
-o de cartões **até a medição no aparelho** — trocar o padrão antes disso seria
-declarar "funciona" sem ter executado (§14).
+`--carrossel 2d|3d` sem gravar e `GIOCHI_CARROSSEL=3d`. **O padrão é o 3D desde
+13/12/2026**, e a ordem foi a que o §14 cobra: o modo entrou como bandeira, foi
+medido no X55, e só então virou padrão. A medição está na tabela acima (25,4
+contra 23,6 fps com efeitos; 20,5 contra 22,3 ms por quadro). O modo de cartões
+continua inteiro por `--carrossel 2d`, e é o que a comparação 2D×3D do CI usa —
+com `--carrossel 2d` **explícito**, senão os dois lados desenhariam o 3D e o
+teste compararia o 3D consigo mesmo.
 
 O CI cobre: as 13 telas em 3D, determinismo (`cmp` entre duas execuções — a
 câmera anima e `--dump-frame` congela), a diferença contra o modo de cartões e
@@ -1663,7 +1667,7 @@ raiz, então o registro não viaja para a imagem (conferido com a função deles
 | analógico | **lido** (01/12/2026): virtual na faixa `-32767..32767`, físico pela calibragem do mapa; o `Mapper`/`dominant_dir` do núcleo é o consumidor. Falta **medir no aparelho** (§6.3) |
 | controle virtual `Giochi Gamepad` | **implementado** (27/11/2026): o virtual é a fonte, o físico fica para volume/energia, e as fontes não se somam. **Eixos lidos** desde 01/12/2026 (§6.3) |
 | tema em tempo de execução | **feito** (13/12/2026, issue #11): `Giochi Dark` e `Star Dust`, com a camada de efeitos dentro do launcher (§6.10) |
-| launcher 3D sobre `giochi-engine-3d` (issue #10) | **carrossel 3D entregue e medido no X55 em 13/12/2026**: geometria própria + `SDL_RenderGeometry` (`core::carrossel3d`, 16 testes; `--carrossel 3d`; 13 telas no CI), porque o `RenderContext3D` não pode compartilhar a janela do pintor (§6.2b). No aparelho, com o acelerado corrigido: **25,4 fps** em 3D contra 23,6 em 2D com efeitos, e **20,5 ms** por quadro contra 22,3. Critério para virar padrão **atendido nos números**; falta só a decisão do dono (`--carrossel 3d` já disponível). O seam continua pedido em [`GIOCHI-ENGINE-3D#29`](https://github.com/xtrempkch-droid/GIOCHI-ENGINE-3D/issues/29) |
+| launcher 3D sobre `giochi-engine-3d` (issue #10) | **carrossel 3D entregue e medido no X55 em 13/12/2026**: geometria própria + `SDL_RenderGeometry` (`core::carrossel3d`, 16 testes; `--carrossel 3d`; 13 telas no CI), porque o `RenderContext3D` não pode compartilhar a janela do pintor (§6.2b). No aparelho, com o acelerado corrigido: **25,4 fps** em 3D contra 23,6 em 2D com efeitos, e **20,5 ms** por quadro contra 22,3. **Virou padrão em 13/12/2026** por decisão do dono, com a medição acima; `--carrossel 2d` continua disponível e o quadro no aparelho deu **99,9 %** contra a referência do PC. O seam continua pedido em [`GIOCHI-ENGINE-3D#29`](https://github.com/xtrempkch-droid/GIOCHI-ENGINE-3D/issues/29) |
 | idioma | **feito**: os dez do site, padrão inglês (§6.10) |
 | fonte para `zh`/`hi`/`bn` | **falta na imagem** — pedido nº 5 de `docs/issues-para-outros-repos.md` |
 | shaping de `ar`/`ur` | **funciona**; bidi de parágrafo e layout espelhado **não existem** |
