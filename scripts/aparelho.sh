@@ -2203,6 +2203,30 @@ cmd_verificar() {
   [ "${drm:-0}" -ge 2 ] && ok "DRM: ${drm} descritores" || falha "DRM: nenhum descritor (não está desenhando)"
   [ "${entrada:-0}" -ge 1 ] && ok "entrada: ${entrada} dispositivos" || aviso "entrada: nenhum dispositivo aberto"
 
+  # ── GPU: falha de página é o que faz "piscar e cair" ─────
+  #
+  # Medido no X55 em 13/12/2026 (imagem `main-71fa755b`): todo quadro
+  # **apresentado** pelo `opengles2` provoca `panfrost: Page fault`
+  # (TRANSLATION_FAULT_1), o primeiro quadro aparece e o resto não — a tela
+  # pisca e fica preta, com o processo vivo e desenhando. Um programa de 30
+  # linhas de SDL puro reproduz; o caminho por `software` não falha.
+  #
+  # Fica aqui porque este é o comando que alguém roda quando a tela está
+  # estranha, e o sintoma (tela preta) não aponta para a GPU em lugar nenhum.
+  titulo "gpu"
+  local backend falhas
+  backend=$(no_aparelho 'cat /user/.config/giochi/render 2>/dev/null | tr -d "\r\n"')
+  falhas=$(no_aparelho 'dmesg 2>/dev/null | grep -c "panfrost.*Page fault"')
+  printf '  backend:  %s\n' "${backend:-(auto — o SDL escolhe, hoje opengles2)}"
+  if [ "${falhas:-0}" -gt 0 ]; then
+    aviso "panfrost registrou ${falhas} falha(s) de página desde o boot"
+    printf '    se a tela pisca e cai, o acelerado desta imagem está quebrado.\n'
+    printf '    contorno: giochi-launcher --render software  (grava em /user)\n'
+    printf '    o pedido de correção está em docs/issues-para-outros-repos.md\n'
+  else
+    ok "nenhuma falha de página da GPU no dmesg"
+  fi
+
   titulo "tela"
   no_aparelho '
     echo "  dpms:      $(cat /sys/class/drm/card0-DSI-1/dpms 2>/dev/null)"

@@ -3,4 +3,4 @@
 # O teste tests/bin-atualizado.test.mjs recalcula e reprova se divergir.
 bin=giochi-launcher-star-dust
 arquivos=48
-fonte=c7967449ee04b2f9382ba8d4b994c9f9f558ab13cab724afacb1864e160e8966
+fonte=42dd5a8c16ea7183f3563e5e22e7e110f17067f724b37b0708d7060fcf3bf338

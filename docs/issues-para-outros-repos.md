@@ -2121,3 +2121,91 @@ O carrossel 3D foi entregue **sem** o `RenderContext3D`, com a mesma matemática
 (`core::carrossel3d`, 16 testes) e o desenho por `SDL_RenderGeometry`. Quando o
 seam existir, troca-se **um arquivo** (`views/carrossel3d.rs`), não a geometria.
 Ver `AGENTS.md` §6.2 e o comentário da issue #10.
+
+## 23. `GIOCHI-SYSTEM` — a rotação por FBO do `libSDL2` falha a GPU em todo quadro apresentado
+
+**Título:** libSDL2 com rotação por FBO (KMSDRM) provoca `panfrost: Unhandled Page fault` em todo quadro apresentado — a tela pisca e fica preta no X55
+
+### O que se mediu
+
+No X55, imagem `main-71fa755b` (build `2026-12-11T15:04:57Z`), kernel 6.12.0, todo
+cliente que desenha com o backend **acelerado** sobre KMSDRM provoca falha de
+página na GPU, uma a cada dois quadros apresentados:
+
+```console
+$ dmesg | grep panfrost
+panfrost fde60000.gpu: Unhandled Page fault in AS0 at VA 0x00000000F57C77B0
+        decoded fault status: SLAVE FAULT
+        exception type 0xC1: TRANSLATION_FAULT_1
+        access type 0x2: READ
+panfrost fde60000.gpu: js fault, js=1, status=JOB_BUS_FAULT
+```
+
+Na tela o sintoma é "pisca e cai": o primeiro quadro aparece e os seguintes não.
+O processo **continua vivo** e desenhando (6 descritores de `/dev/dri`, laço de
+60 Hz, `hrtimer_nanosleep`), então o `giochi-init` não tem o que reiniciar — e
+não há uma linha de erro no console do app.
+
+### A causa está isolada no patch de rotação, não no app
+
+Um programa de **30 linhas** de SDL puro (janela + `fill_rect` + `copy` +
+`present`, 40 quadros, sem nada do Giochi) reproduz. O que decide é a variável
+do patch:
+
+| `SDL_VIDEO_KMSDRM_ROTATE` | renderer | falhas em 40 quadros |
+| --- | --- | --- |
+| `0` (sem FBO de rotação) | `opengles2` | **0** |
+| `270` / padrão (FBO de rotação) | `opengles2` | **+20** |
+| `270` / padrão | `software` | **0** |
+
+O log do caminho que falha é o do patch novo:
+
+```console
+INFO: KMSDRM: painel 'Left Side Up' -> apresentar girado 270 graus
+INFO: KMSDRM: apresentando em 1280x720 (o painel e' 720x1280)
+INFO: KMSDRM: FBO de 1280x720 criado para o app
+INFO: KMSDRM: FBO de rotacao ativo (1280x720)
+```
+
+Também se mediu que **não é o crate `sdl2`**: as versões 0.37 e 0.38 dão
+exatamente as mesmas 20 falhas, e as duas dão zero em `software`.
+
+### Por que isso importa
+
+- **Nenhum app acelera nesta imagem.** Launcher, Star Dust, `musica`, jogos e
+  PortMaster usam KMSDRM; todos herdam a rotação por FBO. O launcher é o que
+  aparece no boot, então o aparelho liga numa tela preta.
+- O `software` funciona e faz **~50 quadros/s** a 1280×720 no X55, mas é um
+  quarto do custo de CPU e não é o que o aparelho foi feito para usar.
+- A falha **não** se recupera sozinha: matar o processo não resolve, e depois de
+  um `gpu sched timeout` (observado às `uptime=559`, durante um teste de
+  estresse de desenho) a GPU fica falhando em todo quadro até o reboot.
+
+### O que se pede
+
+1. **Corrigir a rotação por FBO no patch do `libSDL2`** para o caminho
+   `opengles2` (ou desabilitá-la quando o backend acelerado estiver ativo), ou
+2. dizer qual é o caminho suportado nesta imagem — se a rotação por plano
+   (`GIOCHI-SYSTEM#22`) for habilitada, o FBO deixa de ser necessário e o
+   problema desaparece por construção.
+
+### Como conferir
+
+O teste não precisa de nada deste repositório. No aparelho:
+
+```sh
+# 1. uma falha por dois quadros apresentados
+dmesg -c >/dev/null; <qualquer app GLES> ; dmesg | grep -c "panfrost.*Page fault"
+
+# 2. o mesmo binário, sem o FBO: zero
+SDL_VIDEO_KMSDRM_ROTATE=0 <o mesmo app> ; dmesg | grep -c "panfrost.*Page fault"
+```
+
+### Do lado do app (feito)
+
+`/user/.config/giochi/render` (valores `auto`, `software`, `opengles2`) e a
+bandeira `--render <id>` — a bandeira **grava**, porque conserto que some no
+reboot é o defeito de novo. No X55 de hoje o arquivo tem `software`, e
+`aparelho.sh verificar` passou a imprimir a contagem de falhas da GPU para que o
+próximo não caçe isto de novo. Isto é contorno, não correção: o pedido acima
+continua sendo o que resolve.

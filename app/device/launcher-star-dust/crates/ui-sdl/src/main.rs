@@ -246,16 +246,45 @@ fn main() -> Result<(), String> {
     // (acelerado, textura 8192x8192), então "forçar GLES" não muda nada. O que
     // só a variável consegue é o contrário — pedir `software` num aparelho onde
     // o acelerado funciona, que é o que se quer para comparar os dois backends.
-    match std::env::var("GIOCHI_GLES").as_deref() {
+    //
+    // `--render` e `/user/.config/giochi/render` são o mesmo pedido com nome
+    // novo; a precedência está em `preferencias::carregar_backend`. O Star Dust
+    // precisa disto tanto quanto o launcher: ele é o tema com efeitos, e é o
+    // que mais desenha por segundo.
+    let render_forcado = match args.iter().position(|a| a == "--render") {
+        Some(i) => {
+            let id = args.get(i + 1).ok_or("--render precisa de auto, software ou opengles2")?;
+            Some(preferencias::Backend::de_id(id).ok_or_else(|| {
+                format!("--render {id:?} não existe (use auto, software ou opengles2)")
+            })?)
+        }
+        None => None,
+    };
+    let backend = match std::env::var("GIOCHI_GLES").as_deref() {
         Ok("0") | Ok("false") | Ok("nao") | Ok("não") => {
-            sdl2::hint::set("SDL_RENDER_DRIVER", "software");
             eprintln!("GIOCHI_GLES=0: pedindo o backend por software");
+            preferencias::Backend::Software
         }
         Ok(_) => {
-            sdl2::hint::set("SDL_RENDER_DRIVER", "opengles2");
             eprintln!("GIOCHI_GLES: pedindo opengles2");
+            preferencias::Backend::Acelerado
         }
-        Err(_) => {} // ausente: deixa o SDL escolher
+        Err(_) => preferencias::carregar_backend(render_forcado),
+    };
+    if let Some(hint) = backend.hint() {
+        sdl2::hint::set("SDL_RENDER_DRIVER", hint);
+    }
+    // `--render` **grava**, ao contrário do `--idioma` e do `--tema`.
+    //
+    // A diferença não é capricho: os outros dois mudam o que está na tela agora,
+    // e quem passou a chave está olhando. Este conserta uma tela que **não
+    // abre** — e um conserto que some no reboot é o defeito de novo, com a
+    // pessoa achando que não funcionou. `--render auto` desfaz.
+    if let Some(b) = render_forcado {
+        match preferencias::salvar_backend(b) {
+            Ok(()) => eprintln!("render: {} gravado em {}", b.id(), preferencias::ARQUIVO_BACKEND),
+            Err(e) => eprintln!("aviso: não gravei o backend — {e}"),
+        }
     }
 
     if avulsos::testar_backlight(&args)? {

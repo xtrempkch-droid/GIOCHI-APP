@@ -40,6 +40,10 @@ use giochi_launcher_core::tema::Tema;
 pub const ARQUIVO_IDIOMA: &str = "/user/.config/giochi/language";
 /// Escolha do tema visual.
 pub const ARQUIVO_TEMA: &str = "/user/.config/giochi/theme";
+/// Backend de desenho do SDL. Ver [`Backend`].
+pub const ARQUIVO_BACKEND: &str = "/user/.config/giochi/render";
+/// Sobrepõe o arquivo do backend — diagnóstico, não escolha.
+pub const VAR_BACKEND: &str = "GIOCHI_RENDER";
 /// Sobrepõe o arquivo — diagnóstico, não escolha do usuário.
 pub const VAR_IDIOMA: &str = "GIOCHI_IDIOMA";
 
@@ -124,6 +128,100 @@ pub fn salvar_tema(tema: Tema) -> Result<(), String> {
     gravar(ARQUIVO_TEMA, tema.id())
 }
 
+/// Backend de desenho pedido ao SDL.
+///
+/// `Auto` é o padrão e deixa o SDL escolher — hoje isso dá `opengles2`. O
+/// arquivo existe porque **o acelerado pode estar quebrado numa imagem
+/// específica**, e aí o launcher precisa abrir mesmo assim:
+///
+/// medido no X55 em 13/12/2026 (imagem `main-71fa755b`), todo quadro
+/// **apresentado** pelo `opengles2` provoca falha de página na GPU
+/// (`panfrost: TRANSLATION_FAULT_1`), porque o patch de rotação por FBO do
+/// `libSDL2` dessa imagem não sobrevive à Mali. O sintoma na tela é "pisca e
+/// cai": desenha o primeiro quadro e o resto não aparece.
+///
+/// O caminho por `software` não falha e faz ~50 quadros/s no mesmo aparelho,
+/// então `echo software > /user/.config/giochi/render` devolve a interface.
+/// O defeito é da imagem, não deste app: o pedido está em
+/// `docs/issues-para-outros-repos.md`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Backend {
+    #[default]
+    Auto,
+    Software,
+    Acelerado,
+}
+
+impl Backend {
+    pub fn de_id(id: &str) -> Option<Self> {
+        match id.trim().to_ascii_lowercase().as_str() {
+            "auto" | "" => Some(Self::Auto),
+            "software" | "sw" => Some(Self::Software),
+            "opengles2" | "gles" | "acelerado" => Some(Self::Acelerado),
+            _ => None,
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Software => "software",
+            Self::Acelerado => "opengles2",
+        }
+    }
+
+    /// Valor do hint `SDL_RENDER_DRIVER`; `None` em `Auto` = não mexer.
+    pub fn hint(self) -> Option<&'static str> {
+        match self {
+            Self::Auto => None,
+            Self::Software => Some("software"),
+            Self::Acelerado => Some("opengles2"),
+        }
+    }
+}
+
+/// Backend efetivo: `GIOCHI_RENDER` (diagnóstico) → `--render` → arquivo.
+///
+/// A variável vence porque é ferramenta, e a ferramenta tem de poder medir o
+/// que escolheria sem editar a escolha de quem usa o aparelho.
+pub fn carregar_backend(forcado: Option<Backend>) -> Backend {
+    if let Ok(v) = std::env::var(VAR_BACKEND) {
+        match Backend::de_id(&v) {
+            Some(b) => {
+                eprintln!("render: {VAR_BACKEND}={} (diagnóstico: vence o arquivo)", b.id());
+                return b;
+            }
+            None => eprintln!(
+                "aviso: {VAR_BACKEND}={v:?} não é um backend; aceitos: auto, software, opengles2"
+            ),
+        }
+    }
+    if let Some(b) = forcado {
+        return b;
+    }
+    let Some(conteudo) = ler(ARQUIVO_BACKEND) else {
+        return Backend::Auto;
+    };
+    match ler_codigo(&conteudo).and_then(Backend::de_id) {
+        Some(b) => {
+            if b != Backend::Auto {
+                eprintln!("render: {} (de {ARQUIVO_BACKEND})", b.id());
+            }
+            b
+        }
+        None => {
+            eprintln!(
+                "aviso: {ARQUIVO_BACKEND} tem {conteudo:?}, que não é um backend; usando auto"
+            );
+            Backend::Auto
+        }
+    }
+}
+
+pub fn salvar_backend(backend: Backend) -> Result<(), String> {
+    gravar(ARQUIVO_BACKEND, backend.id())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -150,6 +248,25 @@ mod tests {
         assert_eq!(de("zh-CN\n"), Some(Idioma::Zh));
         assert_eq!(de(" ur "), Some(Idioma::Ur));
         assert_eq!(de("tlh"), None);
+    }
+
+    /// O arquivo do backend aceita o que se escreve à mão no aparelho, e o id
+    /// de volta é o mesmo que o `hint` do SDL espera.
+    #[test]
+    fn o_codigo_do_backend_volta_ao_backend() {
+        let de = |c: &str| ler_codigo(c).and_then(Backend::de_id);
+        assert_eq!(de("software\n"), Some(Backend::Software));
+        assert_eq!(de(" auto "), Some(Backend::Auto));
+        assert_eq!(de("opengles2\n"), Some(Backend::Acelerado));
+        assert_eq!(de("gl\n"), None, "não inventa backend");
+
+        // O id gravado é o que volta: `salvar` e `carregar` falam a mesma língua.
+        for b in [Backend::Auto, Backend::Software, Backend::Acelerado] {
+            assert_eq!(Backend::de_id(b.id()), Some(b));
+        }
+        assert_eq!(Backend::Auto.hint(), None, "auto não mexe no SDL");
+        assert_eq!(Backend::Software.hint(), Some("software"));
+        assert_eq!(Backend::Acelerado.hint(), Some("opengles2"));
     }
 
     #[test]
