@@ -94,6 +94,35 @@ cumpre é pior que um que avisa no console.
 | 3 | `/sys/class/graphics/fbcon/rotate` | sim | **declaração do sistema** |
 | 4 | formato do output | — | último recurso, registrado como "deduzido" |
 
+### O que a cadeia decide é a rotação do **painel** — e a guarda do toolkit
+
+> **Adotado em 13/12/2026**, imagem `main-1263fc60` (06/12/2026). Medido no X55.
+
+Desde essa imagem o `libSDL2` do Giochi System gira o quadro por conta própria
+(propriedade DRM `panel orientation`) e entrega ao app uma janela **lógica** de
+1280×720. As fontes acima continuam declarando a rotação do **painel** — o
+`fbcon/rotate` segue sendo `3` —, então a cadeia sozinha levaria o app a girar
+em cima de um quadro já girado: **180° fora**.
+
+A decisão final é uma função pura, `display::rotacao_aplicavel` (e
+`rotacao::aplicavel` no app de música):
+
+```text
+janela retrato  -> aplica o declarado (90/270)   [imagem sem o patch, ou painel retrato mesmo]
+janela paisagem -> não aplica nada               [o toolkit já girou]
+declarado 0     -> não aplica nada               [escolha explícita]
+```
+
+O log nomeia a fonte `toolkit` quando a guarda descarta um valor:
+
+```text
+rotação: None (fonte: toolkit (a janela já veio paisagem; o conteúdo já está girado)) [output 1280x720]
+```
+
+`90`/`270` são os únicos valores que a guarda toca porque são os que trocam os
+eixos. `180` declarado continua valendo: a janela é paisagem antes e depois.
+Ver [`integracao.md`](integracao.md) §2.8b, com a medição das duas imagens.
+
 O log na abertura diz qual fonte venceu:
 
 ```text

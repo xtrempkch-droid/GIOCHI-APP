@@ -14,7 +14,7 @@ use sdl2::event::Event;
 use sdl2::keyboard::Keycode;
 
 use crate::backlight::Backlight;
-use crate::draw::Painter;
+use crate::draw::{Painter, Rotation};
 use crate::efeitos::Efeitos;
 use crate::power::{PowerAction, PowerWatch};
 use crate::system::{Acao, TentativaUnica};
@@ -69,6 +69,9 @@ pub struct App {
     last_minute: u64,
     /// Tempo restante até reconferir o arquivo de rotação.
     rotation_poll: f32,
+    /// Último valor de rotação que o arquivo pediu e a guarda do toolkit
+    /// descartou. Serve para avisar **uma vez**, não a cada segundo.
+    rotation_ignorada: Option<Rotation>,
     /// Bateria e temperatura do sistema. Ver `crate::energia`.
     energia: crate::energia::Energia,
     /// Tempo restante até a próxima leitura de energia.
@@ -301,6 +304,7 @@ impl App {
             toast_timer: 0.0,
             last_minute: 0,
             rotation_poll: 0.0,
+            rotation_ignorada: None,
             energia: crate::energia::Energia::discover(),
             energia_registrada: false,
             // Zero no primeiro quadro: a barra superior abre com a leitura já
@@ -1108,9 +1112,23 @@ impl App {
         }
         self.rotation_poll = 1.0;
 
-        let Some(rot) = crate::draw::rotacao_do_arquivo() else {
+        let Some(declarada) = crate::draw::rotacao_do_arquivo() else {
             return;
         };
+        // A mesma guarda da abertura: numa imagem cujo toolkit já gira, o
+        // arquivo continua valendo para o **painel** e não para a janela —
+        // aplicá-lo aqui daria 180° fora (issue #13).
+        let rot = self.painter.rotacao_aplicavel(declarada);
+        if rot != declarada {
+            if self.rotation_ignorada != Some(declarada) {
+                self.rotation_ignorada = Some(declarada);
+                eprintln!(
+                    "rotação: {declarada:?} ignorada — a janela já veio paisagem (o toolkit girou)"
+                );
+            }
+            return;
+        }
+        self.rotation_ignorada = None;
         if rot == self.painter.rotation() {
             return;
         }

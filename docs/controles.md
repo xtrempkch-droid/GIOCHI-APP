@@ -6,10 +6,29 @@ Como o launcher recebe input e como o usuário gerencia os controles.
 
 ## 1. Entrada: evdev direto
 
-> **Atenção (18/11/2026):** o Giochi System passou a publicar **um controle
-> virtual** (`Giochi Gamepad`, 17 botões e 4 eixos num nó só). Este repositório
-> **ainda não o usa** — nada mudou no código. O plano, as armadilhas e o que
-> falta estão em [controle-virtual.md](controle-virtual.md).
+> **Atualizado em 13/12/2026.** O aviso anterior ("este repositório ainda não usa
+> o controle virtual") ficou obsoleto em 27/11/2026: o launcher enumera por
+> **capacidade**, prefere o `Giochi Gamepad` e ignora os nós que não são controle.
+> Medido no R35S e conferido na imagem `main-1263fc60` do X55.
+>
+> | nó | o que é | o que acontece |
+> | --- | --- | --- |
+> | `event0` | jack de fone (`rk817 Headphones`, `key=0 abs=0`) | **ignorado** — existe e não declara nada |
+> | `event1` | teclado de volume (`gpio-keys-vol`) | aberto como `Teclado`, só `KEY_*` |
+> | `event2` | controle físico (`r36s_Gamepad`) | **não aberto** quando há o virtual |
+> | `event3` | `Giochi Gamepad` (`S52gamepad`) | aberto como `Virtual` — a fonte de `BTN_*`/`ABS_*` |
+>
+> **Carimbo:** a enumeração por capacidade e a preferência pelo virtual entraram
+> em `9a8ea42` (27/11/2026, issue #7), com a medição no R35S; o comportamento
+> foi reconferido na imagem `main-1263fc60` do X55 em 13/12/2026.
+>
+> A regra é a do sistema: `capabilities/{key,abs}` decide, não a existência do
+> arquivo. Sem o `S52gamepad` (imagem antiga) o físico é aberto e tudo funciona
+> — o que o virtual resolve é a uniformidade entre aparelhos (X55 separa botões
+> e eixos em dois nós; o R35S junta). As fontes **não se somam** quando as duas
+> estão no ar: ler as duas conta o mesmo botão duas vezes (o defeito do
+> `neon-drift`, `GIOCHI-GAMES#1`). Detalhe em
+> [controle-virtual.md](controle-virtual.md).
 
 **Decisão (02/11/2026): o launcher lê `/dev/input/event*` diretamente. O SDL fica só
 para desenhar.**
@@ -71,11 +90,13 @@ Efeito colateral aceito: se dois controles mandam direções opostas ao mesmo te
 
 ### Limite desta versão
 
-Suporta **botões e hat digital** (`BTN_DPAD_*`, `ABS_HAT0X/Y`).
+Suporta **botões, hat digital** (`BTN_DPAD_*`, `ABS_HAT0X/Y`) **e o analógico
+esquerdo** (`ABS_X`/`ABS_Y`) desde 01/12/2026.
 
-**Analógico não está suportado ainda:** normalizar `ABS_X/ABS_Y` exige `absinfo`
-(ioctl `EVIOCGABS`), que precisa de `libc`. Fica como próximo passo, com o range lido
-do dispositivo em vez de assumido.
+Para o analógico não foi preciso `absinfo`/`ioctl`: o `buttons.map` do sistema já
+declara `axis_{x,y}_{min,max}` e o virtual usa a faixa fixa `-32767..32767` do
+contrato (§2b). O que **não** existe é consumidor para RX/RY — o `GamepadFrame`
+só carrega X/Y porque são os únicos com ação de UI.
 
 ---
 

@@ -73,6 +73,7 @@ function argumentos(argv) {
     demo: true,
     idioma: null,
     rotacao: null,
+    tema: null,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -103,9 +104,15 @@ function argumentos(argv) {
     // nenhum**. Um erro de mapeamento de coordenada (a inversa de `girar_rect`
     // troca as dimensões, §13) passaria verde.
     else if (a === "--rotacao") opcoes.rotacao = proximo();
+    // `--tema` é o par do `--idioma`: abre a variante visual pedida **sem
+    // gravar** (`--tema` do launcher). Existe porque o Star Dust deixou de ser
+    // outro binário — virou `Tema::StarDust` (issue #11) —, e medir as duas
+    // variantes não pode depender do arquivo do usuário em
+    // `/user/.config/giochi/theme`.
+    else if (a === "--tema") opcoes.tema = proximo();
     else if (a === "-h" || a === "--ajuda") {
       console.log(
-        "uso: node scripts/verificar-telas.mjs [--tamanho LxA]... [--tela nome]... [--bin caminho] [--saida dir] [--idioma en] [--rotacao 0|90|270] [--sem-demo]",
+        "uso: node scripts/verificar-telas.mjs [--tamanho LxA]... [--tela nome]... [--bin caminho] [--saida dir] [--idioma en] [--tema star-dust] [--rotacao 0|90|270] [--sem-demo]",
       );
       process.exit(0);
     } else throw new Error(`argumento desconhecido: ${a}`);
@@ -126,6 +133,33 @@ function argumentos(argv) {
   // Os dois painéis que existem de fato: X35H e X55. 800×600 é uma tela
   // intermediária usada para ver se a transição entre os dois é suave.
   if (opcoes.tamanhos.length === 0) opcoes.tamanhos = ["640x480", "800x600", "1280x720"];
+
+  // A rotação só tem efeito num painel retrato.
+  //
+  // Desde a imagem `main-1263fc60` o `libSDL2` gira o quadro por conta própria
+  // e o launcher descarta um `GIOCHI_ROTATE` de 90/270 quando a janela já veio
+  // paisagem (`display::rotacao_aplicavel`, issue #13). Pedir `--rotacao 270`
+  // com `--tamanho 1280x720` renderizaria **sem giro**, e a tabela diria "cabem"
+  // — a ferramenta medindo a intenção outra vez. O tamanho tem de ser o do
+  // painel retrato: no X55 é 720x1280.
+  // O tema carrega a camada visual inteira: `star-dust` desenha por cima da
+  // interface e encosta nas bordas de propósito (scanlines, vinheta, borda
+  // pulsante). A margem continua na tabela, mas não reprova — a régua do layout
+  // não descreve um desenho que cobre a tela por construção.
+  opcoes.temaComEfeitos = ["star-dust"].includes(opcoes.tema);
+
+  if (opcoes.rotacao === "90" || opcoes.rotacao === "270") {
+    for (const tamanho of opcoes.tamanhos) {
+      const [l, a] = tamanho.split(/[xX]/).map(Number);
+      if (l >= a) {
+        throw new Error(
+          `--rotacao ${opcoes.rotacao} com --tamanho ${tamanho} não gira nada:\n` +
+            `o launcher descarta 90/270 quando a janela já vem paisagem (o toolkit girou, issue #13).\n` +
+            `use o tamanho do painel retrato — no X55 é 720x1280.`,
+        );
+      }
+    }
+  }
   if (opcoes.telas.length === 0) opcoes.telas = TELAS;
   for (const t of opcoes.telas) {
     if (!TELAS.includes(t)) {
@@ -221,10 +255,11 @@ function ambiente(bin) {
   };
 }
 
-function renderizar(bin, tamanho, tela, destino, demo, idioma, rotacao) {
+function renderizar(bin, tamanho, tela, destino, demo, idioma, rotacao, tema) {
   const args = ["--tamanho", tamanho, "--tela", tela, "--dump-frame", destino];
   if (demo) args.push("--demo");
   if (idioma) args.push("--idioma", idioma);
+  if (tema) args.push("--tema", tema);
   const r = spawnSync(
     bin,
     args,
@@ -291,7 +326,16 @@ function main() {
 
     for (const tela of opcoes.telas) {
       const bmp = join(dir, `${tela}.bmp`);
-      const erro = renderizar(bin, tamanho, tela, bmp, opcoes.demo, opcoes.idioma, opcoes.rotacao);
+      const erro = renderizar(
+        bin,
+        tamanho,
+        tela,
+        bmp,
+        opcoes.demo,
+        opcoes.idioma,
+        opcoes.rotacao,
+        opcoes.tema,
+      );
       if (erro) {
         console.log(`  ${tela.padEnd(12)}  ${erro}`);
         falhas++;
@@ -314,7 +358,11 @@ function main() {
         falhas++;
         continue;
       }
-      const estouro = margens.some((m) => m < LIMITE);
+      // Numa variante **com efeitos** (Star Dust), encostar na borda é o
+      // desenho: scanlines, vinheta e borda pulsante cobrem a tela inteira por
+      // construção. Reprovar ali seria a régua do layout medindo um desenho que
+      // ela não descreve — o número continua na tabela, mas não conta falha.
+      const estouro = margens.some((m) => m < LIMITE) && !opcoes.temaComEfeitos;
       // Quanto da tela o conteúdo cobre, para perceber tela "vazia demais".
       const ocupacao =
         ((img.largura - margens[0] - margens[2]) / img.largura) *

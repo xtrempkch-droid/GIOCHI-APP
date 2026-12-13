@@ -37,6 +37,28 @@ A tradução **não** é um `match` por idioma espalhado nas telas: a tabela fic
 núcleo (testável sem SDL) e o desenho só pede a chave. Isso também é o que
 permite o teste de completude — ver "O que os testes garantem".
 
+## Tema: a mesma linha, e as duas variantes
+
+> Decisão da issue #11, 13/12/2026.
+
+A linha "Tema" de **Config › Aparência** percorre `Tema::TODOS` com ← → e grava
+`/user/.config/giochi/theme`. Hoje há **dois**:
+
+| id | nome | o que muda |
+| --- | --- | --- |
+| `giochi-dark` (padrão) | Giochi Dark | nada: a paleta de produção |
+| `star-dust` | Star Dust | a **mesma paleta** com os oito efeitos (brasas, vinheta, scanlines, halo do foco…) |
+
+A paleta é igual nos dois de propósito: é o que torna `star-dust` **desligado**
+(`--sem-efeitos`) idêntico byte a byte ao tema de produção — a prova de que a
+camada visual não regrediu o desenho (AGENTS §7). O tema carrega a variante
+inteira; não existe uma chave "efeitos" separada, porque a combinação efeitos +
+paleta errada é uma tela que ninguém desenhou.
+
+Diagnóstico: `--tema <id>` abre o tema pedido **sem gravar** (como `--idioma`),
+e um id desconhecido falha com a lista em vez de abrir no padrão. A camada de
+efeitos só executa quando o tema a pede — o padrão não anima nada.
+
 ## A primeira abertura
 
 Aparelho novo (sem `/user/.config/giochi/language`, sem `--idioma`) abre a tela

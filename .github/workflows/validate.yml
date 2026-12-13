@@ -218,6 +218,47 @@ jobs:
           --idioma en --rotacao 270 --tamanho 720x1280
           --saida dist/telas-rotacionadas
 
+      # O tema `star-dust` renderiza as 13 telas nos três tamanhos, e a variante
+      # **desligada** tem de ser idêntica ao tema de produção.
+      #
+      # O Star Dust deixou de ser só outro binário: virou `Tema::StarDust` do
+      # launcher (issue #11). Duas coisas passam a poder quebrar sem ninguém ver:
+      # a camada de efeitos achar que toda tela tem margem (ela desenha até a
+      # borda de propósito) e o tema desligado deixar de ser o desenho de
+      # produção — que é a prova de que a camada não regrediu nada.
+      - name: Tema Star Dust (13 telas) e a variante desligada
+        env:
+          GIOCHI_HORA_FIXA: "12:00"
+          GIOCHI_BATERIA_FIXA: "50"
+          GIOCHI_TEMPERATURA_FIXA: "40"
+        run: |
+          set -e
+          BIN=app/device/launcher/target/debug/giochi-launcher
+          node scripts/verificar-telas.mjs --bin "$BIN" --idioma en \
+            --tema star-dust --saida dist/telas-star-dust
+
+          # `star-dust --sem-efeitos` × `giochi-dark`, byte a byte. É a mesma
+          # conta do `verificar-star-dust.sh` do app separado, agora do lado do
+          # tema — se a camada mexer num pixel que não é dela, isto reprova.
+          export SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software
+          "$BIN" --demo --idioma en --tamanho 640x480 --tela home \
+            --dump-frame /tmp/tema-dark.bmp >/dev/null 2>&1
+          "$BIN" --demo --idioma en --tamanho 640x480 --tela home \
+            --tema star-dust --sem-efeitos \
+            --dump-frame /tmp/tema-dust-off.bmp >/dev/null 2>&1
+          cmp /tmp/tema-dark.bmp /tmp/tema-dust-off.bmp
+          echo "star-dust desligado == giochi-dark, byte a byte"
+
+          # E com a camada ligada o quadro **tem** de mudar — senão a captura
+          # acima estaria comparando dois desenhos iguais por acidente.
+          "$BIN" --demo --idioma en --tamanho 640x480 --tela home \
+            --tema star-dust --dump-frame /tmp/tema-dust.bmp >/dev/null 2>&1
+          if cmp -s /tmp/tema-dark.bmp /tmp/tema-dust.bmp; then
+            echo "o tema Star Dust nao desenhou efeito nenhum"
+            exit 1
+          fi
+          echo "star-dust ligado muda o quadro, como esperado"
+
       # As **duas** combinações, nos **dois** apps. Antes este passo cobria só o
       # launcher, e o Star Dust ficou com o build sem texto quebrado desde que o
       # campo `desenhos` entrou no `Painter`: ele foi somado ao inicializador com

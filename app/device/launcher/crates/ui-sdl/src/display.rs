@@ -37,6 +37,9 @@ pub enum Fonte {
     Sistema,
     /// O sysfs dizia `0`, mas o `cmdline` pedia `fbcon=rotate:N`.
     SistemaCmdline,
+    /// O sistema pediu `90`/`270`, mas a janela já veio paisagem: o toolkit
+    /// girou (ver [`rotacao_aplicavel`]). Girar de novo daria 180° fora.
+    Toolkit,
     /// Ninguém declarou; deduzido do formato do output.
     Deduzido,
 }
@@ -48,6 +51,7 @@ impl Fonte {
             Fonte::Usuario => "arquivo do usuário",
             Fonte::Sistema => "sistema (fbcon/rotate)",
             Fonte::SistemaCmdline => "sistema (cmdline; fbcon/rotate dizia 0)",
+            Fonte::Toolkit => "toolkit (a janela já veio paisagem; o conteúdo já está girado)",
             Fonte::Deduzido => "deduzido do formato do output",
         }
     }
@@ -126,6 +130,35 @@ pub fn rotacao_do_sistema_com_fonte() -> Option<(Rotation, Fonte)> {
     }
 
     do_sysfs.map(|rot| (rot, Fonte::Sistema))
+}
+
+/// A rotação que o app deve **aplicar**, dada a janela que o toolkit entregou.
+///
+/// ## A guarda contra girar duas vezes (issue #13)
+///
+/// Desde a imagem de 06/12/2026 (`main-1263fc60`) o `libSDL2` do Giochi System
+/// apresenta o quadro girado: ele lê a propriedade DRM `panel orientation`,
+/// desenha num FBO do tamanho **lógico** e gira no swap. O app recebe uma
+/// janela 1280×720 onde o painel físico é 720×1280.
+///
+/// O que o sistema declara continua verdade sobre o **painel**: o
+/// `fbcon/rotate` diz 3 e o `/etc/giochi/rotacao` diz `painel_graus=270` — e
+/// uma imagem anterior ao patch declara 270 porque o app é que tinha de girar.
+/// Aplicar esse valor numa janela já girada dá **180° fora**, e o sintoma
+/// ("a interface está de cabeça para baixo") não aponta para a causa.
+///
+/// A pergunta certa é o formato da **janela**, que é fato medido no runtime e
+/// não do arquivo: se ela veio paisagem e o declarado é 90/270 — os dois que
+/// trocam os eixos —, o toolkit já girou e o app não gira. Num painel paisagem
+/// nativo (R35S, X35H) nada muda, porque ali ninguém declara 90/270.
+///
+/// Um `0` declarado continua sendo `0` em qualquer painel: não girar é escolha
+/// explícita, e a guarda não pode transformá-la em rotação.
+pub fn rotacao_aplicavel(declarada: Rotation, janela_retrato: bool) -> Rotation {
+    match declarada {
+        Rotation::Cw90 | Rotation::Ccw90 if janela_retrato => declarada,
+        _ => Rotation::None,
+    }
 }
 
 /// O caminho é parâmetro para o teste poder usar um arquivo temporário.
@@ -233,5 +266,44 @@ mod tests {
         assert!(Fonte::Sistema.descricao().contains("sistema"));
         assert!(Fonte::SistemaCmdline.descricao().contains("cmdline"));
         assert!(Fonte::Usuario.descricao().contains("usuário"));
+        assert!(
+            Fonte::Toolkit.descricao().contains("toolkit"),
+            "quem lê o log tem de saber que o giro já veio do toolkit"
+        );
+    }
+
+    // ── a guarda contra girar duas vezes (issue #13) ────────────
+
+    #[test]
+    fn janela_retrato_aplica_a_rotacao_declarada() {
+        // Imagem sem o patch: o SDL entrega o painel (720x1280) e o app gira,
+        // como sempre fez no X55.
+        assert_eq!(rotacao_aplicavel(Rotation::Ccw90, true), Rotation::Ccw90);
+        assert_eq!(rotacao_aplicavel(Rotation::Cw90, true), Rotation::Cw90);
+    }
+
+    #[test]
+    fn janela_paisagem_descarta_o_que_troca_os_eixos() {
+        // Imagem com o patch (main-1263fc60): o SDL entrega 1280x720 e o
+        // sistema continua declarando 270 (fbcon=3, painel_graus=270). Aplicar
+        // o declarado aqui giraria **de novo** e a interface sairia de cabeça
+        // para baixo.
+        assert_eq!(rotacao_aplicavel(Rotation::Ccw90, false), Rotation::None);
+        assert_eq!(rotacao_aplicavel(Rotation::Cw90, false), Rotation::None);
+    }
+
+    #[test]
+    fn zero_declarado_nunca_gira() {
+        // `graus=0` é o que o giochi-init exporta na imagem com o patch; e o
+        // usuário que grava 0 no arquivo também espera tela sem giro.
+        assert_eq!(rotacao_aplicavel(Rotation::None, true), Rotation::None);
+        assert_eq!(rotacao_aplicavel(Rotation::None, false), Rotation::None);
+    }
+
+    #[test]
+    fn a_guarda_e_sobre_o_declarado_e_nao_inventa_giro() {
+        // Painel paisagem nativo sem declaração: nada muda, nem antes nem
+        // depois da guarda. É o caso do R35S e do X35H.
+        assert_eq!(rotacao_aplicavel(Rotation::None, false), Rotation::None);
     }
 }

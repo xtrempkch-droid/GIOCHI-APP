@@ -311,6 +311,23 @@ pub fn rotacao_do_arquivo() -> Option<Rotation> {
 ///
 /// `formato_retrato` é o último recurso: só entra quando ninguém declarou nada.
 fn rotacao_configurada(formato_retrato: bool) -> (Rotation, crate::display::Fonte) {
+    use crate::display::{rotacao_aplicavel, Fonte};
+
+    let (declarada, fonte) = rotacao_declarada(formato_retrato);
+
+    // A guarda contra girar duas vezes: numa imagem cujo `libSDL2` já gira o
+    // quadro, a janela chega paisagem e o declarado continua sendo a rotação
+    // do **painel**. Aplicá-la aqui daria 180° fora (issue #13).
+    let aplicavel = rotacao_aplicavel(declarada, formato_retrato);
+    if aplicavel != declarada {
+        return (aplicavel, Fonte::Toolkit);
+    }
+    (aplicavel, fonte)
+}
+
+/// A rotação **declarada** pelo ambiente, pelo usuário ou pelo sistema — sem a
+/// guarda do toolkit, que é aplicada em [`rotacao_configurada`].
+fn rotacao_declarada(formato_retrato: bool) -> (Rotation, crate::display::Fonte) {
     use crate::display::{rotacao_do_sistema_com_fonte, Fonte};
 
     if let Ok(v) = std::env::var("GIOCHI_ROTATE") {
@@ -654,9 +671,33 @@ impl Painter {
         self.chamadas
     }
 
+    /// A **mesma** régua de [`Self::chamadas`], com o nome que a camada de
+    /// efeitos usa desde o Star Dust.
+    ///
+    /// Um contador próprio para os efeitos mediria a intenção: o que custa é a
+    /// chamada ao backend, e um lote é uma. Manter um número só é a diferença
+    /// entre "o efeito custa 25" e "custa 182" com o mesmo quadro — o defeito
+    /// que o contador de dentro do módulo de efeitos tinha.
+    pub fn desenhos(&self) -> u64 {
+        self.chamadas
+    }
+
     /// Rotação em uso agora.
     pub fn rotation(&self) -> Rotation {
         self.rot
+    }
+
+    /// A rotação que **de fato** se aplica a um valor declarado agora.
+    ///
+    /// A releitura do arquivo usa esta conta: numa imagem cujo toolkit já gira,
+    /// o arquivo pode dizer 270 e a janela já estar paisagem — aplicar ali
+    /// daria 180° fora ([`crate::display::rotacao_aplicavel`]).
+    pub fn rotacao_aplicavel(&self, declarada: Rotation) -> Rotation {
+        let (ow, oh) = self
+            .canvas
+            .output_size()
+            .unwrap_or((DESIGN_W as u32, DESIGN_H as u32));
+        crate::display::rotacao_aplicavel(declarada, oh > ow)
     }
 
     /// Troca a rotação com o launcher já aberto.
@@ -821,6 +862,76 @@ impl Painter {
     pub fn fill_rect(&mut self, x: i32, y: i32, w: i32, h: i32, color: Color) {
         let (x, y, w, h) = self.map_rect(x, y, w, h);
         self.fill_rect_dev(x, y, w, h, color);
+    }
+
+    /// Vários retângulos numa única chamada ao backend.
+    ///
+    /// O lote existe porque o custo deste aparelho é de **submissão**: as
+    /// scanlines da camada de efeitos são ~160 retângulos de 1 px, e um por
+    /// chamada custaria 160 submissões por quadro (medido no R35S: ~13 ms de
+    /// folga dentro dos 16,67 ms do vsync). Em lote é **uma**.
+    ///
+    /// Cada retângulo é girado individualmente — um retângulo girado de 90°
+    /// continua alinhado aos eixos, então o lote é válido em qualquer rotação.
+    pub fn fill_rects(&mut self, rects: &[(i32, i32, i32, i32)], color: Color) {
+        let mut lote: Vec<Rect> = Vec::with_capacity(rects.len());
+        for &(x, y, w, h) in rects {
+            if w <= 0 || h <= 0 {
+                continue;
+            }
+            let (x, y, w, h) = self.map_rect(x, y, w, h);
+            lote.push(Rect::new(x, y, w as u32, h as u32));
+        }
+        if lote.is_empty() {
+            return;
+        }
+        self.chamadas += 1;
+        self.canvas.set_draw_color(color);
+        let _ = self.canvas.fill_rects(&lote);
+    }
+
+    /// Vários círculos numa única chamada: as varreduras de todos vão num lote.
+    ///
+    /// `fill_circle` já usa retângulos, mas **por círculo**. As brasas dos
+    /// efeitos chegam a 130 por quadro, o que seriam 130 chamadas; aqui é uma.
+    /// Os círculos precisam ter a mesma cor — quem tem alfa variável separa em
+    /// faixas e chama uma vez por faixa, que é o que a camada faz.
+    pub fn fill_circles(&mut self, circulos: &[(i32, i32, i32)], color: Color) {
+        if circulos.is_empty() {
+            return;
+        }
+        let mut lote: Vec<Rect> = Vec::with_capacity(circulos.len() * 8);
+        for &(cx, cy, r) in circulos {
+            if r <= 0 {
+                continue;
+            }
+            let (cx, cy) = self.map_point(cx, cy);
+            for dy in -r..=r {
+                let meia = ((r * r - dy * dy) as f32).sqrt().round() as i32;
+                if meia > 0 {
+                    lote.push(Rect::new(cx - meia, cy + dy, (meia * 2) as u32, 1));
+                }
+            }
+        }
+        if lote.is_empty() {
+            return;
+        }
+        self.chamadas += 1;
+        self.canvas.set_draw_color(color);
+        let _ = self.canvas.fill_rects(&lote);
+    }
+
+    /// Linha em espaço de projeto.
+    ///
+    /// Os ícones já desenham linha solta; a versão pública em espaço de projeto
+    /// não existia. A camada de efeitos precisa dela para o rastro de comando,
+    /// e expor aqui evita que os efeitos repitam a matemática de rotação.
+    pub fn line(&mut self, a: (i32, i32), b: (i32, i32), color: Color) {
+        let a = self.map_point(a.0, a.1);
+        let b = self.map_point(b.0, b.1);
+        self.chamadas += 1;
+        self.canvas.set_draw_color(color);
+        let _ = self.canvas.draw_line(a, b);
     }
 
     /// Retângulo com cantos arredondados, por varredura de linhas.

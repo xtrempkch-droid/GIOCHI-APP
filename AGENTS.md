@@ -21,12 +21,12 @@
 
 | | |
 | --- | --- |
-| apps em `app/apps.json` | **7**: `launcher`, `launcher-star-dust` (imagem, tema) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
+| apps em `app/apps.json` | **7**: `launcher` (imagem, tema — com 2 temas internos) , `launcher-star-dust` (imagem, tema, prova byte a byte) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
 | `validate-app.mjs --all` | **7 válidos** (nenhum em scaffold) |
-| `tests/run-all.mjs` | **281/281** JS |
-| `compilar-launcher.sh --testes` | **375** Rust (192 ui-sdl + 183 core) |
-| Star Dust | **199** Rust |
-| `compilar-musica.sh --testes` | **189** Rust (138 núcleo sem SDL + 51 binário) |
+| `tests/run-all.mjs` | **290/290** JS |
+| `compilar-launcher.sh --testes` | **395** Rust (210 ui-sdl + 185 core) |
+| Star Dust | **205** Rust |
+| `compilar-musica.sh --testes` | **193** Rust (142 núcleo sem SDL + 51 binário) |
 | `compilar-loja.sh --testes` | **147** Rust (100 núcleo + 47 interface) |
 | `testar-apps-pc.sh` | **201** Python (58 forge + 34 store + **109 painel**) |
 | apps no catálogo do aparelho | **4** — 3 jogos (`/user/games`) + `musica` (`/opt/giochi/apps`), detectados do disco (§8) — **mais um cartão por port do PortMaster** (§6.11) |
@@ -463,6 +463,40 @@ quando o sysfs diz `0`) → formato do output (marca `Deduzido`).
 O cruzamento com o `cmdline` existe por medição: no X55 o sysfs dizia `0`
 enquanto o `cmdline` pedia `fbcon=rotate:3`.
 
+### A cadeia decide a rotação do **painel**; a janela decide se ela se aplica
+
+Medido no X55 em 13/12/2026, imagem `main-1263fc60` (construída em 06/12). O
+`libSDL2` dessa imagem **gira o quadro sozinho** — lê `panel orientation` do
+conector DRM, desenha num FBO lógico e gira no swap:
+
+```console
+INFO: KMSDRM: painel 'Left Side Up' -> apresentar girado 270 graus
+INFO: KMSDRM: apresentando em 1280x720 (o painel e' 720x1280)
+rotação: None (fonte: toolkit (a janela já veio paisagem; o conteúdo já está girado))
+```
+
+As fontes continuam declarando a rotação do painel (`fbcon/rotate=3`,
+`painel_graus=270`), porque é isso que elas descrevem. Aplicá-las numa janela já
+girada dá **180° fora** — o sintoma não aponta para a causa. Por isso existe
+`display::rotacao_aplicavel` (e `rotacao::aplicavel` na música): **90/270 só se
+aplicam se a janela veio retrato**; `0` nunca gira; painel paisagem nativo
+(R35S, X35H) não muda em nada.
+
+| imagem | janela | app gira | medido |
+| --- | --- | --- | --- |
+| `main-32767e1` e anteriores | 720×1280 | **sim**, `Ccw90` | **99,94 %** contra a referência do PC |
+| `main-1263fc60` | 1280×720 | **não** (fonte `toolkit`) | **99,9 %**; texto com correlação 1,00 |
+
+`/etc/giochi/rotacao` passou a ter duas chaves com nomes que dizem a quem
+servem: **`graus`** é o que o app precisa girar (0 na imagem com o patch) e
+**`painel_graus`** é o hardware. Ler `painel_graus` para decidir desenho é o
+defeito. E `scripts/aparelho.sh verificar` decide o que desfazer pela
+**captura** (retrato = o app girou; paisagem = nada a desfazer), não pelo
+`fbcon/rotate` — que segue dizendo 3.
+
+Completo: [`docs/integracao.md`](docs/integracao.md) §2.8b e
+[`docs/contrato-app-sistema.md`](docs/contrato-app-sistema.md).
+
 ### Dois `rotate` que discordam — e qual é o que vale
 
 Medido na X55 em 03/12/2026 (imagem `main-6f77ed5`), com a tela mostrando o
@@ -816,8 +850,25 @@ fonte não conserta, e `Idioma::dir()` devolve `Rtl` sem nenhuma tela inverter.
 
 **Tema**: `Tema` no estado, `Paleta` + `theme::accent()` lendo o tema do quadro,
 arquivo em `/user/.config/giochi/theme`. Acrescentar um tema é variante +
-entrada em `TODOS` + `Paleta` novo, e o `match` exaustivo não deixa compilar sem
-a paleta. Hoje há **um** tema, e a linha da Config anuncia isso. Completo:
+entrada em `TODOS` + `Paleta` novo + [`Tema::efeitos`], e o `match` exaustivo não
+deixa compilar sem a paleta. Hoje há **dois** (decisão da issue #11, 13/12/2026):
+
+| tema | o que é |
+| --- | --- |
+| `giochi-dark` (`Giochi Dark`) | a paleta de produção, sem camada de efeitos |
+| `star-dust` (`Star Dust`) | **a mesma paleta** com os oito efeitos — o que era o app `launcher-star-dust` |
+
+A camada de efeitos mora em `crates/ui-sdl/src/efeitos.rs` **do launcher**, e o
+app separado a inclui por `#[path]` (a dependência vai do app para o launcher,
+nunca ao contrário). A cor não muda entre os temas de propósito: é o que torna
+`star-dust --sem-efeitos` **idêntico byte a byte** ao tema de produção — a prova
+do §7. `--tema <id>` abre um tema sem gravar, como o `--idioma`.
+
+`Tema::efeitos` é **do tema**, não uma chave à parte: duas chaves permitiriam a
+combinação que ninguém desenhou (efeitos sobre a paleta errada) e fariam o
+usuário procurar qual combinação é a boa. O risco de trazer a camada para o
+processo de boot é dito em [`docs/star-dust.md`](docs/star-dust.md): ela é
+**opt-in** e o tema padrão não a liga. Completo:
 [`docs/idiomas.md`](docs/idiomas.md).
 
 **Onde a configuração mora, e a segunda pasta.** O launcher grava em
@@ -922,7 +973,7 @@ Detalhe, medições e o que **não** foi feito (aba própria, PortMaster na loja
 
 | App | Estado | O que é |
 | --- | --- | --- |
-| `launcher-star-dust` | ready | o launcher de produção **mais** 8 efeitos (29 chamadas de desenho). Desligado, é idêntico **byte a byte** ao launcher |
+| `launcher-star-dust` | ready | o launcher de produção **mais** 8 efeitos (29 chamadas de desenho). Desligado, é idêntico **byte a byte** ao launcher. Desde 13/12/2026 o efeito também é `Tema::StarDust` **dentro** do launcher, e este app fica como a prova (§6.10) |
 | `musica` | ready | o primeiro app `image` que não é tema: carrossel, transporte completo, 120 testes sem SDL, quadro **100,00 %** idêntico ao do PC |
 
 **O núcleo do Star Dust era uma cópia e ficou para trás** (4244 linhas contra
@@ -1313,6 +1364,8 @@ armadilha aqui; o caso completo em
 | `bin/` commitado e código mais novo que ele | o teclado ABNT entrou em `a3f7e5c` (02/12 07:22) e o `bin/giochi-launcher` commitado era de **01/12 19:56**: o repo tinha o código, o aparelho tinha o binário velho, e o relato foi "as mudanças do teclado ABNT não apareceram na imagem". Conferir pelo **conteúdo** do binário (a fileira `1..0` em `char` de 4 bytes), não pela data do commit — `bin/` é entregável e envelhece calado |
 | nome de campo que não diferencia caixa | o comentário Vorbis é *case-insensitive* e o `mutagen` 1.47.0 grava `metadata_block_picture`, **minúsculo**: comparar exato fazia a capa de todo arquivo escrito por ele nunca aparecer, calada. O teste não pegava porque a chave em maiúsculas era a minha — o parser concordava consigo mesmo |
 | prova que veio do meu próprio escritor | os testes de `APIC`/`PICTURE` montavam o frame com um helper do próprio arquivo: sintaxe certa e semântica não provada. A prova só veio quando um **escritor de fora** (mutagen) gravou os quatro contêineres e o app leu de volta — e foi ele que achou o campo em minúsculas. Vale para qualquer parser: o gerador do teste não pode ser o mesmo código que o parser lê |
+| rotação declarada × rotação aplicada | na imagem `main-1263fc60` o `libSDL2` gira o quadro e continua declarando 270 no `fbcon/rotate`, porque o arquivo descreve o **painel**. Aplicar o declarado na janela já girada dá **180° fora**, e o sintoma ("a interface está de cabeça para baixo") manda procurar defeito no app. A pergunta certa é o formato da **janela**, que é fato do runtime: `display::rotacao_aplicavel` só aplica 90/270 se ela veio retrato |
+| verificador que desfaz um giro que não houve | o `aparelho.sh verificar` passava o `fbcon/rotate` direto ao `verificar-frame.mjs`; na imagem nova a captura sai 1280×720 e desfazer um `ccw` produz uma imagem 720×1280 contra a referência paisagem — "dimensões incompatíveis" com o desenho **correto**. Agora quem decide é a captura (`rotacao_da_captura`): retrato = o app girou; paisagem = nada a desfazer |
 
 ## 14. O que está provado e o que é afirmação
 
@@ -1320,6 +1373,8 @@ armadilha aqui; o caso completo em
 | --- | --- |
 | launcher roda no aparelho | **medido**: KMSDRM, 100,0 % contra a referência do PC |
 | rotação segue o sistema | **medido** nos três aparelhos, com o `cmdline` desempatando o `0` || orientação da X55 (paisagem) | **medido** em 03/12/2026: quadro do aparelho 720x1280 des-rotacionado com a inversa exata do app dá **99,94 %** contra a referência de PC em 1280x720; com o sentido oposto, **24,04 %**. As sete faixas de texto caem nas mesmas coordenadas y nos dois |
+| a imagem `main-1263fc60` gira no toolkit e o app não gira | **medido** em 13/12/2026 no X55: `KMSDRM: painel 'Left Side Up' -> apresentar girado 270 graus` / `apresentando em 1280x720`, o launcher loga `rotação: None (fonte: toolkit …)` e a captura de 1280x720 casa **99,9 %** com a referência do PC (texto, correlação 1,00). Forçando `SDL_VIDEO_KMSDRM_ROTATE=0` (caminho antigo) a janela volta a 720x1280 e o app gira `Ccw90` — as duas metades medidas no mesmo aparelho |
+| a guarda não muda o comportamento de quem não tem o patch | **medido** no mesmo dia: com a janela retrato (720x1280) o app aplica `Ccw90` como antes, e o `verificar-telas` continua rodando `--rotacao 270 --tamanho 720x1280` no CI |
 | a rotação está na device tree, e os apps não a usam | **medido** em 03/12/2026 no X55: `/proc/device-tree/dsi@fe060000/panel@0/rotation` = `00 00 01 0e` = **270**, o mesmo do `fbcon=rotate:3`. Na tela: launcher **horizontal** (lê e aplica), cobrinha/defender/tower/neon-drift e PortMaster **verticais** (não leem). A engine loga `the engine draws upright, so the picture will be turned` e não gira |
 | rotação por plano existe e está em zero | **medido** no X55 com `debugfs`: `/sys/kernel/debug/dri/0/state` traz `rotation=1` nos três planos — `DRM_MODE_ROTATE_0`. A propriedade existe; falta saber se o VOP2 aceita 90/270 (pedido em `GIOCHI-SYSTEM#22`) |
 | botões do controle embutido | **medido**: cobertura completa dos 20 códigos do X55 |
@@ -1446,7 +1501,7 @@ raiz, então o registro não viaja para a imagem (conferido com a função deles
 | pareamento BT virar entrada | **bloqueado na imagem** — pedido no canal (§17) |
 | analógico | **lido** (01/12/2026): virtual na faixa `-32767..32767`, físico pela calibragem do mapa; o `Mapper`/`dominant_dir` do núcleo é o consumidor. Falta **medir no aparelho** (§6.3) |
 | controle virtual `Giochi Gamepad` | **implementado** (27/11/2026): o virtual é a fonte, o físico fica para volume/energia, e as fontes não se somam. **Eixos lidos** desde 01/12/2026 (§6.3) |
-| tema em tempo de execução | **a base existe**; falta o **segundo** tema (§6.10) |
+| tema em tempo de execução | **feito** (13/12/2026, issue #11): `Giochi Dark` e `Star Dust`, com a camada de efeitos dentro do launcher (§6.10) |
 | launcher 3D sobre `giochi-engine-3d` (issue #10) | **bloqueado fora deste repo** — pedido feito em [`GIOCHI-ENGINE-3D#23`](https://github.com/xtrempkch-droid/GIOCHI-ENGINE-3D/issues/23) (crate publicada, ou release com `sha256`, ou submódulo documentado) — medido: a crate **não é publicada** (`crates.io` → 403) e o `release.yml` do `GIOCHI-OS` **não clona** o `GIOCHI-ENGINE-3D` — uma `path =` compila aqui e falha o release. O que dava deste lado foi feito: `reduce`/`views`/`main` divididos, com os 39 quadros ainda idênticos — reescrita de render sobre módulos separados, não sobre um `views.rs` de 2.731 linhas |
 | idioma | **feito**: os dez do site, padrão inglês (§6.10) |
 | fonte para `zh`/`hi`/`bn` | **falta na imagem** — pedido nº 5 de `docs/issues-para-outros-repos.md` |

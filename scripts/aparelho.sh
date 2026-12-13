@@ -412,6 +412,43 @@ rotacao_do_aparelho() {
   esac
 }
 
+# A rotação que a **comparação** precisa desfazer, decidida pelo formato do BMP.
+#
+# ## Por que não basta o que o sistema declara (issue #13)
+#
+# Desde a imagem de 06/12/2026 (`main-1263fc60`) o `libSDL2` do Giochi System
+# apresenta o quadro girado: ele lê a propriedade DRM `panel orientation` e
+# entrega ao app uma janela **lógica** de 1280×720, girando no swap. O app não
+# gira mais nessa imagem (é a guarda de `display::rotacao_aplicavel`), mas o
+# `fbcon/rotate` continua dizendo `3` porque ele descreve o **painel** — e
+# `rotacao_do_aparelho` lê exatamente esse arquivo.
+#
+# Consequência medida em 13/12/2026: a captura do aparelho novo sai 1280×720
+# (paisagem), e desfazer um `ccw` nela produz uma imagem 720×1280 que não casa
+# com a referência — reprovando um desenho correto com "dimensões
+# incompatíveis". O formato da captura é o fato que distingue os dois mundos:
+#
+#   captura retrato  -> o app girou; desfazer com o sentido declarado
+#   captura paisagem -> já está no espaço de projeto; não há o que desfazer
+#                       (painel paisagem nativo OU toolkit que girou)
+rotacao_da_captura() {
+  local bmp="$1" declarada="$2" largura altura
+  # BMP: largura em 18, altura em 22 (int32 LE; negativa = linhas de cima para
+  # baixo, `SDL_SaveBMP` grava positiva).
+  largura=$(od -An -td4 -j18 -N4 "$bmp" 2>/dev/null | tr -d ' \n')
+  altura=$(od -An -td4 -j22 -N4 "$bmp" 2>/dev/null | tr -d ' \n')
+  altura=${altura#-}
+  # Sem as duas dimensões não há fato medido: fica o que o sistema declarou,
+  # que é o comportamento de antes desta correção.
+  case "$largura" in ''|*[!0-9]*) printf '%s' "$declarada"; return 0 ;; esac
+  case "$altura" in ''|*[!0-9]*) printf '%s' "$declarada"; return 0 ;; esac
+  if [ "$altura" -gt "$largura" ]; then
+    printf '%s' "$declarada"
+  else
+    printf '%s' none
+  fi
+}
+
 # Desenha a mesma Home no PC, sem tela, para servir de referência.
 #
 # `SDL_VIDEODRIVER=dummy` é obrigatório: no driver x11 o SDL troca o buffer e a
@@ -2205,9 +2242,16 @@ cmd_verificar() {
       # A referência é o mesmo código rodando no PC, sem tela. Se o binário de
       # PC existir, comparar vale mais que as heurísticas de cor: é o que separa
       # "desenhou" de "desenhou de cabeça para baixo".
-      local referencia rotacao
+      local referencia rotacao declarada
       referencia="$RAIZ/app/device/launcher/target/debug/giochi-launcher"
-      rotacao=$(rotacao_do_aparelho)
+      declarada=$(rotacao_do_aparelho)
+      # Quem decide o que desfazer é a captura, não o `fbcon/rotate`: na imagem
+      # com o toolkit girando, o app recebe janela paisagem e não gira — mas o
+      # sysfs continua descrevendo o painel. Ver `rotacao_da_captura`.
+      rotacao=$(rotacao_da_captura "$tmp_captura/frame.bmp" "$declarada")
+      if [ "$rotacao" = none ] && [ "$declarada" != none ]; then
+        printf '  rotação: o aparelho declara %s mas a captura veio paisagem — o toolkit girou (issue #13)\n' "$declarada"
+      fi
       if [ -x "$referencia" ]; then
         local resolucao
         resolucao=$(resolucao_do_aparelho) || resolucao=""

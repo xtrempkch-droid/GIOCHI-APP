@@ -149,7 +149,16 @@ A ordem de precedência é:
 
 1. `GIOCHI_ROTATE` (`0`, `90`, `270`/`ccw`)
 2. `/user/.config/giochi/rotation` com o mesmo valor
-3. automático: output retrato → `DEFAULT_ROTATION` (anti-horário no X55)
+3. `/sys/class/graphics/fbcon/rotate` — a declaração do sistema
+4. `/proc/cmdline` (`fbcon=rotate:N`), só quando o sysfs diz `0`
+5. automático: output retrato → anti-horário no X55
+
+> **A partir da imagem `main-1263fc60` (06/12/2026) o passo final é uma
+> guarda:** o `libSDL2` do sistema gira o quadro sozinho e entrega uma janela
+> lógica de 1280×720, então 90/270 só se aplicam se a janela veio **retrato**
+> (`display::rotacao_aplicavel`). No aparelho novo o launcher loga
+> `rotação: None (fonte: toolkit …)` e desenha certo; forçar o giro ali daria
+> 180° fora. Ver [integracao.md](integracao.md) §2.8b.
 
 O arquivo existe porque o `giochi-init` inicia o launcher **sem** variáveis de
 ambiente: sem ele, trocar o sentido exigiria recompilar. Fica junto do brilho
@@ -161,11 +170,22 @@ echo 90  > /user/.config/giochi/rotation   # horário
 echo 0   > /user/.config/giochi/rotation   # sem rotação
 ```
 
+>`echo 270` numa imagem **com** o patch do toolkit é inerte: a janela já vem
+>paisagem e a guarda descarta o valor. É o que se espera — o arquivo descreve o
+>painel, e o painel continua 270.
+
 **O arquivo é relido com o launcher aberto**, uma vez por segundo. Não precisa
 reabrir: escrever o valor gira a tela na hora e o console registra
 `rotação alterada em tempo real: Ccw90`. É assim que se confere o sentido no
 aparelho — os dois diferem 180°, então quem olha sabe em um segundo. Só a
-variável `GIOCHI_ROTATE` exige reiniciar, porque é lida na abertura.
+variável `GIOCHI_ROTATE` exige reiniciar, porque é lida na abertura. Valor que a
+guarda descarta é anunciado **uma vez** (`rotação: … ignorada — a janela já veio
+paisagem`), não a cada segundo.
+
+Para exercitar o caminho girado numa máquina de desenvolvimento (e no CI), use
+um tamanho **retrato**: `--tamanho 720x1280` com `GIOCHI_ROTATE=270`. Com um
+tamanho paisagem o pedido seria inerte, e o `verificar-telas.mjs` recusa a
+combinação em vez de medir o vazio.
 
 Implementação: as primitivas recebem coordenadas de projeto e são mapeadas em
 `map_rect` / `map_point`. Cada função pública mapeia **uma vez** e delega para uma

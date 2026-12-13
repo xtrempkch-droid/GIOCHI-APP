@@ -116,6 +116,11 @@ mod views;
 // ninguém revisa comentário duplicado.
 mod app;
 mod draw;
+// A camada de efeitos **mora no launcher** desde a issue #11: o Star Dust virou
+// tema do launcher (`core::tema::Tema::StarDust`), e este app permanece como a
+// prova de "desligado é idêntico byte a byte" (AGENTS §7). A dependência vai
+// daqui para o launcher, nunca ao contrário — é a mesma direção de `views.rs`.
+#[path = "../../../../launcher/crates/ui-sdl/src/efeitos.rs"]
 mod efeitos;
 
 use std::time::{Duration, Instant};

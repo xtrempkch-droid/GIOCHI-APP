@@ -14,7 +14,7 @@ use sdl2::event::Event;
 use sdl2::keyboard::Keycode;
 
 use crate::backlight::Backlight;
-use crate::draw::Painter;
+use crate::draw::{Painter, Rotation};
 use crate::power::{PowerAction, PowerWatch};
 use crate::system::{Acao, TentativaUnica};
 use crate::volume::{abrir_mixer, MixerBox, Repeticao, Volume};
@@ -68,6 +68,9 @@ pub struct App {
     last_minute: u64,
     /// Tempo restante até reconferir o arquivo de rotação.
     rotation_poll: f32,
+    /// Último valor de rotação que o arquivo pediu e a guarda do toolkit
+    /// descartou. Serve para avisar **uma vez**, não a cada segundo.
+    rotation_ignorada: Option<Rotation>,
     /// Bateria e temperatura do sistema. Ver `crate::energia`.
     energia: crate::energia::Energia,
     /// Tempo restante até a próxima leitura de energia.
@@ -104,6 +107,12 @@ pub struct App {
     catalogo_visto: Option<crate::catalogo::Impressao>,
     /// Tempo restante até a próxima conferência do catálogo.
     catalogo_poll: f32,
+    /// Camada de efeitos do tema `StarDust`. Inativa no tema padrão.
+    efeitos: crate::efeitos::Efeitos,
+    /// Tempo acumulado até o próximo quadro da animação de efeitos.
+    efeitos_acum: f32,
+    /// Cadência da animação de efeitos, em Hz.
+    efeitos_fps: f32,
 }
 
 /// Duração do aviso, igual ao protótipo.
@@ -143,6 +152,7 @@ impl App {
         mut state: State,
         evdev: EvdevInput,
         idioma_forcado: Option<Idioma>,
+        tema_forcado: Option<Tema>,
     ) -> Self {
         // O `giochi-init` já restaurou o brilho salvo no boot. Ler o hardware
         // evita a UI mostrar um número que não corresponde à tela — e evita o
@@ -227,7 +237,13 @@ impl App {
                 state.idioma_definido = false;
             }
         }
-        state.settings.tema = crate::preferencias::carregar_tema().unwrap_or(Tema::PADRAO);
+        // O tema forçado vence o arquivo e **não grava**: é diagnóstico, como o
+        // `--idioma`. A precedência tem de estar aqui, e não em quem chama,
+        // porque é este `new` que lê o arquivo — ler depois do pedido o
+        // sobrescreveria em silêncio (o defeito que o `--idioma` já teve).
+        state.settings.tema = tema_forcado
+            .or_else(crate::preferencias::carregar_tema)
+            .unwrap_or(Tema::PADRAO);
         eprintln!(
             "idioma: {} ({}){}",
             state.settings.idioma.nome(),
@@ -269,6 +285,9 @@ impl App {
             );
         }
 
+        // Lido **antes** do literal: `state` é movido para dentro dele, e o
+        // campo de efeitos vem depois de `state` na ordem de avaliação.
+        let efeitos_do_tema = state.settings.tema.efeitos();
         Self {
             state,
             mapper: Mapper::new(),
@@ -287,6 +306,7 @@ impl App {
             toast_timer: 0.0,
             last_minute: 0,
             rotation_poll: 0.0,
+            rotation_ignorada: None,
             energia: crate::energia::Energia::discover(),
             energia_registrada: false,
             // Zero no primeiro quadro: a barra superior abre com a leitura já
@@ -305,6 +325,13 @@ impl App {
             // chegar ao mesmo resultado.
             catalogo_visto: Some(crate::catalogo::impressao()),
             catalogo_poll: CATALOGO_POLL_S,
+            // O **tema** decide: `GiochiDark` não tem efeitos, `StarDust` tem.
+            // Uma chave separada ("efeitos on/off") permitiria a combinação que
+            // ninguém desenhou — efeitos sobre a paleta de produção — e faria o
+            // usuário procurar qual combinação é a boa.
+            efeitos: crate::efeitos::Efeitos::novo(efeitos_do_tema),
+            efeitos_acum: 0.0,
+            efeitos_fps: cadencia_de_efeitos(),
         }
     }
 
@@ -390,9 +417,24 @@ impl App {
         // comandos pass-through (o núcleo só declara que alguém precisa agir).
         self.executar_pedido(&cmd);
 
+        let do_jogador = cmd.is_user_input();
+
         self.state = giochi_launcher_core::update(self.state.clone(), cmd);
         if self.state != before {
             self.dirty = true;
+            // A rajada é a resposta visual ao **comando do jogador**, e é
+            // chamada por quem sabe que uma tecla chegou — adivinhar comparando
+            // estados erraria em `Back` sobre um overlay, que muda a pilha e
+            // mais nada.
+            //
+            // `is_user_input` separa tecla de telemetria: sem ele, a bateria
+            // chegando do `energia` a cada 5 s também dispara rajada — medido no
+            // Star Dust, o `rastro` sozinho custava 20 chamadas num quadro sem
+            // nenhuma tecla apertada.
+            if self.efeitos.ativo() && do_jogador {
+                let (l, a) = self.painter.logical_size();
+                self.efeitos.rajada(l as i32, a as i32);
+            }
         }
         self.sync_sem_fio(&before);
         self.sync_backlight(tela_antes, self.state.screen);
@@ -554,6 +596,17 @@ impl App {
             Ok(()) => eprintln!("tema: {} -> {}", antes.id(), agora.id()),
             Err(e) => eprintln!("aviso: tema não salvo ({e}) — a escolha vale até o próximo boot"),
         }
+        // O tema carrega a camada visual inteira, não só a paleta: o Star Dust
+        // *é* a interface com efeitos, e trocar a paleta sem ligar os efeitos
+        // deixaria duas variantes visuais idênticas.
+        self.efeitos = crate::efeitos::Efeitos::novo(agora.efeitos());
+        self.efeitos_acum = 0.0;
+        self.dirty = true;
+        eprintln!(
+            "efeitos: {} — {}",
+            if agora.efeitos() { "ligados" } else { "desligados" },
+            crate::efeitos::Efeitos::lista()
+        );
     }
 
     /// Leva o volume da UI ao mixer.
@@ -783,6 +836,19 @@ impl App {
         // O catálogo é revisado no `main`, que é quem guarda a cópia usada no
         // lançamento — ver `App::revisar_catalogo`.
 
+        // Os efeitos animam por contagem de quadro, então alguém precisa dizer
+        // que a tela mudou. A cadência é própria (`GIOCHI_EFEITOS_FPS`) porque
+        // animar brasas a 60 Hz numa tela parada é gasto de bateria sem ganho
+        // visível — medido no Star Dust: 23,8 fps no R35S com os oito efeitos.
+        if self.efeitos.ativo() && self.state.screen == Screen::Running {
+            self.efeitos_acum += delta_seconds;
+            let passo = 1.0 / self.efeitos_fps.max(1.0);
+            if self.efeitos_acum >= passo {
+                self.efeitos_acum = 0.0;
+                self.dirty = true;
+            }
+        }
+
         self.fps_frames += 1;
         self.fps_elapsed += delta_seconds;
         if self.fps_elapsed >= 1.0 {
@@ -806,6 +872,44 @@ impl App {
             self.last_minute = minute;
             self.dirty = true;
         }
+    }
+
+    /// `true` quando a camada de efeitos está desenhando.
+    pub fn efeitos_ativos(&self) -> bool {
+        self.efeitos.ativo()
+    }
+
+    /// A camada de efeitos, para o `--desempenho` separar desenho de efeito.
+    pub fn efeitos(&self) -> &crate::efeitos::Efeitos {
+        &self.efeitos
+    }
+
+    /// Desliga a camada mesmo que o tema a peça (`--sem-efeitos`).
+    ///
+    /// Existe para a comparação de quadro: com o tema Star Dust escolhido e a
+    /// camada desligada, o desenho tem de ser **idêntico** ao do tema de
+    /// produção. Sem esta chave, a prova de "o clone não regrediu" dependeria de
+    /// qual tema está gravado no aparelho.
+    pub fn desligar_efeitos(&mut self) {
+        self.efeitos = crate::efeitos::Efeitos::novo(false);
+        self.dirty = true;
+    }
+
+    /// Adianta a animação sem desenhar — o caminho do `--dump-frame`.
+    ///
+    /// Sem isto o BMP do Star Dust depende de quantos quadros o laço desenhou
+    /// antes da captura, e duas execuções do mesmo comando dariam arquivos
+    /// diferentes — o que invalidaria a comparação de quadro usada como prova
+    /// de "o clone não regrediu" (AGENTS §7).
+    pub fn preparar_efeitos(&mut self, quadros: u32) {
+        if !self.efeitos.ativo() {
+            return;
+        }
+        let (l, a) = self.painter.logical_size();
+        let cor = crate::efeitos::destaque(&self.state);
+        self.efeitos.semear(l as i32, a as i32);
+        self.efeitos.avancar(quadros, l as i32, a as i32, cor);
+        self.dirty = true;
     }
 
     /// Confere se o que está instalado mudou — **sem reiniciar**.
@@ -1023,9 +1127,23 @@ impl App {
         }
         self.rotation_poll = 1.0;
 
-        let Some(rot) = crate::draw::rotacao_do_arquivo() else {
+        let Some(declarada) = crate::draw::rotacao_do_arquivo() else {
             return;
         };
+        // A mesma guarda da abertura: numa imagem cujo toolkit já gira, o
+        // arquivo continua valendo para o **painel** e não para a janela —
+        // aplicá-lo aqui daria 180° fora (issue #13).
+        let rot = self.painter.rotacao_aplicavel(declarada);
+        if rot != declarada {
+            if self.rotation_ignorada != Some(declarada) {
+                self.rotation_ignorada = Some(declarada);
+                eprintln!(
+                    "rotação: {declarada:?} ignorada — a janela já veio paisagem (o toolkit girou)"
+                );
+            }
+            return;
+        }
+        self.rotation_ignorada = None;
         if rot == self.painter.rotation() {
             return;
         }
@@ -1230,6 +1348,17 @@ impl App {
             self.state.grade_apps = grade;
         }
 
+        // A camada de efeitos entra **depois** de tudo e antes do `present()`:
+        // ela é luz e textura por cima da tela pronta, e um efeito desenhado no
+        // meio das views seria coberto pelo painel seguinte.
+        //
+        // Só com a tela em uso: dormir apaga o backlight e mostra a lua — brasa
+        // subindo ali diria que o aparelho está acordado.
+        if self.efeitos.ativo() && self.state.screen == Screen::Running {
+            self.efeitos
+                .desenhar(&mut self.painter, &self.state, &self.layout);
+        }
+
         if !self.font_warned && self.painter.text_size("x", 12).0 == 0 {
             eprintln!(
                 "aviso: nenhuma fonte carregada — o texto não será desenhado.\n\
@@ -1240,6 +1369,20 @@ impl App {
 
         self.painter.present();
     }
+}
+
+/// Cadência da animação de efeitos, em Hz.
+///
+/// `GIOCHI_EFEITOS_FPS` existe para medir: comparar 15, 30 e 60 Hz no aparelho
+/// responde "quanto custa animar", que é pergunta diferente de "quanto custa
+/// desenhar". Valor inválido cai no padrão — um número que vem de fora e não
+/// parseia não pode zerar a animação em silêncio.
+fn cadencia_de_efeitos() -> f32 {
+    std::env::var("GIOCHI_EFEITOS_FPS")
+        .ok()
+        .and_then(|v| v.parse::<f32>().ok())
+        .filter(|v| (1.0..=240.0).contains(v))
+        .unwrap_or(30.0)
 }
 
 fn keyboard_command(key: Keycode) -> Option<Cmd> {

@@ -311,6 +311,23 @@ pub fn rotacao_do_arquivo() -> Option<Rotation> {
 ///
 /// `formato_retrato` é o último recurso: só entra quando ninguém declarou nada.
 fn rotacao_configurada(formato_retrato: bool) -> (Rotation, crate::display::Fonte) {
+    use crate::display::{rotacao_aplicavel, Fonte};
+
+    let (declarada, fonte) = rotacao_declarada(formato_retrato);
+
+    // A guarda contra girar duas vezes: numa imagem cujo `libSDL2` já gira o
+    // quadro, a janela chega paisagem e o declarado continua sendo a rotação
+    // do **painel**. Aplicá-la aqui daria 180° fora (issue #13).
+    let aplicavel = rotacao_aplicavel(declarada, formato_retrato);
+    if aplicavel != declarada {
+        return (aplicavel, Fonte::Toolkit);
+    }
+    (aplicavel, fonte)
+}
+
+/// A rotação **declarada** pelo ambiente, pelo usuário ou pelo sistema — sem a
+/// guarda do toolkit, que é aplicada em [`rotacao_configurada`].
+fn rotacao_declarada(formato_retrato: bool) -> (Rotation, crate::display::Fonte) {
     use crate::display::{rotacao_do_sistema_com_fonte, Fonte};
 
     if let Ok(v) = std::env::var("GIOCHI_ROTATE") {
@@ -671,6 +688,19 @@ impl Painter {
         self.rot
     }
 
+    /// A rotação que **de fato** se aplica a um valor declarado agora.
+    ///
+    /// A releitura do arquivo usa esta conta: numa imagem cujo toolkit já gira,
+    /// o arquivo pode dizer 270 e a janela já estar paisagem — aplicar ali
+    /// daria 180° fora ([`crate::display::rotacao_aplicavel`]).
+    pub fn rotacao_aplicavel(&self, declarada: Rotation) -> Rotation {
+        let (ow, oh) = self
+            .canvas
+            .output_size()
+            .unwrap_or((DESIGN_W as u32, DESIGN_H as u32));
+        crate::display::rotacao_aplicavel(declarada, oh > ow)
+    }
+
     /// Troca a rotação com o launcher já aberto.
     ///
     /// Existe para conferir o sentido no aparelho sem recompilar: quem olha a
@@ -778,8 +808,11 @@ impl Painter {
     ///
     /// Serve para medir **o que saiu**, e não o que se pediu: a camada de
     /// efeitos lê a diferença em volta do próprio desenho.
-    pub fn desenhos(&self) -> u32 {
-        self.desenhos
+    pub fn desenhos(&self) -> u64 {
+        // O campo é `u32` desde a cópia; a régua é a mesma do launcher, que
+        // devolve `u64` (`chamadas`). Igualar o tipo aqui é o que permite a
+        // camada de efeitos ser **o mesmo arquivo** nos dois apps.
+        u64::from(self.desenhos)
     }
 
     // ── recorte ──────────────────────────────────────────────

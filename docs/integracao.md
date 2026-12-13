@@ -269,6 +269,70 @@ existe é o slider, e é por ele que o usuário chega ao painel.
 restaurar no boot. Sem isso, o aparelho volta ao brilho máximo a cada reinício — e
 em handheld isso incomoda de verdade.
 
+### 2.8b Rotação — o que o app gira, e o que o toolkit já girou
+
+> **Adotado em 13/12/2026**, imagem `main-1263fc60da7c1ce2edf9467394fbb0ab37177228`
+> (`built_at_utc=2026-12-06T10:18:08Z`), medido no X55.
+
+O painel do X55 é **720×1280 retrato**. Quem entrega os 1280×720 que o usuário
+vê é rotação — e desde a imagem acima **não é mais o app que a faz**: o
+`libSDL2` do Giochi System lê a propriedade DRM `panel orientation` (derivada do
+device tree), desenha num FBO do tamanho lógico e gira no swap. Medido no
+aparelho:
+
+```console
+INFO: KMSDRM: painel 'Left Side Up' -> apresentar girado 270 graus
+INFO: KMSDRM: apresentando em 1280x720 (o painel e' 720x1280)
+INFO: KMSDRM: FBO de rotacao ativo (1280x720)
+rotação: None (fonte: toolkit (a janela já veio paisagem; o conteúdo já está girado))
+```
+
+| | o que o sistema declara | o que o app faz |
+| --- | --- | --- |
+| imagem **sem** o patch (`main-32767e1` e anteriores) | `fbcon/rotate=3` | gira `Ccw90`; medido **99,94 %** contra a referência do PC |
+| imagem **com** o patch (`main-1263fc60`) | `fbcon/rotate=3` **e** `graus=0 painel_graus=270 sdl=270` | **não gira**; medido **99,9 %** |
+
+**O que o app lê, e o sentido.** A cadeia é a mesma de sempre —
+`GIOCHI_ROTATE` → `/user/.config/giochi/rotation` → `fbcon/rotate` →
+`/proc/cmdline` → formato da janela —, e os graus são **anti-horários**, o mesmo
+sentido do device tree: `fbcon = graus/90` (270° do DT = `fbcon=3`). Sem nenhum
+arquivo e sem declaração, o app deduz pelo formato do painel (retrato →
+anti-horário) e registra a fonte como `deduzido` no log.
+
+**A guarda que impede girar duas vezes** (`display::rotacao_aplicavel`, e
+`rotacao::aplicavel` no app de música): a pergunta é o formato da **janela**, não
+o que o arquivo diz.
+
+```rust
+// 90/270 trocam os eixos: se a janela já veio paisagem, o toolkit girou.
+let aplicavel = match declarada {
+    Rotation::Cw90 | Rotation::Ccw90 if janela_retrato => declarada,
+    _ => Rotation::None,
+};
+```
+
+Sem ela, o app aplicaria 270 numa janela já girada e a interface sairia
+**180° fora** — o sintoma que não aponta para a causa. Num painel paisagem nativo
+(R35S, X35H) nada muda: ali ninguém declara 90/270, e `0` continua sendo `0`.
+
+**As duas chaves de `/etc/giochi/rotacao` não são a mesma coisa:**
+
+| chave | significado | quem usa |
+| --- | --- | --- |
+| `graus` | quanto o **app** precisa girar (0 na imagem com o patch) | o app, via `GIOCHI_ROTATE` do `giochi-init` |
+| `painel_graus` | rotação do painel, do DTB — fato do hardware | diagnóstico; **nunca** decisão de desenho |
+| `sdl` | quanto o toolkit já aplica sozinho | diagnóstico |
+
+Ler `painel_graus` para decidir rotação do app é o defeito do 180°: o app já
+recebe o conteúdo girado. O `giochi-selftest` avisa quando `sdl` e `graus` são
+ambos diferentes de zero — esse é o estado "o app vai girar em cima do giro".
+
+**Como conferir, na imagem nova:** `cat /etc/giochi/rotacao`, `giochi-orientacao`
+e o log de abertura do app — a linha `rotação: … (fonte: …)` diz o valor e quem
+o decidiu. `bash scripts/aparelho.sh verificar` decide o que desfazer pela
+**captura** (retrato = o app girou; paisagem = nada a desfazer), e não pelo
+`fbcon/rotate`, que continua descrevendo o painel.
+
 ### 2.9 Som — ALSA direto
 
 **Decisão: ALSA direto, sem servidor de som.** O sistema é Buildroot mínimo: não há
@@ -570,6 +634,33 @@ E recriar a janela expôs um bug que só aparece no **segundo** `Painter`:
 `ttf::init()` não pode ser chamado duas vezes, e o launcher voltava do jogo
 **sem nenhum texto**, com um único aviso no log. Corrigido com um contexto TTF
 por thread (`draw.rs`).
+
+### Contrato do DRM: `app.encerrar()` sai antes do filho — não é otimização
+
+> **Adotado no `494ad4e`** (jogo que roda no aparelho: `fork` + `wait` com o
+> `Painter` destruído antes do filho), medido no X35H em 04/11/2026 e rearmado
+> no X55 em 26/11/2026 com o ciclo do `giochi-ports` (§6.11 do `AGENTS.md`).
+> O arquivo mudou de lugar em `abe342f` (divisão `device/` × `pc/`), sem mudança
+> de comportamento.
+
+O KMSDRM tem **um** master por vez. `App::encerrar()` **consome** o `App` e o
+`Painter` destruído libera o DRM master; o ciclo é `fork` + `wait`, e o PID do
+launcher não muda enquanto o app roda.
+
+Quem mexer no ciclo de vida do `Painter` amanhã precisa saber disto: ele **não
+pode continuar vivo** durante o filho. Manter a janela viva "para voltar mais
+rápido" troca um retorno de 200 ms por um jogo que não abre — `kmsdrm not
+available`, sem relação aparente com a mudança.
+
+Duas consequências que também são contrato:
+
+- **não trocar `fork`+`wait` por `exec`** sem confirmar a linha do init em
+  campo: com `exec` não há quem devolva a interface se o supervisor não
+  reiniciar;
+- o `card0` que o launcher segura é da **libmali** do `opengles2`, não do SDL:
+  soltar o `VideoSubsystem` **não** fecha o descritor (medido). É por isso que o
+  caminho do port exige morrer de `SIGTERM` (§6.11 do `AGENTS.md`), e não
+  "fechar a janela".
 
 ---
 

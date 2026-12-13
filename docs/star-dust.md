@@ -15,20 +15,42 @@ bash scripts/compilar-launcher-arm64.sh --app launcher-star-dust --instalar
 > efeitos estar **desligada**. Este existe para o efeito, então a camada vem
 > **ligada**.
 
-## Por que um app separado, e não uma flag no launcher
+## O Star Dust virou **tema** — e por que o app separado continua existindo
 
-Três motivos, e o primeiro é o que decide:
+> Decisão da issue #11, 13/12/2026, medida no mesmo dia.
 
-1. **O launcher é o processo que não pode falhar no boot.** Ele é o `::respawn:`
-   do `inittab`, tem histórico de defeito medido em campo e é o único caminho
-   para desligar o aparelho pela tela. Efeito animado é código novo rodando 30
-   vezes por segundo sobre a única superfície de recuperação do sistema.
-2. **Custo de bateria é decisão de produto, não padrão silencioso.** Um portátil
-   que redesenha a 30 Hz com a tela parada gasta energia; quem quiser o efeito
-   escolhe o app.
-3. **A comparação byte a byte continua existindo.** Com a camada desligável, a
-   propriedade "sem efeitos é idêntico ao launcher" é verificável — e é ela que
-   prova que o clone não regrediu nada.
+O Star Dust é hoje `Tema::StarDust` **dentro do launcher**: mesma paleta, mesma
+interface, com os oito efeitos por cima. A camada mora em
+`app/device/launcher/crates/ui-sdl/src/efeitos.rs`, e este app a inclui por
+`#[path]` — a dependência vai do app para o launcher, nunca ao contrário. Quem
+escolhe em Config › Aparência recebe a variante sem trocar de binário, e o
+`launcher-star-dust` deixa de ser o único caminho para ver o efeito.
+
+O app separado continua porque ele é a **prova**, não a vitrine:
+
+| pergunta | quem responde |
+| --- | --- |
+| a variante visual desligada é o launcher de produção? | `--tema star-dust --sem-efeitos` × `--tema giochi-dark`, **byte a byte** |
+| o efeito desenha o mesmo que desenhava antes de virar tema? | os dois binários, mesmo `--dump-frame` |
+| o app de efeitos ainda compila sozinho? | o CI constrói os dois × as duas combinações de `texto` |
+
+**O risco de trazer a camada para o processo de boot é real e foi aceito com
+olhos abertos.** O launcher é o `::respawn:` do `inittab` e a única superfície
+de recuperação do sistema; efeito animado é código novo rodando 30 vezes por
+segundo ali dentro. Três coisas tornam isso aceitável, e nenhuma é opinião:
+
+1. **é opt-in**: o tema padrão é `Giochi Dark` e `Tema::efeitos()` devolve
+   `false` — sem escolha do usuário, nenhuma linha da camada executa;
+2. **o desenho é determinístico**: nada lê relógio, a animação avança por
+   contagem de quadros, e `--dump-frame` produz o mesmo BMP em toda execução —
+   é o que permite comparar quadro com quadro;
+3. **o custo é medido, não suposto**: `--desempenho` imprime as chamadas da
+   camada separadas do resto (`efeitos N chamada(s)/quadro`), e a medição de
+   23,8 fps no R35S com os oito efeitos é o teto conhecido.
+
+Custo de bateria continua sendo o argumento de quem **não** escolhe: a camada
+não anima no tema padrão, e a cadência é própria (30 Hz por padrão,
+`GIOCHI_EFEITOS_FPS` para medir).
 
 ## O que é reusado, e o que é novo
 

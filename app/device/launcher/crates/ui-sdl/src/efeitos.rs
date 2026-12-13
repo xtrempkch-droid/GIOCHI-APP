@@ -1,14 +1,17 @@
-//! Efeitos visuais do Star Dust — a camada que desenha por cima das telas
-//! reais.
+//! Efeitos visuais do tema **Star Dust** — a camada que desenha por cima das
+//! telas reais.
 //!
-//! Veio do antigo `launcher-teste`, onde nasceu como camada **opcional** (lá ela não
-//! podia ser padrão: o app existe para provar que o porte desenha 100 % igual
-//! ao launcher de produção, e efeito desenhado por padrão destruiria a medida).
+//! Veio do antigo `launcher-teste`, onde nasceu como camada **opcional**, e
+//! virou o motivo de existir do app `launcher-star-dust`. Desde a issue #11
+//! (13/12/2026) **mora aqui, no launcher**: o Star Dust é `Tema::StarDust`, e
+//! quem escolhe em Config › Aparência recebe a variante sem trocar de binário.
+//! O app separado a inclui por `#[path]` e continua sendo a prova de que
+//! desligada ela é o launcher de produção.
 //!
-//! Aqui é o contrário: a camada **é** o motivo de o app existir, então ela vem
-//! ligada por padrão e `--sem-efeitos` / `GIOCHI_EFEITOS=0` a desligam. Desligada,
-//! o desenho tem de ser idêntico ao do launcher de produção — é assim que se
-//! prova que o clone não regrediu nada.
+//! Ligada ou não, quem decide é o **tema** (`Tema::efeitos`); `--sem-efeitos` e
+//! `GIOCHI_EFEITOS=0` sobrepõem para medir e para o `giochi-init` desligar sem
+//! tocar na escolha do usuário. Desligada, o desenho tem de ser idêntico ao do
+//! tema de produção — é assim que se prova que a camada não regrediu nada.
 //!
 //! ## Por que o booleano não basta como "modo demo"
 //!
@@ -96,7 +99,7 @@ pub struct Efeitos {
     brilhos: Vec<Brilho>,
     riscos: Vec<Risco>,
     /// Chamadas de desenho do último quadro, para o diagnóstico.
-    desenhos: u32,
+    desenhos: u64,
     /// Retângulos reutilizados a cada quadro (sem alocar por quadro).
     lote: Vec<(i32, i32, i32, i32)>,
     /// `true` quando a camada está ligada.
@@ -139,7 +142,7 @@ impl Efeitos {
     }
 
     /// Chamadas de desenho do último quadro desenhado.
-    pub fn desenhos(&self) -> u32 {
+    pub fn desenhos(&self) -> u64 {
         self.desenhos
     }
 

@@ -70,14 +70,25 @@ pub const GIOCCHI_DARK: Paleta = Paleta {
     faint: rgba(0x94a3b8, 140),
 };
 
+/// O Star Dust: **a mesma paleta**, com a camada de efeitos por cima.
+///
+/// A cor não muda de propósito — o tema é a variante visual "interface + brilho
+/// animado", e trocar a paleta junto faria duas mudanças ao mesmo tempo: quem
+/// quisesse comparar o efeito com o de produção teria de compensar a cor antes,
+/// e a prova de "desligado é idêntico byte a byte" (AGENTS §7) deixaria de ser
+/// uma comparação de efeito.
+pub const STAR_DUST: Paleta = GIOCCHI_DARK;
+
 /// Paleta de um tema.
 ///
 /// `match` exaustivo de propósito: acrescentar variante em `core::tema::Tema`
 /// **não compila** até existir paleta para ela. É o degrau que faltava para a
 /// troca de tema funcionar de fato, e é o que o compilador cobra.
 pub const fn paleta(tema: giochi_launcher_core::tema::Tema) -> &'static Paleta {
+    use giochi_launcher_core::tema::Tema;
     match tema {
-        giochi_launcher_core::tema::Tema::GiochiDark => &GIOCCHI_DARK,
+        Tema::GiochiDark => &GIOCCHI_DARK,
+        Tema::StarDust => &STAR_DUST,
     }
 }
 
@@ -269,5 +280,36 @@ mod tests {
         assert_eq!(panel(), paleta(Tema::GiochiDark).panel);
         assert_eq!(danger(), paleta(Tema::GiochiDark).danger);
         assert_eq!(atual().accent, paleta(Tema::GiochiDark).accent);
+    }
+
+    /// O segundo tema existe, e **não** muda a cor.
+    ///
+    /// O Star Dust é a mesma interface com a camada de efeitos; a paleta igual é
+    /// decisão (ver `STAR_DUST`). Se alguém trocar as cores de um tema sem
+    /// trocar o outro, este teste reprova — e a prova de "desligado é idêntico
+    /// byte a byte" deixaria de significar o que diz.
+    #[test]
+    fn o_star_dust_tem_a_mesma_paleta() {
+        let dark = paleta(Tema::GiochiDark);
+        let dust = paleta(Tema::StarDust);
+        assert_eq!(dust.bg, dark.bg);
+        assert_eq!(dust.accent, dark.accent);
+        assert_eq!(dust.text, dark.text);
+        assert_eq!(dust.card, dark.card);
+    }
+
+    /// Cada tema devolve a **sua** paleta, e o desenho acompanha.
+    ///
+    /// Com as duas iguais hoje, uma `paleta` que devolvesse sempre a mesma
+    /// referência passaria — por isso o teste percorre `TODOS` e confere a
+    /// ligação pelo `definir_tema`, que é o caminho do quadro.
+    #[test]
+    fn todos_os_temas_tem_paleta_e_o_desenho_a_segue() {
+        for tema in Tema::TODOS {
+            definir_tema(tema);
+            assert_eq!(atual().accent, paleta(tema).accent, "{}", tema.id());
+            assert_eq!(atual().bg, paleta(tema).bg, "{}", tema.id());
+        }
+        definir_tema(Tema::PADRAO);
     }
 }

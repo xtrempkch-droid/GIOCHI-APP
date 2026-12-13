@@ -97,7 +97,16 @@ pub struct Pintor {
 impl Pintor {
     pub fn novo(render: RenderContext, fonte: &str) -> Result<Pintor, String> {
         let painel = render.size();
-        let DecisaoDeRotacao { rotacao, fonte: origem } = rotacao_do_sistema(painel);
+        let DecisaoDeRotacao {
+            rotacao: declarada,
+            fonte: origem,
+        } = rotacao_do_sistema(painel);
+
+        // A guarda contra girar duas vezes: numa imagem cujo `libSDL2` já gira
+        // o quadro, a janela chega paisagem (1280×720) e o sistema continua
+        // declarando a rotação do **painel** (270). Aplicá-la aqui daria 180°
+        // fora — é a issue #13.
+        let rotacao = giochi_musica_core::rotacao::aplicavel(declarada, painel.1 > painel.0);
         let proj = projecao(rotacao, painel);
 
         eprintln!(
@@ -109,6 +118,13 @@ impl Pintor {
             rotacao.descricao(),
             origem.descricao()
         );
+        if rotacao != declarada {
+            // Ignorado não fica calado: sem esta linha, "o sistema pediu 270 e
+            // o app não girou" parece defeito em vez de contrato do toolkit.
+            eprintln!(
+                "rotação: {declarada:?} ignorada — a janela já veio paisagem (o toolkit girou)"
+            );
+        }
         if !rotacao.gira() && painel.1 > painel.0 {
             eprintln!("aviso: painel retrato sem rotação — a interface sai deitada");
         }

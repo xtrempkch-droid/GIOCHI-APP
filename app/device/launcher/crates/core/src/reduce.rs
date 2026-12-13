@@ -1944,13 +1944,15 @@ mod tests {
         assert!(!s.toast.message.is_empty(), "a troca tem de ser anunciada");
     }
 
-    /// Com **um** tema, a seta avisa em vez de não fazer nada.
+    /// Com **dois** temas, a seta troca e anuncia o nome do escolhido.
     ///
-    /// É a contraprova do defeito que o dono relatou: "aperto a seta para trocar
-    /// o tema e não faz nada". Com um tema só não há o que trocar — mas a tela
-    /// tem de dizer isso, e o estado não pode ficar idêntico ao de antes.
+    /// Este teste era "com um tema, avisa em vez de silenciar" — a contraprova
+    /// do defeito que o dono relatou ("aperto a seta e não faz nada"). Ele
+    /// reprovou no dia em que o Star Dust entrou, como devia: agora há o que
+    /// trocar, e o que a tela precisa garantir é que a troca **acontece** e é
+    /// **anunciada**, não que o estado fique parado.
     #[test]
-    fn tema_com_uma_opcao_avisa_em_vez_de_silenciar() {
+    fn tema_com_duas_opcoes_troca_e_anuncia() {
         let mut s = demo();
         s.tab = Tab::Settings;
         s.settings_category = 0; // aparência
@@ -1959,17 +1961,18 @@ mod tests {
 
         let s = reduce(s, Cmd::Nav(Dir::Right));
 
-        assert_eq!(s.settings.tema, crate::tema::Tema::GiochiDark);
-        assert!(s.toast.visible, "silêncio é o defeito que isto corrige");
-        assert_eq!(
-            s.toast.message,
-            crate::idioma::texto(s.settings.idioma, crate::idioma::Chave::ToastThemeSingle)
-        );
+        assert_eq!(s.settings.tema, crate::tema::Tema::StarDust);
+        assert!(s.toast.visible, "a troca tem de ser anunciada");
+        assert_eq!(s.toast.message, crate::tema::Tema::StarDust.rotulo());
         assert_eq!(
             s.focus.zone,
             Zone::SettingsContent,
             "linha ajustável não devolve o foco para a coluna"
         );
+
+        // E a seta para a esquerda volta — o ciclo é fechado.
+        let s = reduce(s, Cmd::Nav(Dir::Left));
+        assert_eq!(s.settings.tema, crate::tema::Tema::GiochiDark);
     }
 
     /// `Cmd::TrocarTema` guarda a escolha — é o gancho do tema novo.

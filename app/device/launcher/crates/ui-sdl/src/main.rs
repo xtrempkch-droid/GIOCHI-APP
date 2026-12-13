@@ -46,6 +46,11 @@ mod backlight;
 mod catalogo;
 mod display;
 mod draw;
+// A camada de efeitos do tema Star Dust. Mora aqui, e não no app separado, desde
+// que o tema passou a ser escolha do usuário (issue #11): o `launcher-star-dust`
+// a inclui por `#[path]`, como faz com `views.rs` — a dependência vai do app
+// para o launcher, nunca ao contrário.
+mod efeitos;
 mod energia;
 mod icons;
 mod input_evdev;
@@ -125,6 +130,26 @@ fn main() -> Result<(), String> {
                     )
                 })?,
             )
+        }
+        None => None,
+    };
+    // `--tema <id>`: abre neste tema sem gravar nada — o par do `--idioma`.
+    //
+    // Existe porque o tema agora carrega a camada visual inteira (o Star Dust é
+    // um tema, não outro binário) e medir as duas variantes exigia mexer em
+    // `/user/.config/giochi/theme`, que é a escolha **do usuário**. Um id
+    // desconhecido falha com a lista, como o `--idioma`: abrir no padrão faria
+    // quem digitou `--tema stardust` concluir que o tema não existe.
+    let tema_forcado = match args.iter().position(|a| a == "--tema") {
+        Some(i) => {
+            let id = args.get(i + 1).ok_or("--tema precisa de um id")?;
+            Some(giochi_launcher_core::tema::Tema::de_id(id).ok_or_else(|| {
+                let lista: Vec<&str> = giochi_launcher_core::tema::Tema::TODOS
+                    .iter()
+                    .map(|t| t.id())
+                    .collect();
+                format!("--tema {id:?} não é um dos temas: {}", lista.join(", "))
+            })?)
         }
         None => None,
     };
@@ -584,7 +609,33 @@ fn main() -> Result<(), String> {
         );
     }
 
-    let mut app = app::App::new(painter, state, evdev, idioma_forcado);
+    let mut app = app::App::new(painter, state, evdev, idioma_forcado, tema_forcado);
+
+    // Captura: adiantar a animação **antes** do primeiro desenho. O caminho de
+    // dump avança um número fixo de quadros, então o BMP não depende de quanto
+    // o processo levou para abrir a janela — duas execuções do mesmo comando dão
+    // o mesmo arquivo, que é o que permite comparar quadro com quadro.
+    //
+    // `--sem-efeitos` desliga a camada para a captura, independentemente do
+    // tema: é como se confere, byte a byte, que o tema Star Dust **desligado** é
+    // o launcher de produção (AGENTS §7).
+    // `GIOCHI_EFEITOS=0` é o par de ambiente do `--sem-efeitos`: serve para o
+    // `giochi-init` (ou quem estiver medindo bateria) desligar a camada sem
+    // tocar na escolha de tema que o usuário gravou.
+    let sem_efeitos = args.iter().any(|a| a == "--sem-efeitos")
+        || std::env::var("GIOCHI_EFEITOS").map(|v| v == "0").unwrap_or(false);
+    if sem_efeitos {
+        app.desligar_efeitos();
+    }
+    if dump_frame.is_some() {
+        let quadros: u32 = args
+            .iter()
+            .position(|a| a == "--efeitos-quadros")
+            .and_then(|i| args.get(i + 1))
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(90);
+        app.preparar_efeitos(quadros);
+    }
 
     // O supervisor desistiu de reiniciar? Ele grava o motivo em
     // `/run/giochi/launcher-parado` e dorme — a tela fica parada, sem texto, e
@@ -738,7 +789,7 @@ fn main() -> Result<(), String> {
                 std::path::Path::new("/dev/input"),
                 map.clone(),
             );
-            app = app::App::new(painter, estado, evdev, idioma_forcado);
+            app = app::App::new(painter, estado, evdev, idioma_forcado, tema_forcado);
 
             // O catálogo pode ter mudado enquanto o app rodava — o usuário
             // instala pelo painel do PC com o jogo aberto no console. Voltar
@@ -816,10 +867,24 @@ fn main() -> Result<(), String> {
                 // e dividir pelas iterações do laço daria um número 30× menor.
                 let quadros = app.quadros_desenhados().max(1);
                 let (rss, pico) = system::memoria().unwrap_or((0, 0));
+                // A camada de efeitos é medida **separada** do resto: "o quadro
+                // ficou caro" e "o efeito ficou caro" são perguntas diferentes,
+                // e um número só responde a mais barata das duas.
+                let efeitos = if app.efeitos_ativos() {
+                    let e = app.efeitos();
+                    format!(
+                        " · efeitos {} chamada(s)/quadro, {} brasa(s), {} brilho(s)",
+                        e.desenhos(),
+                        e.brasas(),
+                        e.brilhos()
+                    )
+                } else {
+                    String::new()
+                };
                 println!(
                     "desempenho: {chamadas} chamada(s) de desenho em {quadros} quadro(s) \
                      desenhado(s) de {quadros_desenhados} ({decorrido:.1} s) — {:.0} por \
-                     quadro · RSS {rss} MiB (pico {pico} MiB)",
+                     quadro · RSS {rss} MiB (pico {pico} MiB){efeitos}",
                     chamadas as f64 / quadros as f64
                 );
                 break;

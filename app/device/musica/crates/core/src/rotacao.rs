@@ -7,6 +7,15 @@
 //! A precedência é a mesma do launcher de produção, e a **leitura é injetada**
 //! (`ler`) para que a regra — que é o que erra — seja testada sem depender do
 //! `/sys` da máquina que roda o teste.
+//!
+//! ## A rotação declarada não é a rotação aplicada
+//!
+//! Desde a imagem de 06/12/2026 o `libSDL2` do sistema gira o quadro por conta
+//! própria (lê a propriedade DRM `panel orientation` e entrega uma janela
+//! lógica de 1280×720). O que o sistema declara continua sendo a rotação do
+//! **painel**, então [`decidir`] devolve o declarado e [`aplicavel`] aplica a
+//! guarda do formato da janela — sem ela o app giraria duas vezes e sairia
+//! 180° fora (issue #13).
 
 /// Onde o usuário pode forçar a rotação pela interface do sistema.
 pub const ARQUIVO_ROTACAO: &str = "/user/.config/giochi/rotation";
@@ -142,6 +151,33 @@ pub fn de_valor(valor: &str) -> Option<Rotacao> {
         "1" | "90" | "cw" | "horario" | "horário" => Some(Rotacao::Horario),
         "3" | "270" | "ccw" | "anti-horario" | "anti-horário" => Some(Rotacao::AntiHorario),
         _ => None,
+    }
+}
+
+/// A rotação que o app deve **aplicar**, dada a janela que o toolkit entregou.
+///
+/// ## A guarda contra girar duas vezes (issue #13)
+///
+/// Desde a imagem de 06/12/2026 (`main-1263fc60`) o `libSDL2` do Giochi System
+/// apresenta o quadro girado: ele lê a propriedade DRM `panel orientation`,
+/// desenha num FBO do tamanho **lógico** e gira no swap. O app recebe uma
+/// janela 1280×720 onde o painel físico é 720×1280.
+///
+/// O que o sistema declara continua verdade sobre o **painel**: o
+/// `fbcon/rotate` diz 3 e o `/etc/giochi/rotacao` diz `painel_graus=270` — e
+/// uma imagem anterior ao patch declara 270 porque o app é que tinha de girar.
+/// Aplicar esse valor numa janela já girada dá **180° fora**.
+///
+/// A pergunta certa é o formato da **janela**, fato do runtime e não do
+/// arquivo: se ela veio paisagem e o declarado é 90/270 — os dois que trocam os
+/// eixos —, o toolkit já girou e o app não gira. Num painel paisagem nativo
+/// (R35S, X35H) nada muda, porque ali ninguém declara 90/270.
+///
+/// Um `0` declarado continua sendo `0`: não girar é escolha explícita.
+pub fn aplicavel(declarada: Rotacao, janela_retrato: bool) -> Rotacao {
+    match declarada {
+        Rotacao::Horario | Rotacao::AntiHorario if janela_retrato => declarada,
+        _ => Rotacao::Nenhuma,
     }
 }
 
@@ -400,5 +436,41 @@ mod tests {
         ] {
             assert!(!fonte.descricao().is_empty());
         }
+    }
+
+    // ── a guarda contra girar duas vezes (issue #13) ────────
+
+    #[test]
+    fn janela_retrato_aplica_a_rotacao_declarada() {
+        // Imagem sem o patch do toolkit: o SDL entrega o painel (720x1280) e o
+        // app gira, como sempre fez no X55.
+        assert_eq!(aplicavel(Rotacao::AntiHorario, true), Rotacao::AntiHorario);
+        assert_eq!(aplicavel(Rotacao::Horario, true), Rotacao::Horario);
+    }
+
+    #[test]
+    fn janela_paisagem_descarta_o_que_troca_os_eixos() {
+        // Imagem com o patch (main-1263fc60): o SDL entrega 1280x720 e o
+        // sistema continua declarando 270 (fbcon=3, painel_graus=270). Aplicar
+        // o declarado aqui daria 180° fora.
+        assert_eq!(aplicavel(Rotacao::AntiHorario, false), Rotacao::Nenhuma);
+        assert_eq!(aplicavel(Rotacao::Horario, false), Rotacao::Nenhuma);
+    }
+
+    #[test]
+    fn zero_declarado_nunca_gira() {
+        assert_eq!(aplicavel(Rotacao::Nenhuma, true), Rotacao::Nenhuma);
+        assert_eq!(aplicavel(Rotacao::Nenhuma, false), Rotacao::Nenhuma);
+    }
+
+    #[test]
+    fn decisao_do_sistema_declara_e_a_guarda_decide_pela_janela() {
+        // O caminho completo do `pintor`: o `decidir` devolve o que o sistema
+        // declara (270, painel retrato) e a guarda o desliga quando a janela já
+        // veio paisagem — que é o que o toolkit da imagem nova entrega.
+        let (declarada, _) = decidir(None, leitor(Some("3"), None), (720, 1280));
+        assert_eq!(declarada, Rotacao::AntiHorario);
+        assert_eq!(aplicavel(declarada, true), Rotacao::AntiHorario);
+        assert_eq!(aplicavel(declarada, false), Rotacao::Nenhuma);
     }
 }

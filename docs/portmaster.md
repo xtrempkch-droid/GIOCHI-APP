@@ -85,6 +85,13 @@ O slug é `portmaster-<nome normalizado>` e **nunca** começa com `launcher`, en
 não cai na poda de tema (§8 do `AGENTS.md`). Nome sem nenhum ASCII recebe um
 sufixo FNV-1a determinístico.
 
+**Carimbo, como o sistema pediu no pedido de 03/12/2026:** adotado em
+`659eb25` (26/11/2026), com a loja em `34bb29e` e a morte por `SIGTERM` em
+`985f968`; medido no R35S em 26/11/2026 e conferido no X55 em 01/12/2026
+(imagem `main-6831a69`). O wrapper (`/usr/bin/giochi-ports`) é do
+`GIOCHI-SYSTEM` e já traz as três correções: `PYSDL2_DLL_PATH`, limpeza do
+`.pugwash-reboot` e `garantir_home` (§17, pedidos 6 e 9).
+
 ### Por que no launcher, e não num script do PC
 
 Quem instala o port é a GUI **no aparelho**, sem PC por perto. A GUI roda com o

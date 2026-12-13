@@ -57,6 +57,54 @@ $ grep -icE "error|fatal|cannot init" retroarch.log
 0
 ```
 
+## 0.0 O `giochi-retro`: o runtime mora em `/user`, e a mensagem diz o comando
+
+> Do lado do sistema, presente desde a imagem `main-6f77ed5` (03/12/2026).
+> Conferido no X55 em 13/12/2026 (`main-1263fc60`).
+
+O RetroArch é GPL-3.0 e **não entra na imagem assinada** (§15 do `AGENTS.md`).
+Ele vive em `/user/retroarch` — a partição de dados, que sobrevive a regravar o
+cartão — e `/usr/bin/retroarch` é o dispatcher que injeta o `cfg`.
+
+`/usr/bin/giochi-retro` é o que pergunta e o que conserta. É a ferramenta que o
+app usa quando o runtime não está pronto, e cada subcomando responde a uma
+pergunta diferente:
+
+```bash
+giochi-retro --status                     # instalado? cfg? controle mapeado? rede?
+giochi-retro --instalar <pacote.tar.gz>   # extrai conferindo o sha256
+giochi-retro --controle                   # escreve o mapa do pad no cfg
+giochi-retro --cores                      # cores em /user e a URL do Core Downloader
+giochi-retro --menu [rgui|ozone]          # rgui não precisa de assets
+giochi-retro --log [--seguir]             # o log da última execução
+giochi-retro --rodar <core|port>          # roda pelo dispatcher, com log
+```
+
+**O que o app faz quando o runtime não está instalado:** nada de "erro de
+drivers". O `--status` imprime o motivo e o comando que resolve, e é esse texto
+que vai para o log da ficha do port:
+
+```console
+$ giochi-retro --status
+giochi-retro: runtime AUSENTE em /user/retroarch/bin/retroarch
+       instale com: giochi-retro --instalar <pacote.tar.gz>
+       (ele é GPL-3.0 e vem pela loja — não está na imagem, §15)
+giochi-retro: controle NÃO mapeado: input_player1_a_btn = 'vazio'
+       ... Corrija com: giochi-retro --controle
+```
+
+Os dois defeitos que o `--status` pega e que **não** são "falta instalar":
+
+| sintoma | causa | comando |
+| --- | --- | --- |
+| nenhum botão responde | o `retroarch.cfg` padrão traz `input_player1_a_btn = "nul"`: ele espera um autoconfig que não existe para o nosso pad | `--controle` |
+| jogador 1 sem botão nenhum | o índice do `SDL` **não é** o número do `jsN` do sysfs (`js2` → índice `1`, porque o SDL descarta o device sem eixos) | `--controle` (ele resolve o índice) |
+
+Medido no X55 em 13/12/2026: o pad é `js2` do kernel e o índice que o RetroArch
+usa é `1`; o `--status` lê o `cfg`, o sysfs e a lista do SDL, e escreve o mapa no
+índice certo. Cravar o número do nó entrega o `adc-joystick` — que não tem botão
+— ao jogador 1.
+
 ## 0.1 Em uma tela (medição de 01/12/2026, antes da correção) (medição de 01/12/2026, antes da correção)
 
 | Pergunta | Resposta medida |
