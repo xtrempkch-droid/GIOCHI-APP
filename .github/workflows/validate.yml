@@ -290,6 +290,53 @@ jobs:
           fi
           echo "star-dust ligado muda o quadro, como esperado"
 
+      # O carrossel 3D (issue #10) desenha as 13 telas, e duas coisas passam a
+      # ser cobradas:
+      #
+      #  - **determinismo**: a câmera anima, e `--dump-frame` congela a fase. Se
+      #    alguém remover o congelamento, duas execuções dão BMPs diferentes e a
+      #    comparação de quadro deixa de valer — `cmp` reprova;
+      #  - **a geometria gira com a tela**: o quadrilátero passa por
+      #    `map_point_f`, e errar isso é a transposição do §13. A rodada girada
+      #    desenha em 720×1280 e a comparação des-rotaciona.
+      - name: Carrossel 3D (13 telas, determinismo e rotação)
+        env:
+          GIOCHI_HORA_FIXA: "12:00"
+          GIOCHI_BATERIA_FIXA: "50"
+          GIOCHI_TEMPERATURA_FIXA: "40"
+        run: |
+          set -e
+          BIN=app/device/launcher/target/debug/giochi-launcher
+          node scripts/verificar-telas.mjs --bin "$BIN" --idioma en \
+            --carrossel 3d --saida dist/telas-3d
+
+          export SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software
+          "$BIN" --demo --idioma en --tamanho 1280x720 --tela home \
+            --carrossel 3d --dump-frame /tmp/c3d-a.bmp >/dev/null 2>&1
+          "$BIN" --demo --idioma en --tamanho 1280x720 --tela home \
+            --carrossel 3d --dump-frame /tmp/c3d-b.bmp >/dev/null 2>&1
+          cmp /tmp/c3d-a.bmp /tmp/c3d-b.bmp
+          echo "carrossel 3d: determinístico"
+
+          "$BIN" --demo --idioma en --tamanho 1280x720 --tela home \
+            --dump-frame /tmp/c2d-a.bmp >/dev/null 2>&1
+          if cmp -s /tmp/c2d-a.bmp /tmp/c3d-a.bmp; then
+            echo "o modo 3d nao desenhou nada diferente do modo de cartoes"
+            exit 1
+          fi
+          echo "carrossel 3d desenha diferente do modo de cartoes"
+
+          GIOCHI_ROTATE=270 "$BIN" --demo --idioma en --tamanho 720x1280 \
+            --tela home --carrossel 3d --dump-frame /tmp/c3d-rot.bmp >/dev/null 2>&1
+          node -e '
+            import("./scripts/verificar-frame.mjs").then(({ lerBmp, comparar }) => {
+              const rot = lerBmp("/tmp/c3d-rot.bmp");
+              const ref = lerBmp("/tmp/c3d-a.bmp");
+              const r = comparar(rot, ref, "ccw", 12, (s) => console.log("  " + s));
+              if (r.pctAcerto < 98) process.exit(1);
+            });
+          '
+
       # As **duas** combinações, nos **dois** apps. Antes este passo cobria só o
       # launcher, e o Star Dust ficou com o build sem texto quebrado desde que o
       # campo `desenhos` entrou no `Painter`: ele foi somado ao inicializador com

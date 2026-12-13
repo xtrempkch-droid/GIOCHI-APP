@@ -372,6 +372,8 @@ pub struct Settings {
     pub idioma: Idioma,
     /// Tema visual. A paleta é do `ui-sdl`; aqui mora a escolha.
     pub tema: Tema,
+    /// Como a Home desenha o carrossel. Ver [`crate::carrossel3d::Modo`].
+    pub carrossel: crate::carrossel3d::Modo,
 }
 
 impl Default for Settings {
@@ -385,6 +387,7 @@ impl Default for Settings {
             hud: false,
             idioma: Idioma::PADRAO,
             tema: Tema::PADRAO,
+            carrossel: crate::carrossel3d::Modo::default(),
         }
     }
 }
@@ -423,6 +426,12 @@ pub struct State {
     pub games: Vec<Game>,
     pub apps: Vec<App>,
     pub carousel: usize,
+    /// Posição da câmera do carrossel 3D. Animada pelo laço (`App::tick`), como
+    /// o `hud.fps`: é estado de tela, não decisão do reducer.
+    pub carrossel_camera: crate::carrossel3d::Camera,
+    /// Fase da animação do carrossel 3D, em segundos. Congelada em `--dump-frame`
+    /// para o quadro ser reprodutível.
+    pub carrossel_fase: f32,
     pub library_filter: Filter,
     pub settings_category: usize,
     /// Índice em `games`, não cópia. Evita ficar com dois objetos divergentes.
@@ -495,6 +504,8 @@ impl State {
             games,
             apps,
             carousel: 0,
+            carrossel_camera: crate::carrossel3d::Camera::nova(0),
+            carrossel_fase: 0.0,
             library_filter: Filter::All,
             settings_category: 0,
             selected_game: None,

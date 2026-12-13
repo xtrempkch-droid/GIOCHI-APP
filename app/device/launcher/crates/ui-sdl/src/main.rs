@@ -153,6 +153,22 @@ fn main() -> Result<(), String> {
         }
         None => None,
     };
+    // `--carrossel 2d|3d`: escolhe o desenho da Home **sem gravar**.
+    //
+    // O padrão é o de cartões até a medição no aparelho; `GIOCHI_CARROSSEL`
+    // existe para o `giochi-init` (e para quem estiver medindo) trocar o modo
+    // sem passar argumento. Id desconhecido falha com a lista, como o `--tema`.
+    let carrossel_forcado = match args.iter().position(|a| a == "--carrossel") {
+        Some(i) => {
+            let id = args.get(i + 1).ok_or("--carrossel precisa de 2d ou 3d")?;
+            Some(giochi_launcher_core::carrossel3d::Modo::de_id(id).ok_or_else(|| {
+                format!("--carrossel {id:?} não existe (use 2d ou 3d)")
+            })?)
+        }
+        None => std::env::var("GIOCHI_CARROSSEL")
+            .ok()
+            .and_then(|v| giochi_launcher_core::carrossel3d::Modo::de_id(&v)),
+    };
     let forcar_boas_vindas = args.iter().any(|a| a == "--boas-vindas");
 
     if avulsos::catalogo_adicionar(&args)? {
@@ -609,6 +625,11 @@ fn main() -> Result<(), String> {
         );
     }
 
+    if let Some(modo) = carrossel_forcado {
+        state.settings.carrossel = modo;
+        eprintln!("--carrossel: {} — não grava", modo.id());
+    }
+
     let mut app = app::App::new(painter, state, evdev, idioma_forcado, tema_forcado);
 
     // Captura: adiantar a animação **antes** do primeiro desenho. O caminho de
@@ -628,6 +649,9 @@ fn main() -> Result<(), String> {
         app.desligar_efeitos();
     }
     if dump_frame.is_some() {
+        // Sem congelar, a fase do carrossel 3D andaria entre a abertura e a
+        // captura e o BMP deixaria de ser reprodutível.
+        app.congelar_animacao();
         let quadros: u32 = args
             .iter()
             .position(|a| a == "--efeitos-quadros")

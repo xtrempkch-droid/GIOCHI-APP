@@ -19,9 +19,9 @@
 use std::collections::HashMap;
 
 use sdl2::pixels::{Color, PixelFormatEnum};
-use sdl2::rect::Rect;
+use sdl2::rect::{FPoint, Rect};
+use sdl2::render::{BlendMode, Vertex, VertexIndices, WindowCanvas};
 use sdl2::surface::Surface;
-use sdl2::render::{BlendMode, WindowCanvas};
 #[cfg(feature = "texto")]
 use sdl2::render::TextureCreator;
 #[cfg(feature = "texto")]
@@ -919,6 +919,53 @@ impl Painter {
         self.chamadas += 1;
         self.canvas.set_draw_color(color);
         let _ = self.canvas.fill_rects(&lote);
+    }
+
+    /// Quadrilátero com **cor por canto**, em espaço de projeto.
+    ///
+    /// É a primitiva do carrossel 3D: o núcleo devolve quatro cantos já
+    /// projetados (`core::carrossel3d`) e o desenho só os pinta. Sem ela, o
+    /// carrossel teria de ser decomposto em retângulos alinhados aos eixos, e o
+    /// trapézio do giro não existiria.
+    ///
+    /// Usa `SDL_RenderGeometry` (SDL 2.0.18+; o aparelho tem 2.30.12) — dois
+    /// triângulos, um lote, uma chamada ao backend. O gradiente é interpolado
+    /// por vértice, então custa o mesmo que a cor chapada.
+    ///
+    /// Os cantos vêm no sentido horário (TL, TR, BR, BL) e **cada um** passa
+    /// pela rotação da tela: a primitiva mapeia uma vez, como todas as outras.
+    pub fn quad(&mut self, cantos: [(f32, f32); 4], cores: [Color; 4]) {
+        let c: Vec<(f32, f32)> = cantos
+            .iter()
+            .map(|(x, y)| self.map_point_f(*x, *y))
+            .collect();
+        let vertices: Vec<Vertex> = c
+            .iter()
+            .zip(cores.iter())
+            .map(|((x, y), cor)| Vertex {
+                position: FPoint::new(*x, *y),
+                color: *cor,
+                tex_coord: FPoint::new(0.0, 0.0),
+            })
+            .collect();
+        self.chamadas += 1;
+        let _ = self
+            .canvas
+            .render_geometry(&vertices, None, VertexIndices::U16(&[0, 1, 2, 0, 2, 3]));
+    }
+
+    /// O mesmo mapeamento de `map_point`, em `f32`.
+    ///
+    /// A versão inteira arredonda e serve ao desenho alinhado ao pixel; o
+    /// quadrilátero vem da projeção em ponto flutuante e arredondar cada canto
+    /// antes do `render_geometry` faria a borda do trapézio tremer quando a
+    /// câmera se move.
+    fn map_point_f(&self, x: f32, y: f32) -> (f32, f32) {
+        match self.rot {
+            Rotation::None => (x, y),
+            Rotation::Cw90 => (self.design.1 as f32 - y, x),
+            Rotation::Ccw90 => (y, self.design.0 as f32 - x),
+        }
     }
 
     /// Linha em espaço de projeto.

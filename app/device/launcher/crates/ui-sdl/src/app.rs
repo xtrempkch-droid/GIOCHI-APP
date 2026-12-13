@@ -113,6 +113,12 @@ pub struct App {
     efeitos_acum: f32,
     /// Cadência da animação de efeitos, em Hz.
     efeitos_fps: f32,
+    /// A animação do carrossel 3D está congelada?
+    ///
+    /// `--dump-frame`: sem isso a fase avançaria entre a abertura e a captura,
+    /// e duas execuções do mesmo comando dariam BMPs diferentes — o que
+    /// invalidaria a comparação de quadro que o projeto usa como prova.
+    animacao_congelada: bool,
 }
 
 /// Duração do aviso, igual ao protótipo.
@@ -332,6 +338,7 @@ impl App {
             efeitos: crate::efeitos::Efeitos::novo(efeitos_do_tema),
             efeitos_acum: 0.0,
             efeitos_fps: cadencia_de_efeitos(),
+            animacao_congelada: false,
         }
     }
 
@@ -836,6 +843,12 @@ impl App {
         // O catálogo é revisado no `main`, que é quem guarda a cópia usada no
         // lançamento — ver `App::revisar_catalogo`.
 
+        // O carrossel 3D se move sozinho: a câmera interpola até o item
+        // escolhido. Fora do modo 3D é um no-op, e congelado (captura) também.
+        if views::carrossel3d::animar(&mut self.state, delta_seconds, self.animacao_congelada) {
+            self.dirty = true;
+        }
+
         // Os efeitos animam por contagem de quadro, então alguém precisa dizer
         // que a tela mudou. A cadência é própria (`GIOCHI_EFEITOS_FPS`) porque
         // animar brasas a 60 Hz numa tela parada é gasto de bateria sem ganho
@@ -872,6 +885,11 @@ impl App {
             self.last_minute = minute;
             self.dirty = true;
         }
+    }
+
+    /// Congela a animação do carrossel — o caminho de `--dump-frame`.
+    pub fn congelar_animacao(&mut self) {
+        self.animacao_congelada = true;
     }
 
     /// `true` quando a camada de efeitos está desenhando.

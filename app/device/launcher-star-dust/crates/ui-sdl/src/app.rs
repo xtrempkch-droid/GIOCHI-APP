@@ -874,6 +874,13 @@ impl App {
             }
         }
 
+        // O carrossel 3D se move sozinho, e as views são as **mesmas** dos dois
+        // apps: sem este gancho, `--carrossel 3d` desenharia o primeiro quadro e
+        // congelaria no Star Dust.
+        if views::carrossel3d::animar(&mut self.state, delta_seconds, false) {
+            self.dirty = true;
+        }
+
         // Os efeitos animam por contagem de quadro, então alguém precisa dizer
         // que a tela mudou. É aqui, e só com a camada ligada: sem ela o app
         // continua redesenhando apenas quando o estado muda.

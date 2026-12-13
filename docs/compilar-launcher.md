@@ -135,6 +135,15 @@ binário serve no R35S (sem a biblioteca) e no X55 (com). A primeira tentativa f
 uma feature `som` — resolvia o R35S e tirava o mixer do X55, que é a definição de
 solução que não serve.
 
+## `sdl2` 0.38 — o piso é SDL 2.0.18
+
+O crate `sdl2` subiu de 0.37 para **0.38** em 13/12/2026 para o carrossel 3D
+usar `SDL_RenderGeometry` (dois triângulos com cor por vértice). A chamada
+existe no SDL **2.0.18** e o aparelho tem **2.30.12**; numa imagem mais antiga
+que isso o desenho do carrossel não aparece — o resto da interface não usa a
+função. Nenhuma outra API mudou no que o launcher usa: o bump compilou sem
+uma linha de ajuste.
+
 ## Rotação para painel retrato
 
 O painel do aparelho é **720×1280 (retrato)** e a UI é projetada em **1280×720**.

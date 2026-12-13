@@ -184,11 +184,26 @@ mod overlays;
 mod semfio;
 #[path = "views/telas.rs"]
 mod telas;
+/// O carrossel 3D (modo `Tridimensional`). Ver o topo do módulo para o motivo
+/// de ele ser desenhado pelo pintor atual e não pelo `RenderContext3D`.
+#[path = "views/carrossel3d.rs"]
+pub(crate) mod carrossel3d;
 
 pub(crate) use chrome::*;
 pub(crate) use overlays::*;
 pub(crate) use semfio::*;
 pub(crate) use telas::*;
+
+/// A Home: 3D quando escolhido, cartões caso contrário.
+///
+/// A escolha é **da tela**, não de quem chama: existem três chamadores (o
+/// laço, as capturas de `--tela` e o Star Dust) e um deles esquecer de
+/// perguntar seria um modo que aparece num lugar e não no outro.
+pub(crate) fn home(p: &mut Painter, state: &State, layout: &mut Layout) {
+    if !carrossel3d::home(p, state, layout) {
+        home_cartoes(p, state, layout);
+    }
+}
 
 /// Extensão local para rótulos que não existem no núcleo.
 trait GameLabel {

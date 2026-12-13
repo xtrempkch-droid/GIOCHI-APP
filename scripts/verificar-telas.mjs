@@ -74,6 +74,7 @@ function argumentos(argv) {
     idioma: null,
     rotacao: null,
     tema: null,
+    carrossel: null,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -110,9 +111,14 @@ function argumentos(argv) {
     // variantes não pode depender do arquivo do usuário em
     // `/user/.config/giochi/theme`.
     else if (a === "--tema") opcoes.tema = proximo();
+    // `--carrossel 3d` desenha a Home com a perspectiva (`core::carrossel3d`).
+    // O padrão do app continua sendo o de cartões: este caminho existe para o
+    // CI provar que ele desenha sem quebrar, e é o que vai virar padrão
+    // **depois** de medido no aparelho.
+    else if (a === "--carrossel") opcoes.carrossel = proximo();
     else if (a === "-h" || a === "--ajuda") {
       console.log(
-        "uso: node scripts/verificar-telas.mjs [--tamanho LxA]... [--tela nome]... [--bin caminho] [--saida dir] [--idioma en] [--tema star-dust] [--rotacao 0|90|270] [--sem-demo]",
+        "uso: node scripts/verificar-telas.mjs [--tamanho LxA]... [--tela nome]... [--bin caminho] [--saida dir] [--idioma en] [--tema star-dust] [--carrossel 2d|3d] [--rotacao 0|90|270] [--sem-demo]",
       );
       process.exit(0);
     } else throw new Error(`argumento desconhecido: ${a}`);
@@ -146,7 +152,12 @@ function argumentos(argv) {
   // interface e encosta nas bordas de propósito (scanlines, vinheta, borda
   // pulsante). A margem continua na tabela, mas não reprova — a régua do layout
   // não descreve um desenho que cobre a tela por construção.
-  opcoes.temaComEfeitos = ["star-dust"].includes(opcoes.tema);
+  // Carrossel 3D: os cartões laterais sangram para as bordas de propósito — o
+  // carrossel continua fora da tela, como num cover-flow. A margem continua
+  // sendo medida e impressa, mas não reprova: a régua do layout não descreve
+  // um desenho que atravessa a borda por construção.
+  opcoes.temaComEfeitos =
+    ["star-dust"].includes(opcoes.tema) || ["3d"].includes(opcoes.carrossel);
 
   if (opcoes.rotacao === "90" || opcoes.rotacao === "270") {
     for (const tamanho of opcoes.tamanhos) {
@@ -255,11 +266,12 @@ function ambiente(bin) {
   };
 }
 
-function renderizar(bin, tamanho, tela, destino, demo, idioma, rotacao, tema) {
+function renderizar(bin, tamanho, tela, destino, demo, idioma, rotacao, tema, carrossel) {
   const args = ["--tamanho", tamanho, "--tela", tela, "--dump-frame", destino];
   if (demo) args.push("--demo");
   if (idioma) args.push("--idioma", idioma);
   if (tema) args.push("--tema", tema);
+  if (carrossel) args.push("--carrossel", carrossel);
   const r = spawnSync(
     bin,
     args,
@@ -335,6 +347,7 @@ function main() {
         opcoes.idioma,
         opcoes.rotacao,
         opcoes.tema,
+        opcoes.carrossel,
       );
       if (erro) {
         console.log(`  ${tela.padEnd(12)}  ${erro}`);

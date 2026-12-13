@@ -9,7 +9,12 @@ use super::*;
 // ════════════════════════════════════════════════════════════
 // HOME — carrossel
 // ════════════════════════════════════════════════════════════
-pub fn home(p: &mut Painter, state: &State, layout: &mut Layout) {
+/// A Home no modo de **cartões** — o desenho de sempre.
+///
+/// O modo 3D é `views::carrossel3d::home`; quem escolhe é `views::home`, e a
+/// escolha vem de `state.settings.carrossel`. As duas telas compartilham
+/// `pontos_e_legenda`, para a contagem e o destaque não divergirem.
+pub fn home_cartoes(p: &mut Painter, state: &State, layout: &mut Layout) {
     let m = Moldura::de(p);
     let n = state.games.len();
     if n == 0 {
@@ -180,8 +185,24 @@ pub fn home(p: &mut Painter, state: &State, layout: &mut Layout) {
         .hits
         .push((Rect::new(x, y, card_w as u32, card_h as u32), Hit::Carousel(state.carousel.min(n - 1))));
 
-    // ── pontos e legenda, no espaço reservado ──
     let dot_y = m.top + area_h + dock_h / 2 - m.e(14).max(6);
+    pontos_e_legenda(p, state, &m, dot_y, h_meta);
+}
+
+/// Pontos de posição e a legenda do item em foco.
+///
+/// Extraído para os dois modos da Home usarem a **mesma** contagem e o mesmo
+/// destaque. Duas cópias desta laçada é como o carrossel do foco e o da tela
+/// ficaram dessincronizados antes (§6.9 do `AGENTS.md`).
+///
+/// `dot_y` vem de quem chama porque os dois modos têm geometrias diferentes: no
+/// de cartões a faixa de pontos fica no espaço reservado abaixo do cartão; no
+/// 3D ela ancora no rodapé, porque o título ocupa o lugar onde ela ficava.
+pub fn pontos_e_legenda(p: &mut Painter, state: &State, m: &Moldura, dot_y: i32, h_meta: i32) {
+    let n = state.games.len();
+    if n == 0 {
+        return;
+    }
     let dot_gap = m.e(11).max(6);
     let ativo = m.e(18).max(10);
     let total = (n as i32 - 1) * dot_gap + ativo;
@@ -200,6 +221,7 @@ pub fn home(p: &mut Painter, state: &State, layout: &mut Layout) {
     // A legenda só entra se o rodapé não for atropelada por ela.
     let legenda_y = dot_y + m.e(14).max(8);
     if legenda_y + h_meta <= m.foot_y - m.e(4).max(2) {
+        let game = &state.games[state.carousel.min(n - 1)];
         let line = format!("{} • {} • {}", game.title, game.category, game.year_label());
         let line = truncate(&line, m.safe_w, &mut |s| p.text_size(s, theme::F_SMALL).0);
         p.text_center(m.safe_x + m.safe_w / 2, legenda_y, &line, theme::F_SMALL, theme::dim());

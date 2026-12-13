@@ -19,9 +19,9 @@
 use std::collections::HashMap;
 
 use sdl2::pixels::{Color, PixelFormatEnum};
-use sdl2::rect::Rect;
+use sdl2::rect::{FPoint, Rect};
 use sdl2::surface::Surface;
-use sdl2::render::{BlendMode, WindowCanvas};
+use sdl2::render::{BlendMode, Vertex, VertexIndices, WindowCanvas};
 #[cfg(feature = "texto")]
 use sdl2::render::TextureCreator;
 #[cfg(feature = "texto")]
@@ -944,6 +944,45 @@ impl Painter {
         self.desenhos = self.desenhos.saturating_add(1);
         self.canvas.set_draw_color(color);
         let _ = self.canvas.fill_rects(&lote);
+    }
+
+    /// Quadrilátero com cor por canto — a primitiva do carrossel 3D.
+    ///
+    /// Cópia deliberada da versão do launcher de produção: o `draw.rs` deste app
+    /// é o único arquivo de desenho que não vem por `#[path]` (é onde a camada
+    /// de efeitos entra), e as views são as **mesmas** nos dois. Uma view que
+    /// chamasse um método que só existe num dos pintores não compilaria no
+    /// outro — foi o que aconteceu quando este método nasceu.
+    ///
+    /// Ver `app/device/launcher/crates/ui-sdl/src/draw.rs` para o contrato:
+    /// `SDL_RenderGeometry`, dois triângulos, uma chamada ao backend.
+    pub fn quad(&mut self, cantos: [(f32, f32); 4], cores: [Color; 4]) {
+        let c: Vec<(f32, f32)> = cantos
+            .iter()
+            .map(|(x, y)| self.map_point_f(*x, *y))
+            .collect();
+        let vertices: Vec<Vertex> = c
+            .iter()
+            .zip(cores.iter())
+            .map(|((x, y), cor)| Vertex {
+                position: FPoint::new(*x, *y),
+                color: *cor,
+                tex_coord: FPoint::new(0.0, 0.0),
+            })
+            .collect();
+        self.desenhos = self.desenhos.saturating_add(1);
+        self.chamadas += 1;
+        let _ = self
+            .canvas
+            .render_geometry(&vertices, None, VertexIndices::U16(&[0, 1, 2, 0, 2, 3]));
+    }
+
+    fn map_point_f(&self, x: f32, y: f32) -> (f32, f32) {
+        match self.rot {
+            Rotation::None => (x, y),
+            Rotation::Cw90 => (self.design.1 as f32 - y, x),
+            Rotation::Ccw90 => (y, self.design.0 as f32 - x),
+        }
     }
 
     /// Linha em espaço de projeto.

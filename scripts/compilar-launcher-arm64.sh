@@ -80,7 +80,17 @@ resolver_aparelho() {
   ip=$(bash "$RAIZ/scripts/aparelho.sh" procurar 2>/dev/null |
     grep -oE '^[[:space:]]*([0-9]{1,3}\.){3}[0-9]{1,3}[[:space:]]+[^[:space:]]+' |
     head -1 | awk '{print $1}')
-  [ -n "$ip" ] || erro "aparelho não encontrado na rede. Use --host root@<ip> ou GIOCHI_DEVICE=root@<ip>"
+  if [ -z "$ip" ]; then
+    # **Não é erro fatal.** O script é chamado em três momentos, e só um deles
+    # precisa do aparelho (copiar as libs que faltam no cache). Sair aqui
+    # transformava "o console está desligado" em "não consigo compilar", com o
+    # agravante de o `set -e` matar o script **sem imprimir nada** quando a
+    # descoberta falhava dentro de um `$(...)` — o §13 do `AGENTS.md` já
+    # catalogou essa família. Quem precisa do aparelho confere `HOST_SSH`.
+    log "AVISO: aparelho não encontrado na rede — seguindo sem ele."
+    log "  use --host root@<ip> ou GIOCHI_DEVICE=root@<ip> para copiar libs/instalar."
+    return 1
+  fi
   HOST_SSH="root@$ip"
   log "aparelho em $HOST_SSH"
 }
@@ -203,7 +213,7 @@ case "$FORCAR_TEXTO" in
   sim|nao) TEM_TEXTO="$FORCAR_TEXTO" ;;
 esac
 if [ -z "$TEM_TEXTO" ]; then
-  resolver_aparelho
+  resolver_aparelho || true
   if [ -n "$HOST_SSH" ] && ssh -o BatchMode=yes -o StrictHostKeyChecking=no \
       -o ConnectTimeout=8 "$HOST_SSH" \
       'ls /usr/lib/libSDL2_ttf.so* >/dev/null 2>&1' 2>/dev/null; then
@@ -238,7 +248,7 @@ TEM_TEXTO_PEDIDO="$TEM_TEXTO"
 # biblioteca — e o binário ligado contra ela nem abria.
 TEM_SOM=""
 if [ -z "$INSTALAR" ]; then
-  resolver_aparelho
+  resolver_aparelho || true
 fi
 # `--instalar` sem destino usa o aparelho descoberto — a forma que o
 # `aparelho.sh instalar` chama e a que a documentação manda usar.
@@ -269,7 +279,11 @@ precisa_do_aparelho() {
 
 if ! precisa_do_aparelho; then
   command -v scp >/dev/null || erro "scp necessário para copiar as libs do aparelho"
-  resolver_aparelho
+  resolver_aparelho || true
+  [ -n "$HOST_SSH" ] || erro "faltam libs no cache ($LIBDIR) e o aparelho não respondeu.
+  Ligue o console e rode de novo, ou aponte com --host root@<ip>.
+  O cache fica em $RAIZ_CACHE e é montado a partir do próprio aparelho — o glibc
+  dele é 2.38 e o do Ubuntu é 2.35, então 'usar as do sistema' não linka."
   log "copiando libs do aparelho ($HOST_SSH) — o alvo real define o glibc"
   mkdir -p "$LIBDIR"
   # Copiados pelos nomes NÃO versionados (os symlinks `libSDL2.so`,

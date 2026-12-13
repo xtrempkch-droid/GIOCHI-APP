@@ -21,6 +21,7 @@
 //! da pilha não seja uma aba.
 
 pub mod capacidades;
+pub mod carrossel3d;
 pub mod cmd;
 pub mod deteccao;
 pub mod focus;

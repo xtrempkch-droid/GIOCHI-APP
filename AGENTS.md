@@ -24,8 +24,8 @@
 | apps em `app/apps.json` | **7**: `launcher` (imagem, tema — com 2 temas internos) , `launcher-star-dust` (imagem, tema, prova byte a byte) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
 | `validate-app.mjs --all` | **7 válidos** (nenhum em scaffold) |
 | `tests/run-all.mjs` | **290/290** JS |
-| `compilar-launcher.sh --testes` | **395** Rust (210 ui-sdl + 185 core) |
-| Star Dust | **205** Rust |
+| `compilar-launcher.sh --testes` | **413** Rust (212 ui-sdl + 201 core) |
+| Star Dust | **207** Rust |
 | `compilar-musica.sh --testes` | **195** Rust (142 núcleo sem SDL + 53 binário) |
 | `compilar-loja.sh --testes` | **147** Rust (100 núcleo + 47 interface) |
 | `testar-apps-pc.sh` | **201** Python (58 forge + 34 store + **109 painel**) |
@@ -598,6 +598,47 @@ painel; com giro, projeto é paisagem com medidas trocadas. O espaço lógico
 continua sendo o do dispositivo, então a fonte **nunca encolhe**, e o layout é
 proporcional (`views::Moldura`). O projeto fixo em 1280×720 dava escala 0,5 num
 painel 640×480 e 25 % de letterbox.
+
+### 6.2b Carrossel 3D (issue #10) — o que dá para entregar sem o engine 3D
+
+> Entregue em 13/12/2026. Medido no PC (`SDL_VIDEODRIVER=dummy`), **não** no
+> aparelho: o X55 saiu da rede antes da instalação.
+
+A decisão do dono é que o 3D e o HUD **coexistem**. Medido no fonte dos dois
+lados, a coexistência pelo `RenderContext3D` não existe hoje:
+
+| fato | onde |
+| --- | --- |
+| `GlContext::create` recebe `&giochi_engine::Window`, que **possui** a janela SDL (`into_parts` é `pub(crate)`) | `giochi-engine-3d` 0.5.6, `context/gl_context.rs` |
+| `Window::new_opengl` diz que um renderer 2D na mesma janela "faz o SDL escolher o software em alguns drivers" (ADR-037) | `giochi-engine` 0.5.6, `platform/window.rs` |
+
+O pedido do seam está em [`GIOCHI-ENGINE-3D#29`](https://github.com/xtrempkch-droid/GIOCHI-ENGINE-3D/issues/29)
+(`create_from_sdl` ou `create_offscreen`). Enquanto ele não chega, o carrossel
+3D é **geometria própria + `SDL_RenderGeometry`** (SDL 2.0.18+; o aparelho tem
+2.30.12), que é o mesmo desenho que o `RenderContext3D` produziria para
+quadriláteros — e troca-se **um arquivo** (`views/carrossel3d.rs`) quando o seam
+existir.
+
+| Peça | Onde | Testes |
+| --- | --- | --- |
+| câmera, projeção, ordem de pintor, culling, toque | `core/src/carrossel3d.rs` | **16** |
+| quadrilátero com cor por canto | `draw.rs::quad` (nos dois pintores) | — |
+| desenho da Home em perspectiva | `views/carrossel3d.rs` | 2 |
+
+**Modo:** `state.settings.carrossel` (`Modo::Cartoes` \| `Modo::Tridimensional`),
+`--carrossel 2d|3d` sem gravar e `GIOCHI_CARROSSEL=3d`. O padrão continua sendo
+o de cartões **até a medição no aparelho** — trocar o padrão antes disso seria
+declarar "funciona" sem ter executado (§14).
+
+O CI cobre: as 13 telas em 3D, determinismo (`cmp` entre duas execuções — a
+câmera anima e `--dump-frame` congela), a diferença contra o modo de cartões e
+a rodada girada (`GIOCHI_ROTATE=270`, 720×1280, **99,3 %** contra o quadro
+paisagem). O bump do `sdl2` 0.37 → **0.38** está no `Cargo.lock` e não exigiu
+mudança de API no que o launcher usa.
+
+**O que este caminho não faz:** textura em perspectiva real (o quadrilátero são
+dois triângulos, mapeamento afim) e capa do pacote (`capa.png` exige a feature
+`image`, que é dependência de link nova e precisa de medição no aparelho).
 
 ### 6.3 Entrada por evdev, não por SDL gamepad
 
@@ -1509,7 +1550,7 @@ raiz, então o registro não viaja para a imagem (conferido com a função deles
 | analógico | **lido** (01/12/2026): virtual na faixa `-32767..32767`, físico pela calibragem do mapa; o `Mapper`/`dominant_dir` do núcleo é o consumidor. Falta **medir no aparelho** (§6.3) |
 | controle virtual `Giochi Gamepad` | **implementado** (27/11/2026): o virtual é a fonte, o físico fica para volume/energia, e as fontes não se somam. **Eixos lidos** desde 01/12/2026 (§6.3) |
 | tema em tempo de execução | **feito** (13/12/2026, issue #11): `Giochi Dark` e `Star Dust`, com a camada de efeitos dentro do launcher (§6.10) |
-| launcher 3D sobre `giochi-engine-3d` (issue #10) | **desbloqueado em 13/12/2026** — a crate **está publicada** (`giochi-engine-3d` e `giochi-engine` 0.5.6, conferido no índice esparso). O "403" que eu citei era o `crates.io` recusando requisição **sem `User-Agent`**: uma crate inexistente devolve **404**, e a mesma consulta sem header devolve **403** até para `serde`. O `release.yml` do `GIOCHI-OS` nunca precisou clonar o irmão porque ele **não compila Rust** — consome o `bin/` commitado; quem não compilava o binário era o **CI daqui**, e agora compila (`musica-build`). Escopo decidido pelo dono: o 3D e o HUD 2D **coexistem**. O que falta é a reescrita do carrossel — §16 |
+| launcher 3D sobre `giochi-engine-3d` (issue #10) | **em andamento desde 13/12/2026**: o carrossel 3D está entregue com geometria própria + `SDL_RenderGeometry` (`core::carrossel3d`, 16 testes; `--carrossel 3d`; 13 telas no CI), porque o `RenderContext3D` **não pode** compartilhar a janela do pintor (mediação no §6.2b). O seam está em [`GIOCHI-ENGINE-3D#29`](https://github.com/xtrempkch-droid/GIOCHI-ENGINE-3D/issues/29). Falta: medição no X55 e, decidido lá, virar o padrão |
 | idioma | **feito**: os dez do site, padrão inglês (§6.10) |
 | fonte para `zh`/`hi`/`bn` | **falta na imagem** — pedido nº 5 de `docs/issues-para-outros-repos.md` |
 | shaping de `ar`/`ur` | **funciona**; bidi de parágrafo e layout espelhado **não existem** |
@@ -1557,6 +1598,7 @@ com medição, arquivo e linha, consequência e como conferir:
 | 19 | System | o `S50hwclock` pergunta a hora **antes de o `ntpd` acertá-la**: o `ntpd -q` do busybox daemoniza e devolve `0` na hora, o `relogio_plausivel` roda nessa janela, vê 2017 e desiste — enquanto o filho acerta a hora 15 s depois, escondido. O `-g` que eu ia pedir **não existe** no busybox (`usage: ntpd [-dnqNw]`) | **aberto** — [`GIOCHI-SYSTEM#21`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/21), aberta em 03/12/2026. Medido no X55 (`main-6f77ed5`, imagem limpa): sem `-n`, `ntpd -q` devolve 0 e o relógio continua 2017; com `-n`, imprime `setting time to 2026-12-03 18:05:51 (offset +294396949s)` e acerta antes de sair. Segundo ponto, mais mole: em imagem limpa não há `/user/.giochi/relogio`, e se o `S40wifi` não associou a tempo o `sincronizar_ntp` sai por "sem rota default" e nada tenta de novo. **Do lado do app:** `aparelho.sh relogio --acertar` (relógio do PC) e `portmaster --lista` (baixa no PC) cobrem o caminho manual |
 | 20 | System | `/sys/class/graphics/fb0/rotate` diz `0` com o console efetivamente girado em `3`: um cliente KMS (SDL, jogo, PortMaster) que leia esse arquivo desenha em retrato num painel que o usuário usa em paisagem. O painel é 720×1280 nativo — o 1280×720 é rotação de software e não existe no hardware | **aberto** — [`GIOCHI-SYSTEM#22`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/22), aberta em 03/12/2026 com a leitura do framebuffer cru (texto do console como tira vertical em `x 2..11 · y 1145..1279`) |
 | 21 | Engine (`giochi-engine`) | a engine **detecta** a rotação e **não a aplica**: `platform/sdl.rs:229-238` loga *"the engine draws upright, so the picture will be turned"* e segue. Resultado medido no X55: launcher horizontal (certo) e **cobrinha, defender, tower, neon-drift verticais**. O log manda ver `docs/KMSDRM.md §9`, que **não existe** (o arquivo tem 6 seções, nenhuma sobre rotação), e os jogos vendorizam a engine **sem** a pasta `docs/` | **aberto** — [`GIOCHI-ENGINE#11`](https://github.com/xtrempkch-droid/GIOCHI-ENGINE/issues/11), aberta em 03/12/2026 com a tabela dos seis apps, a `rotation = 270` da device tree e o `rotation=1` do plano |
+| 22 | Engine 3D (`giochi-engine-3d`) | `GlContext::create` exige `&giochi_engine::Window`, que **possui** a janela SDL (`into_parts` é `pub(crate)`) — um app que já entregou a janela ao `WindowCanvas` do SDL_Renderer não consegue criar o contexto 3D. O `Window::new_opengl` do próprio engine diz que renderer 2D + janela OPENGL cai no software em alguns drivers (ADR-037). Consequência: a coexistência que a #10 pede (3D no carrossel + HUD no pintor) não tem caminho | **aberto** — [`GIOCHI-ENGINE-3D#29`](https://github.com/xtrempkch-droid/GIOCHI-ENGINE-3D/issues/29), aberta em 13/12/2026; pede `create_from_sdl(&sdl2::video::Window)` ou `create_offscreen(w, h)` |
 
 Os pedidos **2**, **3** e **4** foram entregues pelo formulário do `issues/new`
 já preenchido, aberto no navegador da máquina

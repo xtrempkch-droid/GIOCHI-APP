@@ -2061,3 +2061,63 @@ $ grep rotation /sys/kernel/debug/dri/0/state
 Se o VOP2 aceitar 90/270, o giro sai no scanout e nenhum cliente muda — nem o
 PortMaster. É o pedido do `GIOCHI-SYSTEM#22`; até lá, girar na engine resolve os
 quatro jogos.
+
+---
+
+## 22. `GIOCHI-ENGINE-3D` — um seam para o app que já é dono da janela SDL
+
+**Título:** GlContext a partir de uma `sdl2::video::Window` existente (ou contexto offscreen): hoje o app que já tem a janela não consegue usar o RenderContext3D
+
+### O que se mediu
+
+O launcher do Giochi é dono do `sdl2::video::Window` e o entrega ao
+`WindowCanvas` do SDL_Renderer (o pintor próprio, ~2 mil linhas, com texto,
+rotação, recorte e gradiente). Ao integrar o carrossel 3D da issue #10, o
+caminho documentado não existe para ele:
+
+```rust
+// giochi-engine-3d 0.5.6, src/context/gl_context.rs
+pub fn create(window: &Window) -> Result3D<GlContext>   // Window = giochi_engine::Window
+```
+
+`giochi_engine::Window` **possui** a janela SDL (`into_parts` é `pub(crate)`), e
+não há construtor a partir de um `sdl2::video::Window` existente. Ou seja: um
+app que já criou a janela por conta própria — e é o caso de qualquer app que
+tenha um pintor 2D próprio — **não consegue** criar o contexto 3D.
+
+O `Window::new_opengl` do `giochi-engine` diz, no próprio doc-comment:
+
+> "The 2D renderer must not use this: a window carrying `SDL_WINDOW_OPENGL` and
+> a 2D renderer selected at the same time makes SDL pick the software path on
+> some drivers. The 3D crate is the only caller (ADR-037)."
+
+Então a coexistência que a issue #10 pede (3D no carrossel + HUD no pintor
+atual) não tem caminho hoje — nem para nós, nem para qualquer app que use o
+pintor do SDL.
+
+### O que se pede
+
+Uma das duas, e a primeira é a menor:
+
+1. **`pub fn create_from_sdl(window: &sdl2::video::Window) -> Result3D<GlContext>`**
+   — o mesmo corpo de `create`, sem `giochi_engine::Window` no meio. É o que um
+   app que já tem a janela precisa, e não muda nada do que existe.
+2. Ou `GlContext::create_offscreen(width, height)` (EGL pbuffer/surfaceless),
+   para renderizar num FBO e ler de volta com `read_pixels`, que já existe.
+
+Com (1), o desenho fica: carrossel 3D num FBO → `read_pixels` → textura do
+`SDL_Renderer` → HUD por cima. Com (2), a mesma coisa sem depender da janela.
+
+### Por que isso não é "contornar do lado do app"
+
+Contornar significaria reimplementar o carregamento de GL do `GlContext`
+(criar contexto EGL, carregar ~40 símbolos, detectar instanciamento) — outra
+cópia da mesma regra, que envelhece diferente. O §1.1 do nosso `AGENTS.md`
+proíbe exatamente isso.
+
+### Do lado do app (feito, enquanto o seam não chega)
+
+O carrossel 3D foi entregue **sem** o `RenderContext3D`, com a mesma matemática
+(`core::carrossel3d`, 16 testes) e o desenho por `SDL_RenderGeometry`. Quando o
+seam existir, troca-se **um arquivo** (`views/carrossel3d.rs`), não a geometria.
+Ver `AGENTS.md` §6.2 e o comentário da issue #10.
