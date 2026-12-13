@@ -2124,6 +2124,39 @@ Ver `AGENTS.md` §6.2 e o comentário da issue #10.
 
 ## 23. `GIOCHI-SYSTEM` — a rotação por FBO do `libSDL2` falha a GPU em todo quadro apresentado
 
+> **ATENDIDO** — medido no X55 em 13/12/2026, mesma noite. A `libSDL2` foi
+> substituída: o caminho do FBO de rotação **saiu do caminho quente**, e o log
+> de arranque deixou de imprimir `FBO de 1280x720 criado para o app` /
+> `FBO de rotacao ativo (1280x720)`. Agora sai direto:
+>
+> ```console
+> INFO: KMSDRM: painel 'Left Side Up' -> apresentar girado 270 graus
+> INFO: KMSDRM: apresentando em 1280x720 (o painel e' 720x1280)
+> renderer: opengles2
+> probe ok (40 quadros)          # 40 quadros, 0 falhas
+> ```
+>
+> A biblioteca nova tem até a mensagem de reserva — `NAO foi possivel criar o
+> FBO de rotacao; o app vai desenhar em %dx%d sem giro` —, que não aparece
+> neste painel.
+>
+> Medido depois da troca, no mesmo aparelho e com os mesmos comandos:
+>
+> | | antes | depois |
+> | --- | --- | --- |
+> | 30 linhas de SDL puro, `opengles2`, 40 quadros | **+20** falhas | **0** |
+> | launcher `opengles2`, 40 teclas (2D) | **+10** | **0** |
+> | launcher `opengles2`, 40 teclas (3D) | **+10** | **0** |
+> | Star Dust com efeitos, 8 s (4 variantes) | falhava sempre | **0** |
+> | `dmesg \| grep -c 'panfrost.*Page fault'` desde o boot | 130–527 | **0** |
+>
+> **Não reenviar.** O contorno do lado do app (`/user/.config/giochi/render`)
+> fica como botão de pânico para uma imagem futura com o mesmo defeito, e não
+> como configuração necessária: o X55 está em `auto` e desenha acelerado.
+>
+> Issue: [`GIOCHI-SYSTEM#24`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/24).
+> O texto abaixo é o registro do defeito como foi medido.
+
 **Título:** libSDL2 com rotação por FBO (KMSDRM) provoca `panfrost: Unhandled Page fault` em todo quadro apresentado — a tela pisca e fica preta no X55
 
 ### O que se mediu

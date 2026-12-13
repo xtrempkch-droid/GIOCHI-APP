@@ -641,13 +641,24 @@ mudança de API no que o launcher usa.
 dois triângulos, mapeamento afim) e capa do pacote (`capa.png` exige a feature
 `image`, que é dependência de link nova e precisa de medição no aparelho).
 
-**A medição no X55 foi feita em 13/12/2026 e não valeu — o acelerado da imagem
-está quebrado (§6.12).** Com `opengles2`, o aparelho desenhou 42 quadros em
-12,1 s **nos dois modos e com os dois binários**, e a igualdade entre 2D e 3D
-foi o que denunciou: não era custo de desenho, era a GPU falhando a cada
-apresentação. Nenhum número de fps desta imagem serve; o que se pode afirmar
-hoje é a **submissão** (613 contra 975 chamadas/quadro, medida com
-`SDL_RENDER_DRIVER=software`, que é reprodutível e não depende da GPU).
+**Medido no X55 em 13/12/2026, depois da correção do `opengles2` (§6.12)** —
+antes disso os números não valiam, porque a GPU falhava a cada apresentação:
+
+| Star Dust, efeitos ligados (30 fps de cadência) | quadros em 10 s | fps |
+| --- | --- | --- |
+| carrossel 2D | 236 | **23,6** |
+| carrossel 3D | 254 | **25,4** |
+
+| 120 quadros desenhados em sequência, `--teclas` | ms/quadro |
+| --- | --- |
+| acelerado 2D | 22,3 |
+| acelerado 3D | **20,5** |
+| software 2D | 21,0 |
+
+Ou seja: **o 3D não é mais caro que o 2D no aparelho** — é um pouco mais
+barato, coerente com 613 contra 975 chamadas por quadro. O que não se sustenta
+é a cadência de 30 fps com efeitos: dá ~24, e isso já era verdade no R35S
+(23,8). Sem efeitos a Home parada não redesenha, então não há fps a medir.
 
 #### Quando o X55 voltar, esta é a ordem — e o que cada passo decide
 
@@ -1053,50 +1064,53 @@ mexeu nesse caminho.
 Detalhe, medições e o que **não** foi feito (aba própria, PortMaster na loja):
 [`docs/portmaster.md`](docs/portmaster.md).
 
-### 6.12 Backend de desenho: a imagem `main-71fa755b` falha a GPU no acelerado
+### 6.12 Backend de desenho: o `opengles2` quebrava a GPU — **corrigido** em 13/12/2026
 
-Medido no X55 em 13/12/2026. **Todo** cliente que apresenta quadro pelo
-`opengles2` sobre KMSDRM provoca falha de página na GPU:
+Duas imagens seguidas, dois estados. O registro fica porque o sintoma não
+aponta para a GPU em lugar nenhum, e porque o **teste** que separa vale para
+qualquer regressão futura.
+
+**Antes (`main-71fa755b`, 11/12/2026).** Todo cliente que apresentava quadro
+pelo `opengles2` sobre KMSDRM provocava falha de página:
 
 ```console
 panfrost fde60000.gpu: Unhandled Page fault in AS0 at VA 0x…
         exception type 0xC1: TRANSLATION_FAULT_1 · access type 0x2: READ
 ```
 
-Na tela: **pisca e cai**. O primeiro quadro aparece e os seguintes não; o
-processo continua vivo, com os descritores de `/dev/dri` abertos e o laço de
-60 Hz rodando — então o `giochi-init` não tem o que reiniciar e **não há uma
-linha de erro no app**. A primeira falha veio depois de um `gpu sched timeout`,
-e a partir dali a GPU falha em todo quadro até o reboot.
+Na tela: **pisca e cai** — o primeiro quadro aparece e os seguintes não. O
+processo continuava vivo, com os descritores de `/dev/dri` e o laço de 60 Hz,
+então o `giochi-init` não tinha o que reiniciar e **não havia uma linha de erro
+no app**. A causa estava no *FBO de rotação → scanout* do `libSDL2`
+patcheado, e não era o crate (`sdl2` 0.37 e 0.38 davam as mesmas 20 falhas;
+`software` dava zero).
 
-**A causa está isolada fora do app**, e o teste não usa código deste
-repositório — 30 linhas de SDL puro (`fill_rect` + `copy` + `present`, 40
-quadros) reproduzem, e o que decide é a variável do patch de rotação:
+**Depois (mesma noite).** A `libSDL2` foi substituída e o FBO de rotação saiu do
+caminho quente: o log deixou de imprimir `FBO de rotacao ativo`, e o mesmo
+teste passou a dar **0** falhas. Números, no mesmo aparelho, com os mesmos
+comandos:
 
-| `SDL_VIDEO_KMSDRM_ROTATE` | renderer | falhas em 40 quadros |
+| | antes | depois |
 | --- | --- | --- |
-| `0` (sem FBO de rotação) | `opengles2` | **0** |
-| `270` / padrão (FBO) | `opengles2` | **+20** |
-| `270` / padrão | `software` | **0** |
+| 30 linhas de SDL puro, `opengles2`, 40 quadros | **+20** | **0** |
+| launcher `opengles2`, 40 teclas, 2D | **+10** | **0** |
+| launcher `opengles2`, 40 teclas, 3D | **+10** | **0** |
+| `dmesg \| grep -c 'panfrost.*Page fault'` desde o boot | 130–527 | **0** |
 
-E **não é o crate**: `sdl2` 0.37 e 0.38 dão as mesmas 20 falhas, e as duas dão
-zero em `software`. É o caminho *FBO de rotação → scanout* do `libSDL2`
-patcheado, na Mali. Pedido em
-[`GIOCHI-SYSTEM#24`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/24).
+**A lição virou ferramenta.** Toda comparação de quadro deste repositório roda
+com `SDL_RENDER_DRIVER=software` (é o que o `--dump-frame` precisa), então **o
+caminho que aparece na tela nunca era exercitado** — foi assim que a GPU
+quebrada passou por três rodadas com 99,8 % de acerto. `aparelho.sh verificar`
+passou a desenhar 20 quadros pelo acelerado e a reprovar se o contador de
+falhas do `dmesg` subir. O negativo desse teste é a medição de cima: os mesmos
+20 quadros davam +10 na imagem quebrada.
 
-**O contorno é por arquivo, porque conserto que some no reboot é o defeito de
-novo:** `/user/.config/giochi/render` aceita `auto` (padrão), `software` e
-`opengles2`, e a bandeira `--render <id>` **grava** — ao contrário de
-`--idioma`/`--tema`, que são diagnóstico. `GIOCHI_GLES` e `GIOCHI_RENDER`
-continuam vencendo, para medir sem mexer na escolha de quem usa o aparelho.
-O X55 de hoje está em `software`: **~50 quadros/s** a 1280×720, e
-`aparelho.sh verificar` passou a imprimir a contagem de falhas da GPU — o
-sintoma (tela preta) não aponta para a GPU em lugar nenhum.
-
-**O padrão continua `auto`.** Fazer o app adivinhar que o acelerado está
-quebrado exigiria ler `dmesg` ou apresentar-e-observar, e as duas coisas são
-pior que um arquivo explícito: a primeira esconde o defeito de quem deve
-corrigi-lo (§1.1), a segunda não existe (ninguém recebe retorno do scanout).
+**O contorno continua existindo, como botão de pânico:**
+`/user/.config/giochi/render` aceita `auto` (padrão), `software` e
+`opengles2`, e `--render <id>` **grava** — ao contrário de `--idioma`/`--tema`,
+que são diagnóstico, porque conserto que some no reboot é o defeito de novo.
+`GIOCHI_GLES` e `GIOCHI_RENDER` continuam vencendo, para medir sem mexer na
+escolha de quem usa o aparelho. Hoje o X55 está em `auto` e desenha acelerado.
 
 ## 7. Apps sobre a engine: Star Dust e Música
 
@@ -1501,7 +1515,7 @@ armadilha aqui; o caso completo em
 | verificador que desfaz um giro que não houve | o `aparelho.sh verificar` passava o `fbcon/rotate` direto ao `verificar-frame.mjs`; na imagem nova a captura sai 1280×720 e desfazer um `ccw` produz uma imagem 720×1280 contra a referência paisagem — "dimensões incompatíveis" com o desenho **correto**. Agora quem decide é a captura (`rotacao_da_captura`): retrato = o app girou; paisagem = nada a desfazer |
 | API que responde 403 quando falta um header | o `crates.io` recusa requisição **sem `User-Agent`** com **403** — o mesmo código que devolveria para um recurso proibido. Concluí "a crate não é publicada" a partir disso, e a crate **estava** publicada desde 13/12/2026. A pergunta que separa os dois: uma crate inexistente devolve **404** com o mesmo header; e `serde` devolve **403** sem ele. Sem header, o erro do cliente vira conclusão sobre o servidor |
 | tela que "pisca e cai" com o processo vivo | não é o app: é a GPU. No X55 (`main-71fa755b`) o `opengles2` com a rotação por FBO do `libSDL2` provoca `panfrost: TRANSLATION_FAULT_1` a cada 2 quadros apresentados — o primeiro aparece e o resto não. O processo continua com os 6 descritores de `/dev/dri` e o laço de 60 Hz, então o `giochi-init` não reinicia nada e **não há erro no console do app**. O sinal está no `dmesg`, e o teste que separa tem 30 linhas de SDL puro, com `SDL_VIDEO_KMSDRM_ROTATE=0` (§6.12) |
-| verificação que só exercita o backend errado | todos os "99,8 %" deste repositório rodam com `SDL_RENDER_DRIVER=software` (é o que o `--dump-frame` precisa, §13), então **o caminho que aparece na tela nunca foi comparado pixel a pixel**. Foi por isso que uma GPU quebrada passou por várias rodadas de `verificar` com 99,8 % de acerto |
+| verificação que só exercita o backend errado | todos os "99,8 %" deste repositório rodam com `SDL_RENDER_DRIVER=software` (é o que o `--dump-frame` precisa, §13), então **o caminho que aparece na tela nunca foi comparado pixel a pixel**. Foi por isso que uma GPU quebrada passou por várias rodadas de `verificar` com 99,8 % de acerto. Hoje o `verificar` desenha 20 quadros pelo acelerado e reprova se o contador do `dmesg` subir — e o negativo está medido: os mesmos 20 quadros davam +10 na imagem quebrada |
 | número de fps contaminado pela GPU quebrada | "42 quadros em 12,1 s" saiu igual em 2D, em 3D, com e sem efeitos — a igualdade era a pista, não o número. Era a GPU falhando a cada apresentação, não custo de desenho: `--desempenho` mede **submissão**; para fps é preciso tempo de parede no backend certo |
 | medição que deixa o aparelho sem tela | para medir fps eu criei `/run/giochi/dev-free-console`, que é a bandeira que manda o `giochi-init` **não** subir o launcher, e matei o processo. O `stop_bash` matou o `ssh` do PC e **não** o `python3` que já rodava no aparelho: um launcher órfão ficou segurando `/dev/dri/card0` em `--teclas`, o supervisor subiu, achou o DRM ocupado e morreu com `No available video device`. Resultado: tela preta, sem uma palavra. Quem experimenta no aparelho usa `aparelho.sh verificar` (que limpa as duas flags e reinicia o supervisor) ou **limpa o que criou** — flag e processo. Processo remoto não morre junto com o `ssh` |
 | teste hermético que lê o `/sys` de quem roda | o teste do `event*` novo criava `event0`/`event1` vazios num diretório temporário e a classificação lia `/sys/class/input` da **máquina**: aqui o `event1` do host declarava botão de controle e o teste passava; no runner o `event1` é um `Sleep Button`, foi classificado `Ignorado`, e o `musica-build` reprovou. O fixture estava hermético e a **decisão** não: a raiz do sysfs virou parâmetro (`open_com_sysfs`), e há um teste que injeta um sysfs vazio e exige que o nó seja ignorado — o negativo é o que prova que a decisão vem do fixture |
@@ -1546,11 +1560,12 @@ armadilha aqui; o caso completo em
 | ports do PortMaster no launcher | **medido** no R35S em 26/11/2026: cartão criado, detectado e **lançado**, com o FORM rodando dentro do `bwrap` — inclusive o **ciclo inteiro**: launcher sai por `SIGTERM`, o port abre com `opengles2`, e o supervisor devolve a interface quando ele termina (§6.11) |
 | o `Giochi Gamepad` é a fonte, e as fontes não se somam | **medido** no R35S em 27/11/2026: dos 4 nós de entrada o launcher em execução tem **2** abertos (`event1` volume, `event3` o virtual) e nenhum gamepad físico; o bitmask do virtual confere **17/17** códigos e 4 eixos (§6.3, `docs/controle-virtual.md`) |
 | desempenho do launcher | **medido** no R35S: **976** chamadas de backend por quadro e **10 MiB** de RSS (`--desempenho 15`); PC 1160 / 24 MiB. Star Dust com efeitos faz **23,8 fps** ([`docs/desempenho.md`](docs/desempenho.md)) |
+| ritmo no aparelho, com efeitos | **medido** no X55 em 13/12/2026, com o acelerado corrigido: Star Dust (efeitos, cadência de 30 fps) desenha **23,6 fps** no carrossel 2D e **25,4 fps** no 3D; 120 quadros em sequência custam 22,3 ms cada no 2D acelerado, **20,5 ms** no 3D e 21,0 ms no software. O 3D não é mais caro que o 2D, e a cadência de 30 não se sustenta com efeitos (§6.2b) |
 | capa embutida lida de arquivo de **terceiro** | **medido** em 02/12/2026: o `mutagen` 1.47.0 gravou os quatro contêineres (ID3v2.3, ID3v2.4, FLAC, Ogg) e o app leu todos — o Ogg deu **os mesmos 50 176 pixels** da capa no R35S e no PC, no retângulo 224×224 em (208,159). Sem esse escritor de fora, o Ogg teria ficado em "falta arquivo" e a chave em minúsculas passaria calada (§13) |
 | o launcher do `bin/` desenha texto | **medido** em 03/12/2026, depois de corrigir o artefato mudo: `readelf -d` com `libSDL2_ttf-2.0.so.0`, o aparelho listando `fontes: 4 candidata(s)` (DejaVu, wqy-zenhei, devanágari, bengali — as que a imagem tem), e o quadro do R35S **100,00 %** idêntico ao do PC com o mesmo `--demo`, tamanho e ambiente congelado |
 | lista de ports do PortMaster desce **pelo aparelho** | **medido** em 03/12/2026 no X55 (`main-6f77ed5`, imagem limpa): cache zerado à mão (`data: {}`, `last_checked: null`), Wi-Fi em `Kill.exe` e relógio acertado → o próprio PortMaster baixou e gravou `last_checked: 2026-12-03T18:05:17`, `version: 2`, **1526 ports**. Antes disso o mesmo aparelho dizia `No internet connection found, running in offline mode` |
 | `ntpd -q` só acerta com `-n` | **medido** no X55: sem `-n`, `ntpd -q -p pool.ntp.org` sai com 0 e o relógio continua em 2017; 15 s depois está em 2026 (o filho daemonizado). Com `-n`, imprime `setting time to 2026-12-03 18:05:51 (offset +294396949.497002s)` e sai já certo |
-| o `opengles2` desta imagem falha a GPU em todo quadro | **medido** no X55 em 13/12/2026 (`main-71fa755b`): `panfrost: TRANSLATION_FAULT_1` a cada 2 quadros apresentados, com 30 linhas de SDL puro como cliente. `SDL_VIDEO_KMSDRM_ROTATE=0` → **0** falhas; `270`/padrão → **+20**; `software` → **0**; `sdl2` 0.37 e 0.38 idênticos. Na tela: o primeiro quadro aparece e o resto não ("pisca e cai"), com o processo vivo. §6.12, `GIOCHI-SYSTEM#24` |
+| o `opengles2` falhava a GPU em todo quadro, e foi corrigido | **medido** no X55 em 13/12/2026, antes e depois. Antes (`main-71fa755b`): `panfrost: TRANSLATION_FAULT_1` a cada 2 quadros apresentados, com 30 linhas de SDL puro como cliente; `SDL_VIDEO_KMSDRM_ROTATE=0` → 0, `270`/padrão → +20, `software` → 0, `sdl2` 0.37 e 0.38 idênticos. Depois: os mesmos 40 quadros → **0**, e o launcher com 40 teclas em 2D e em 3D → **0** (antes +10 cada). O log deixou de imprimir `FBO de rotacao ativo`. §6.12, `GIOCHI-SYSTEM#24` |
 
 **Regra de honestidade:** nada aqui pode ser declarado "funciona" sem ter sido
 executado. "Compila" e "roda" são afirmações diferentes — e o `poweroff` já caiu
@@ -1648,7 +1663,7 @@ raiz, então o registro não viaja para a imagem (conferido com a função deles
 | analógico | **lido** (01/12/2026): virtual na faixa `-32767..32767`, físico pela calibragem do mapa; o `Mapper`/`dominant_dir` do núcleo é o consumidor. Falta **medir no aparelho** (§6.3) |
 | controle virtual `Giochi Gamepad` | **implementado** (27/11/2026): o virtual é a fonte, o físico fica para volume/energia, e as fontes não se somam. **Eixos lidos** desde 01/12/2026 (§6.3) |
 | tema em tempo de execução | **feito** (13/12/2026, issue #11): `Giochi Dark` e `Star Dust`, com a camada de efeitos dentro do launcher (§6.10) |
-| launcher 3D sobre `giochi-engine-3d` (issue #10) | **em andamento desde 13/12/2026**: o carrossel 3D está entregue com geometria própria + `SDL_RenderGeometry` (`core::carrossel3d`, 16 testes; `--carrossel 3d`; 13 telas no CI), porque o `RenderContext3D` **não pode** compartilhar a janela do pintor (mediação no §6.2b). O seam está em [`GIOCHI-ENGINE-3D#29`](https://github.com/xtrempkch-droid/GIOCHI-ENGINE-3D/issues/29). Falta: medição no X55 e, decidido lá, virar o padrão |
+| launcher 3D sobre `giochi-engine-3d` (issue #10) | **carrossel 3D entregue e medido no X55 em 13/12/2026**: geometria própria + `SDL_RenderGeometry` (`core::carrossel3d`, 16 testes; `--carrossel 3d`; 13 telas no CI), porque o `RenderContext3D` não pode compartilhar a janela do pintor (§6.2b). No aparelho, com o acelerado corrigido: **25,4 fps** em 3D contra 23,6 em 2D com efeitos, e **20,5 ms** por quadro contra 22,3. Critério para virar padrão **atendido nos números**; falta só a decisão do dono (`--carrossel 3d` já disponível). O seam continua pedido em [`GIOCHI-ENGINE-3D#29`](https://github.com/xtrempkch-droid/GIOCHI-ENGINE-3D/issues/29) |
 | idioma | **feito**: os dez do site, padrão inglês (§6.10) |
 | fonte para `zh`/`hi`/`bn` | **falta na imagem** — pedido nº 5 de `docs/issues-para-outros-repos.md` |
 | shaping de `ar`/`ur` | **funciona**; bidi de parágrafo e layout espelhado **não existem** |
@@ -1697,7 +1712,7 @@ com medição, arquivo e linha, consequência e como conferir:
 | 20 | System | `/sys/class/graphics/fb0/rotate` diz `0` com o console efetivamente girado em `3`: um cliente KMS (SDL, jogo, PortMaster) que leia esse arquivo desenha em retrato num painel que o usuário usa em paisagem. O painel é 720×1280 nativo — o 1280×720 é rotação de software e não existe no hardware | **aberto** — [`GIOCHI-SYSTEM#22`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/22), aberta em 03/12/2026 com a leitura do framebuffer cru (texto do console como tira vertical em `x 2..11 · y 1145..1279`) |
 | 21 | Engine (`giochi-engine`) | a engine **detecta** a rotação e **não a aplica**: `platform/sdl.rs:229-238` loga *"the engine draws upright, so the picture will be turned"* e segue. Resultado medido no X55: launcher horizontal (certo) e **cobrinha, defender, tower, neon-drift verticais**. O log manda ver `docs/KMSDRM.md §9`, que **não existe** (o arquivo tem 6 seções, nenhuma sobre rotação), e os jogos vendorizam a engine **sem** a pasta `docs/` | **aberto** — [`GIOCHI-ENGINE#11`](https://github.com/xtrempkch-droid/GIOCHI-ENGINE/issues/11), aberta em 03/12/2026 com a tabela dos seis apps, a `rotation = 270` da device tree e o `rotation=1` do plano |
 | 22 | Engine 3D (`giochi-engine-3d`) | `GlContext::create` exige `&giochi_engine::Window`, que **possui** a janela SDL (`into_parts` é `pub(crate)`) — um app que já entregou a janela ao `WindowCanvas` do SDL_Renderer não consegue criar o contexto 3D. O `Window::new_opengl` do próprio engine diz que renderer 2D + janela OPENGL cai no software em alguns drivers (ADR-037). Consequência: a coexistência que a #10 pede (3D no carrossel + HUD no pintor) não tem caminho | **aberto** — [`GIOCHI-ENGINE-3D#29`](https://github.com/xtrempkch-droid/GIOCHI-ENGINE-3D/issues/29), aberta em 13/12/2026; pede `create_from_sdl(&sdl2::video::Window)` ou `create_offscreen(w, h)` |
-| 23 | System | a rotação por FBO do `libSDL2` patcheado falha a GPU em **todo quadro apresentado** pelo `opengles2`: `panfrost: TRANSLATION_FAULT_1` a cada 2 quadros, a tela pisca e fica preta no X55 (`main-71fa755b`). Isolado com 30 linhas de SDL puro: `SDL_VIDEO_KMSDRM_ROTATE=0` → **0** falhas, `270`/padrão → **+20**; `software` → 0. Não é o crate (`sdl2` 0.37 e 0.38 idênticos). Contorno do lado do app: `/user/.config/giochi/render` + `--render software` (§6.12) | **aberto** — [`GIOCHI-SYSTEM#24`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/24), aberta em 13/12/2026 com a tabela das três variantes |
+| 23 | System | a rotação por FBO do `libSDL2` patcheado falhava a GPU em **todo quadro apresentado** pelo `opengles2`: `panfrost: TRANSLATION_FAULT_1` a cada 2 quadros, a tela piscava e caía no X55 (`main-71fa755b`). Isolado com 30 linhas de SDL puro: `SDL_VIDEO_KMSDRM_ROTATE=0` → 0 falhas, `270`/padrão → +20; `software` → 0; `sdl2` 0.37 e 0.38 idênticos | **ATENDIDO** — [`GIOCHI-SYSTEM#24`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/24), fechada em 13/12/2026: a `libSDL2` foi substituída e o FBO de rotação saiu do caminho quente (o log deixou de imprimir `FBO de rotacao ativo`; a biblioteca nova traz até a mensagem de reserva `NAO foi possivel criar o FBO de rotacao`). **Medido no X55, mesmos comandos**: SDL puro 40 quadros **0** (antes +20), launcher 40 teclas em 2D e 3D **0** (antes +10 cada), e `dmesg \| grep -c 'panfrost.*Page fault'` desde o boot em **0** (antes 130–527). O X55 está em `auto` e desenha acelerado. O piso do contorno (`/user/.config/giochi/render`) fica como botão de pânico. **Não reenviar** |
 
 Os pedidos **2**, **3** e **4** foram entregues pelo formulário do `issues/new`
 já preenchido, aberto no navegador da máquina

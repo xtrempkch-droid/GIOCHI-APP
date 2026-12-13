@@ -78,7 +78,10 @@ Duas conclusões, e a segunda é a que importa:
 
 ### O carrossel 3D (`--carrossel 3d`)
 
-Mesmo binário, mesmo catálogo, mesmo ambiente congelado; muda só o modo.
+Duas medidas diferentes, e as duas importam.
+
+**Submissão** (reprodutível, independe da GPU): mesmo binário, catálogo
+controlado (`GIOCHI_CATALOGO` sobre um índice de 1, 5 e 9 jogos).
 
 | catálogo | 2D (cartões) | 3D | diferença |
 | --- | --- | --- | --- |
@@ -87,44 +90,44 @@ Mesmo binário, mesmo catálogo, mesmo ambiente congelado; muda só o modo.
 | 9 jogos, 1280×720 | **983** | **617** | −366 |
 | 1 jogo, 640×480 | **462** | **295** | −167 |
 
-Duas coisas que a tabela diz e que não eram esperadas:
+Cartão a mais custa ≲1 chamada nos dois modos, então a diferença é **fixa** e
+mora em como **um** cartão é preenchido. A atribuição foi medida, não deduzida:
+trocando `BAND` de 4 para 8 no `vgradient_round_rect` (rodada descartável,
+revertida) o 2D caiu de 975 para 885 — **180 chamadas** são as faixas do
+gradiente. As outras ~182 são a borda arredondada, e a conta fecha porque
+`arc_corner_dev` emite **uma `draw_line` por segmento**: `6,4 × raio + 4` por
+traço. No 3D o gradiente vem da cor do vértice e a borda é um quad expandido.
 
-1. **cartão a mais custa ≲1 chamada nos dois modos** (o 3D só desenha os
-   vizinhos visíveis, e custa ~0,5). A diferença não está no
-   número de cartões — está em como **um** cartão é preenchido. Ela é fixa.
-2. **o 3D custa menos submissão que o 2D**, e a explicação foi medida, não
-   deduzida: trocando `BAND` de 4 para 8 no `vgradient_round_rect` (uma rodada
-   descartável, revertida em seguida), o 2D foi de **975 para 885** — ou seja,
-   **180 chamadas** são só as faixas do gradiente do cartão em destaque e dos
-   dois vizinhos. As outras **~182** são a borda arredondada: `arc_corner_dev`
-   emite **uma `draw_line` por segmento**, com `r × 1,6` segmentos por canto, e
-   `stroke_round_rect` faz quatro cantos — `6,4 × r + 4` chamadas por traço. O
-   halo do cartão e o contorno do botão somam os 182 (r ≈ 20 e r ≈ 8).
+**Ritmo no X55**, medido em 13/12/2026 depois que o acelerado voltou a
+funcionar (§6.12 do `AGENTS.md` — antes disso os números não valiam, porque a
+GPU falhava a cada apresentação):
 
-No 3D as duas coisas são de graça: o gradiente vem da **cor do vértice** (um
-`SDL_RenderGeometry` de quatro cantos) e a borda é um segundo quad expandido —
-sem banda, sem arco.
+| Star Dust com efeitos (cadência de 30 fps) | quadros em 10 s | fps |
+| --- | --- | --- |
+| carrossel 2D | 236 | **23,6** |
+| carrossel 3D | 254 | **25,4** |
 
-**É a regra de orçamento que falta no §7 do `AGENTS.md`, e que vale para
-qualquer tela nova**: `stroke_round_rect` custa `6,4 × raio`, então um contorno
-de raio 25 é 164 chamadas — mais que um cartão inteiro desenhado como quad.
+| 120 quadros em sequência (`--teclas`) | ms por quadro |
+| --- | --- |
+| acelerado 2D | 22,3 |
+| acelerado 3D | **20,5** |
+| software 2D | 21,0 |
 
-O que **não** está medido: o custo de rasterização do `RenderGeometry` na Mali.
-`--desempenho` conta submissão e roda com `SDL_RENDER_DRIVER=software`; um
-cartão girado cobre mais pixels que o reto, e a GPU pode cobrar a diferença. O
-X55 está fora da rede desde 13/12/2026 — até ele voltar, este número é do PC.
+O 3D **não é mais caro que o 2D** no aparelho — é um pouco mais barato, como a
+contagem de submissão previa. E a camada de efeitos não sustenta 30 fps: dá
+~24, no X55 e no R35S (23,8).
 
 ## 3. O que **não** foi medido
 
 - **Uso de GPU**: `--desempenho` roda com `SDL_RENDER_DRIVER=software` para ser
-  reprodutível, e o número de submissão não depende do backend. O tempo de GPU
-  do `opengles2` **não** foi medido — o que se mede aqui é o teto de submissão,
-  que é o gargalo documentado pelo System.
+  reprodutível, e a contagem de submissão não depende do backend. O **tempo**
+  de GPU foi medido por fora (tempo de parede com o acelerado, acima), não pelo
+  contador: `--desempenho` mede submissão.
 - **RSS com um jogo aberto** (launcher + jogo somados): o launcher destrói o
   `Painter` e espera o filho, então a soma nunca acontece ao mesmo tempo. O que
   importa é o RSS do jogo, que não é deste repositório.
-- **X55 e X35H**: só o R35S foi medido; os outros dois ficam com o número do
-  System (90,7 kdraws/s) como referência.
+- **X35H**: não há aparelho. O X55 foi medido em 13/12/2026; o caso 640×480
+  continua coberto por `--tamanho` no PC, não por hardware.
 - **`musica`**: não tem `--desempenho`; o contador existe no `Painter`, mas não
   há flag que o exponha.
 
@@ -132,9 +135,18 @@ X55 está fora da rede desde 13/12/2026 — até ele voltar, este número é do 
 
 ```bash
 bash scripts/compilar-launcher-arm64.sh --instalar
+# submissão (reprodutível, driver software)
 ssh root@10.55.0.2 'SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
   /opt/giochi/apps/launcher/bin/giochi-launcher --desempenho 15'
+# ritmo, no backend que aparece na tela — o DRM é exclusivo, então o launcher
+# tem de estar parado (é o que o `aparelho.sh verificar` faz por dentro)
+ssh root@10.55.0.2 'SDL_VIDEODRIVER=kmsdrm \
+  /opt/giochi/apps/launcher-star-dust/bin/giochi-launcher-star-dust \
+  --efeitos --carrossel 3d --desempenho 10'
 ```
+
+**`--desempenho` conta submissão, não tempo.** "Quantos quadros em N segundos"
+só vale se o backend for o de verdade; com `software` o número mede o software.
 
 O número muda com o catálogo: **cada cartão a mais custa ~80 chamadas** (é o
 orçamento que o `draw.rs` documenta). Comparar duas medições exige o mesmo

@@ -2305,6 +2305,34 @@ cmd_verificar() {
     falha "o app não gerou frame — provavelmente não consegue abrir o DRM"
   fi
 
+  # ── o backend que aparece na tela ─────────────────────────
+  #
+  # Toda comparação de quadro deste script roda com `SDL_RENDER_DRIVER=software`,
+  # porque é o que o `--dump-frame` precisa para ler o buffer. Só que o caminho
+  # que o usuário vê é o acelerado — e foi assim que uma GPU que falhava em
+  # **todo quadro apresentado** passou por três rodadas com 99,8 % de acerto
+  # (X55, `main-71fa755b`, `GIOCHI-SYSTEM#24`).
+  #
+  # `GIOCHI_RENDER` em vez de `--render` de propósito: a bandeira **grava** a
+  # escolha, e uma ferramenta de verificação não pode mudar a configuração de
+  # quem está com o aparelho na mão.
+  titulo "gpu (o caminho que aparece na tela)"
+  local gpu_saida
+  gpu_saida=$(no_aparelho '
+      antes=$(dmesg | grep -c "panfrost.*Page fault")
+      env SDL_VIDEODRIVER=kmsdrm GIOCHI_RENDER=opengles2           GIOCHI_HORA_FIXA=12:00 GIOCHI_BATERIA_FIXA=50 GIOCHI_TEMPERATURA_FIXA=40           '"$DESTINO_BIN"' --idioma en --teclas           right,right,right,right,right,right,right,right,right,right,right,right,right,right,right,right,right,right,right,right           >/dev/null 2>&1
+      depois=$(dmesg | grep -c "panfrost.*Page fault")
+      echo "FALHAS $((depois-antes))"
+    ' | tr -d '\r')
+  case "$gpu_saida" in
+    *"FALHAS 0"*) ok "acelerado (opengles2): 0 falhas de GPU em 20 quadros" ;;
+    *FALHAS*)
+      aviso "acelerado: ${gpu_saida##*FALHAS } falha(s) de GPU em 20 quadros"
+      printf '    a tela vai piscar e cair. contorno: giochi-launcher --render software\n'
+      printf '    (o número de quadro acima não vê isto: ele usa software de propósito)\n' ;;
+    *) aviso "não consegui medir o caminho acelerado" ;;
+  esac
+
   if [ -n "$estava_rodando" ]; then
     titulo "retomando"
     iniciar_launcher | while IFS= read -r linha; do printf '  %s\n' "$linha"; done
