@@ -5,7 +5,7 @@ nasceram no antigo banco de prova `launcher-teste` (removido em 02/12/2026; a
 camada e a medição ficaram). Medido em 10/11/2026.
 
 ```bash
-bash scripts/verificar-star-dust.sh                                   # cinco provas
+bash scripts/verificar-star-dust.sh                                   # seis provas
 bash scripts/compilar-launcher-arm64.sh --app launcher-star-dust --instalar
 ```
 
@@ -20,11 +20,33 @@ bash scripts/compilar-launcher-arm64.sh --app launcher-star-dust --instalar
 > Decisão da issue #11, 13/12/2026, medida no mesmo dia.
 
 O Star Dust é hoje `Tema::StarDust` **dentro do launcher**: mesma paleta, mesma
-interface, com os oito efeitos por cima. A camada mora em
+interface, com os oito efeitos na camada de fundo. A camada mora em
 `app/device/launcher/crates/ui-sdl/src/efeitos.rs`, e este app a inclui por
 `#[path]` — a dependência vai do app para o launcher, nunca ao contrário. Quem
 escolhe em Config › Aparência recebe a variante sem trocar de binário, e o
 `launcher-star-dust` deixa de ser o único caminho para ver o efeito.
+
+### Ordem das camadas — decisão do dono, 20/12/2026
+
+Do fundo para frente:
+
+1. fundo azul (`theme::bg()`);
+2. efeitos de fundo: vinheta, scanlines, brasas, brilho, rastro e borda;
+3. a **varredura** — a banda horizontal de ponta a ponta que desce a cada 10 s
+   (300 quadros a 30 Hz);
+4. caixas, cartões 3D e textos das telas;
+5. halo do foco, em volta do retângulo focado (por fora dele).
+
+Antes a camada inteira era desenhada depois das views, e a banda da varredura
+atravessava o texto e os cartões 3D. Hoje `App::render` chama `Efeitos::desenhar`
+antes das views; o halo continua depois porque lê `layout.hits`, o retângulo que
+o desenho das views publicou, e as faixas ficam fora do retângulo focado — não
+cobrem a caixa nem o texto.
+
+A verificação mora em `scripts/verificar-star-dust.sh` e no CI do launcher: com
+`GIOCHI_EFEITOS_SO=varredura --efeitos-quadros 162` a banda cruza o centro da
+tela no quadro 163, e o miolo do quadro tem de ser **idêntico** ao de
+`--sem-efeitos`, enquanto o fundo muda.
 
 O app separado continua porque ele é a **prova**, não a vitrine:
 
@@ -141,6 +163,7 @@ Cinco perguntas, e nenhuma se responde olhando a tela:
 | 3 | **desligado é o launcher?** | compara com o binário de produção, byte a byte |
 | 4 | cabe? | conta chamadas ao backend e reprova acima de 40 |
 | 5 | cada efeito desenha? | `GIOCHI_EFEITOS_SO`, um por vez |
+| 6 | a varredura fica atrás da UI? | no quadro 163 o miolo do cartão é idêntico ao de `--sem-efeitos` e o fundo muda |
 
 Mais duas que só existem porque o defeito apareceu: `rastro` **com** comando
 tem de desenhar, e **sem** comando não pode desenhar nada.

@@ -21,6 +21,7 @@ from giochi_forge.package import PackageError, build_package, sign_package
 from giochi_forge.profile import MANUAL_PROFILES
 from giochi_store.catalogo import varrer
 from giochi_store import destino as destino_mod
+from giochi_store import emuladores as emuladores_mod
 
 
 class ErroDeAcao(ValueError):
@@ -1652,6 +1653,102 @@ def estado_portmaster(host: str | None = None, senha: str = "") -> dict[str, Any
         }
     return {"host": "", "instalado": False, "pronto": False, "versao": "",
             "saida": "", "erro": "nenhum console respondeu"}
+
+
+def emuladores() -> list[dict[str, Any]]:
+    """O catalogo de emuladores/cores de terceiro que a loja baixa para `/user`.
+
+    Vem do `giochi_store/emuladores.json` (o mesmo que viaja no `.pyz`): a lista
+    nao e' escrita de novo aqui, senao as duas envelheceriam diferente.
+    """
+    try:
+        return emuladores_mod.ler_padrao()
+    except emuladores_mod.EmuladorError as exc:
+        raise ErroDeAcao(f"catalogo de emuladores invalido: {exc}") from exc
+
+
+def emuladores_no_console(
+    host: str | None = None, senha: str = ""
+) -> dict[str, Any]:
+    """Catalogo + o que ja' esta' em `/user` no console (marcador de cada item).
+
+    Sem console respondendo, `instalado` fica `None` — "nao medido" nao e'
+    "ausente", e a tela nao pode pintar de vermelho o que ninguem olhou.
+    """
+    itens = []
+    for item in emuladores():
+        itens.append({**item, "instalado": None})
+
+    # Um comando por item, todos numa ida só ao console.
+    linhas = []
+    for item in itens:
+        marcador = _aspas_sh(f"/user/{item['marcador']}")
+        ident = _aspas_sh(item["id"])
+        linhas.append(
+            f"if [ -f {marcador} ]; then echo {ident}=sim; else echo {ident}=nao; fi"
+        )
+    script = "; ".join(linhas)
+
+    for candidato in _candidatos_de_host(host):
+        r = _ssh_correr(candidato, script, senha=senha, tempo=8)
+        if r is None or r.returncode != 0:
+            continue
+        vistos: dict[str, bool] = {}
+        for linha in (r.stdout or "").splitlines():
+            if "=" not in linha:
+                continue
+            ident, valor = linha.strip().split("=", 1)
+            if valor in ("sim", "nao"):
+                vistos[ident] = valor == "sim"
+        if not vistos:
+            continue
+        for item in itens:
+            if item["id"] in vistos:
+                item["instalado"] = vistos[item["id"]]
+        return {"host": candidato, "emuladores": itens, "erro": ""}
+
+    return {
+        "host": "",
+        "emuladores": itens,
+        "erro": "nenhum console respondeu — o estado dos emuladores não foi medido",
+    }
+
+
+def emulador_no_console(
+    ident: str,
+    host: str | None = None,
+    senha: str = "",
+    arquivo: str | None = None,
+) -> dict[str, Any]:
+    """Instala um emulador/cores de terceiro no console pelo `aparelho.sh`.
+
+    A implementacao fica **uma só** no `aparelho.sh emulador`: o `.pyz` nao leva
+    o script, e duplicar aqui a sequencia (baixa -> confere -> scp -> ferramenta
+    do sistema) envelheceria diferente da CLI. E' a mesma escolha do PortMaster.
+    """
+    try:
+        item = emuladores_mod.resolver(emuladores(), ident)
+    except emuladores_mod.EmuladorError as exc:
+        raise ErroDeAcao(str(exc)) from exc
+
+    raiz = raiz_do_repo()
+    if raiz is None:
+        raise ErroDeAcao(
+            "instalar emulador precisa do repositório (scripts/aparelho.sh e o "
+            "catálogo não acompanham o .pyz); rode a partir do clone"
+        )
+
+    comando = ["bash", str(raiz / "scripts" / "aparelho.sh"), "emulador", item["id"]]
+    if arquivo:
+        comando += ["--arquivo", arquivo]
+    ambiente = dict(os.environ)
+    if host:
+        ambiente["GIOCHI_DEVICE"] = host
+    if senha:
+        ambiente["GIOCHI_SENHA"] = senha
+    return _executar(
+        comando, ambiente, modo="emulador", tamanho_bytes=item["tamanho_bytes"]
+    )
 
 
 def _estado_do_cabo() -> dict[str, Any]:

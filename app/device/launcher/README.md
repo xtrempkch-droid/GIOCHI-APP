@@ -50,15 +50,27 @@ launcher/
             ├── display.rs      # orientação declarada pelo sistema
             ├── power.rs        # botão de energia: toque dorme, segurar abre menu
             ├── preferencias.rs # idioma e tema em /user/.config/giochi
+            ├── portmaster.rs   # /user/ports → cartões na aba Apps
+            ├── emuladores.rs   # /user/retroarch + /user/ppsspp → cartões com ícone
             ├── system.rs       # poweroff/reboot de verdade, e diagnóstico
             └── volume.rs       # teclas de volume → mixer ALSA, com repetição
 ```
 
 ## Decisões de desenho
 
-**Sem PNG para ícone.** Cada ícone é uma lista de linhas, polilinhas e círculos
-no espaço 24×24, igual ao SVG do protótipo. Nitidez em qualquer DPI e nenhum
-asset binário para versionar.
+**Ícones da interface são vetoriais.** Cada ícone de UI (abas, volume, play)
+é uma lista de linhas, polilinhas e círculos no espaço 24×24, igual ao SVG do
+protótipo. O `capa.png` 320×320 do pacote é a exceção: quando existe, é
+desenhado no carrossel da Home (2D e 3D), nos ladrilhos da Biblioteca, como
+ícone da aba Apps e no detalhe, via `libSDL2_image` (feature `imagem`). Sem
+`capa.png`, cai na arte gerada/monograma de antes.
+
+**Emuladores instalados viram cartões com ícone.** RetroArch, PPSSPP e os cores
+instalados pelo PC em `/user/retroarch` e `/user/ppsspp` ganham um cartão em
+`/user/apps/<id>/` com `capa.png` 320×320 embutido no binário (desenhado por
+`scripts/gerar-capas-emuladores.mjs`), script que cuida de rotação e controle, e
+marca `.giochi-emulador`. O texto de uso pronto para a ajuda do Giochi OS está
+em [`docs/tutorial-emuladores.md`](../../../docs/tutorial-emuladores.md).
 
 **Sem shader para gradiente.** `SDL_Renderer` não tem gradiente; ele é
 aproximado por faixas de 4 px. Com 4 px a diferença é invisível e o custo é

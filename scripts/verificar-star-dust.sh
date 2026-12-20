@@ -10,7 +10,7 @@
 # ## Por que esta ferramenta existe
 #
 # "Efeito visual" é o tipo de código que parece funcionar: um quadro colorido é
-# sempre um quadro colorido. As cinco perguntas diferentes que precisam de
+# sempre um quadro colorido. As seis perguntas diferentes que precisam de
 # resposta, e nenhuma se responde olhando a tela:
 #
 #   1. **Desenhou?**             compara com o quadro sem efeito e exige diferença.
@@ -22,6 +22,8 @@
 #   4. **Cabe?**                 conta as chamadas ao backend; se crescer com o
 #                                número de partículas, a batelada foi perdida.
 #   5. **Cada efeito desenha?**  um de cada vez, com `GIOCHI_EFEITOS_SO`.
+#   6. **Fica atrás da UI?**     a banda da varredura no centro do quadro não
+#                                pode mudar um pixel do miolo do cartão.
 #
 # A 3 é a mais forte, e só existe porque a camada é desligável. Sem ela, "o clone
 # está igual" seria afirmação.
@@ -121,10 +123,17 @@ desenhar() { # <destino> [flags extras...]
 # arquivos **idênticos** (`cmp` igual) davam 372.146 "pixels diferentes", e o
 # teste reprovava um desenho correto. §13 já tinha a armadilha do BMP de 32 bpp;
 # esta era a segunda cópia da mesma conta, e errada.
-diferentes() {
+diferentes() { # <a> <b> [limiar]
+  # O limiar padrão 12 ignora ruído de antialiasing em comparações gerais. Os
+  # efeitos agora ficam ATRÁS da interface: vinheta e scanlines escurecem só o
+  # fundo azul, e a diferença por pixel cai para ~7 (abaixo de 12). Para
+  # detectá-los a comparação é exata (limiar 0) — duas execuções com o sistema
+  # congelado são determinísticas, então qualquer diferença é do efeito.
   node -e '
     const fs = require("fs");
-    const [a, b] = process.argv.slice(1).map(f => fs.readFileSync(f));
+    const [fa, fb, lim] = process.argv.slice(1);
+    const limiar = lim === undefined || lim === "" ? 12 : Number(lim);
+    const [a, b] = [fa, fb].map(f => fs.readFileSync(f));
     if (a.length !== b.length) { console.log(-1); process.exit(0); }
     const bpp  = a.readUInt16LE(28);
     const w    = a.readInt32LE(18);
@@ -136,11 +145,11 @@ diferentes() {
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const i = off + y * linha + x * passo;
-        if (Math.abs(a[i]-b[i]) + Math.abs(a[i+1]-b[i+1]) + Math.abs(a[i+2]-b[i+2]) > 12) n++;
+        if (Math.abs(a[i]-b[i]) + Math.abs(a[i+1]-b[i+1]) + Math.abs(a[i+2]-b[i+2]) > limiar) n++;
       }
     }
     console.log(n);
-  ' "$1" "$2"
+  ' "$1" "$2" "${3-}"
 }
 
 chamadas() { sed -n 's/^efeitos: \([0-9]*\) chamada.*/\1/p' "$TMP/log" | tail -1; }
@@ -196,7 +205,7 @@ titulo "efeito por efeito"
 for efeito in vinheta scanlines varredura brasas brilho halo rastro borda; do
   GIOCHI_EFEITOS_SO="$efeito" SDL_VIDEODRIVER=dummy "$BIN" --tamanho "$TAMANHO" \
     ${ROTACAO:+--rotacao "$ROTACAO"} --demo --idioma en --dump-frame "$TMP/e.bmp" >/dev/null 2>&1
-  n=$(diferentes "$TMP/sem.bmp" "$TMP/e.bmp")
+  n=$(diferentes "$TMP/sem.bmp" "$TMP/e.bmp" 0)
   # `rastro` só aparece depois de um comando: isolado e sem `--teclas` ele
   # legitimamente não muda nada, e exigir pixels dele num quadro parado seria
   # exigir o contrário do desenho.
@@ -204,14 +213,69 @@ for efeito in vinheta scanlines varredura brasas brilho halo rastro borda; do
     printf '  %-11s (só reage a comando; medido no laço, não no quadro parado)\n' "$efeito"
     continue
   fi
-  if [ "$n" -lt 100 ]; then
+  # A camada agora fica atrás das caixas e dos textos: parte das partículas é
+  # coberta de propósito (medido em 1280x720: `brilho` deixa 91 px visíveis no
+  # fundo, contra 114 em 640x480). O limiar de 100 px era de quando o efeito
+  # ficava por cima; aqui o que importa é que ele ainda desenha.
+  if [ "$n" -lt 20 ]; then
     falha "$efeito: $n pixels — não desenhou"
   else
     printf '  %-11s %s px\n' "$efeito" "$n"
   fi
 done
 
-# ── 6. o rastro aparece quando há comando ───────────────────
+# ── 6. a varredura fica atrás das caixas e dos textos ───────
+# A banda horizontal (varredura) desce a cada 10 s (300 quadros a 30 Hz) e
+# atravessa a tela inteira. O dono pediu a ordem fundo azul → efeitos →
+# varredura → caixas e textos. Em `--efeitos-quadros 162` o quadro 163 põe a
+# banda exatamente no centro vertical (y0 = 6/11 da travessia), dentro do
+# cartão em destaque no modo 2D. Se a banda estivesse por cima, o miolo do
+# quadro mudaria; atrás, o miolo é IDÊNTICO ao de `--sem-efeitos` e a banda
+# continua visível nos vãos do fundo.
+GIOCHI_EFEITOS_SO=varredura SDL_VIDEODRIVER=dummy "$BIN" --tamanho "$TAMANHO" \
+  ${ROTACAO:+--rotacao "$ROTACAO"} --carrossel 2d --demo --idioma en \
+  --efeitos-quadros 162 --dump-frame "$TMP/banda.bmp" >/dev/null 2>&1
+SDL_VIDEODRIVER=dummy "$BIN" --tamanho "$TAMANHO" \
+  ${ROTACAO:+--rotacao "$ROTACAO"} --carrossel 2d --demo --idioma en \
+  --sem-efeitos --dump-frame "$TMP/banda-sem.bmp" >/dev/null 2>&1
+m=$(node -e '
+  const fs = require("fs");
+  const [fa, fb] = process.argv.slice(1);
+  const [a, b] = [fa, fb].map(f => fs.readFileSync(f));
+  if (a.length !== b.length) { console.log("-1 -1 -1"); process.exit(0); }
+  const bpp = a.readUInt16LE(28), w = a.readInt32LE(18), h = Math.abs(a.readInt32LE(22));
+  const off = a.readUInt32LE(10), passo = bpp / 8;
+  const linha = Math.floor((bpp * w + 31) / 32) * 4;
+  // BMP positivo é bottom-up; o centro e a janela são simétricos, mas o
+  // cálculo de "perto do centro" é em y de leitura — a distância ao centro
+  // não muda com a orientação das linhas.
+  const cx = Math.floor(w / 2), cy = Math.floor(h / 2);
+  const mw = Math.floor(w * 0.1), mh = Math.floor(h * 0.1);
+  let total = 0, miolo = 0, centro = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = off + y * linha + x * passo;
+      const d = Math.abs(a[i]-b[i]) + Math.abs(a[i+1]-b[i+1]) + Math.abs(a[i+2]-b[i+2]);
+      if (d === 0) continue;
+      total++;
+      if (Math.abs(x - cx) <= mw / 2 && Math.abs(y - cy) <= mh / 2) miolo++;
+      if (Math.abs(y - cy) <= h * 0.12) centro++;
+    }
+  }
+  console.log(`${total} ${miolo} ${centro}`);
+' "$TMP/banda.bmp" "$TMP/banda-sem.bmp")
+read -r total miolo centro <<<"$m"
+if [ "$total" -lt 500 ]; then
+  falha "varredura: só $total px diferentes — a banda não desenhou"
+elif [ "$centro" -lt 100 ]; then
+  falha "varredura: nenhuma diferença perto do centro ($centro px) — a banda não passou pelo centro no quadro 163"
+elif [ "$miolo" -ne 0 ]; then
+  falha "varredura: $miolo px mudaram no miolo do cartão — o efeito está POR CIMA da interface"
+else
+  ok "varredura atrás da interface: $total px no fundo, 0 px no miolo do cartão"
+fi
+
+# ── 7. o rastro aparece quando há comando ───────────────────
 GIOCHI_EFEITOS_SO=rastro SDL_VIDEODRIVER=dummy "$BIN" --tamanho "$TAMANHO" \
   ${ROTACAO:+--rotacao "$ROTACAO"} --demo --idioma en --teclas right,right \
   --dump-frame "$TMP/rastro.bmp" >/dev/null 2>&1
@@ -222,7 +286,7 @@ else
   ok "rastro: $n pixels depois de dois comandos"
 fi
 
-# ── 7. telemetria não dispara rajada ────────────────────────
+# ── 8. telemetria não dispara rajada ────────────────────────
 # Bateria, temperatura e "controle conectado" também mudam o estado. Se a
 # rajada reagisse a eles, o rastro apareceria sozinho e o efeito perderia o
 # significado — medido antes desta guarda: 20 chamadas num quadro sem tecla.

@@ -1,7 +1,7 @@
 # AGENTS.md — Giochi app
 
 > Handoff técnico deste repositório. Leia antes de continuar o trabalho.
-> Atualizado em: 26/11/2026.
+> Atualizado em: 20/12/2026.
 >
 > **Este arquivo é o resumo.** Em 26/11/2026 ele passou de 2.169 linhas para o
 > que está aqui, e o texto completo — com as medições, o porquê de cada decisão
@@ -23,16 +23,17 @@
 | --- | --- |
 | apps em `app/apps.json` | **7**: `launcher` (imagem, tema — com 2 temas internos) , `launcher-star-dust` (imagem, tema, prova byte a byte) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
 | `validate-app.mjs --all` | **7 válidos** (nenhum em scaffold) |
-| `tests/run-all.mjs` | **290/290** JS |
-| `compilar-launcher.sh --testes` | **419** Rust (217 ui-sdl + 202 core) |
-| Star Dust | **212** Rust |
+| `tests/run-all.mjs` | **291/291** JS |
+| `compilar-launcher.sh --testes` | **428** Rust (226 ui-sdl + 202 core) |
+| Star Dust | **221** Rust |
 | `compilar-musica.sh --testes` | **196** Rust (142 núcleo sem SDL + 54 binário) |
 | `compilar-loja.sh --testes` | **147** Rust (100 núcleo + 47 interface) |
-| `testar-apps-pc.sh` | **201** Python (58 forge + 34 store + **109 painel**) |
+| `testar-apps-pc.sh` | **226** Python (58 forge + 52 store + **116 painel**) |
 | apps no catálogo do aparelho | **4** — 3 jogos (`/user/games`) + `musica` (`/opt/giochi/apps`), detectados do disco (§8) — **mais um cartão por port do PortMaster** (§6.11) |
 | `/user` no X55 (p3) | **115 GiB desde a imagem `main-64b7d0d6`** (01/12/2026) — partição e filesystem com o mesmo tamanho, medido; antes eram 702 MiB de exFAT numa partição de 115 GiB (§17 pedido 7) |
 | idiomas da interface | **10** (os do site), padrão **inglês**, escolhidos na primeira abertura e em Config › Aparência (§6.10) |
 | ports do PortMaster | **listados na aba Apps** desde 26/11/2026 (§6.11): `/user/ports` → cartão em `/user/apps`, lançado por `giochi-ports --rodar`; a **loja** tem cartão próprio (`portmaster`, `--liberar-drm`) |
+| emuladores da loja | **7** no `giochi-store emuladores` (20/12/2026, §9): RetroArch 1.22.2 r4, PPSSPP 2.0.1, N64 (`parallel_n64_gles`), NDS (melonDS), NES (FCEUmm), GBA (mGBA) e Mega Drive (Genesis Plus GX) — baixados com sha256 e instalados em `/user` por `aparelho.sh emulador`; viram **cartões com ícone na aba Apps** pelo launcher (`emuladores.rs`, §9), e o tutorial pronto para o OS está em [`docs/tutorial-emuladores.md`](docs/tutorial-emuladores.md) |
 
 O que roda no aparelho é **o launcher** e os apps que ele detecta. Até
 15/11/2026 o catálogo saía vazio por construção e a aba Apps desenhava **oito
@@ -57,9 +58,11 @@ nenhum passo manual.
 | consumo do `/run/giochi/launcher-parado` | §6.8 |
 | RSS e draws por quadro, medidos no aparelho | [`docs/desempenho.md`](docs/desempenho.md) |
 | ports do PortMaster | [`docs/portmaster.md`](docs/portmaster.md) |
+| emuladores de terceiro na loja (RetroArch, PPSSPP, cores) | §9 e [`docs/pc.md`](docs/pc.md) |
 | RetroArch — por que não roda, e o que falta | [`docs/retroarch.md`](docs/retroarch.md) |
 | pyglet e arcade — medido no console | [`docs/pyglet.md`](docs/pyglet.md) |
 | idiomas | [`docs/idiomas.md`](docs/idiomas.md) |
+| emuladores (instalar, cartões/ícones, tutorial para o OS) | §9 e [`docs/tutorial-emuladores.md`](docs/tutorial-emuladores.md) |
 
 ## 1.0 O Giochi é um sistema de **console portátil** — regra do dono, 01/12/2026
 
@@ -343,10 +346,10 @@ Detalhe de cada campo e o motivo:
 node scripts/validate-app.mjs --all         # valida todos
 node scripts/validate-app.mjs app/pc/loja      # valida um
 node tests/run-all.mjs                      # 281 testes JS (lista vem de readdir)
-bash scripts/testar-apps-pc.sh              # 201 testes Python (forge + store + painel)
+bash scripts/testar-apps-pc.sh              # 226 testes Python (forge + store + painel)
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
-bash scripts/compilar-launcher.sh --testes  # 419 testes
+bash scripts/compilar-launcher.sh --testes  # 428 testes
 bash scripts/compilar-loja.sh --testes      # 147 testes
 bash scripts/compilar-musica.sh --testes    # 196 testes (142 núcleo + 54 binário)
 bash scripts/compilar-musica.sh --clippy    # -D warnings nos dois crates
@@ -382,6 +385,9 @@ ssh root@10.55.0.2 'SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software \
 # ports do PortMaster (§6.11) — no PC, sem aparelho
 GIOCHI_PORTS=/tmp/p/ports GIOCHI_APPS=/tmp/p/apps \
   ./app/device/launcher/target/debug/giochi-launcher --sincronizar-ports
+GIOCHI_RETROARCH_DIR=/tmp/e/retroarch GIOCHI_PSP_DIR=/tmp/e/ppsspp \
+  GIOCHI_APPS=/tmp/e/apps \
+  ./app/device/launcher/target/debug/giochi-launcher --sincronizar-emuladores
 
 # pedido para outro repo: corpo pronto → URL do `issues/new` (§1.1)
 node scripts/abrir-issue.mjs --lista
@@ -642,8 +648,25 @@ paisagem). O bump do `sdl2` 0.37 → **0.38** está no `Cargo.lock` e não exigi
 mudança de API no que o launcher usa.
 
 **O que este caminho não faz:** textura em perspectiva real (o quadrilátero são
-dois triângulos, mapeamento afim) e capa do pacote (`capa.png` exige a feature
-`image`, que é dependência de link nova e precisa de medição no aparelho).
+dois triângulos, mapeamento afim).
+
+**Capa do pacote e ícones (20/12/2026).** O `capa.png` (320×320) de cada pacote
+é desenhado: no carrossel 3D (textura no quadrilátero projetado,
+`Painter::quad_imagem`), no cartão 2D (à direita, texto à esquerda), nos
+ladrilhos da Biblioteca (à esquerda, texto à direita), como ícone na aba Apps
+(substitui o monograma) e no overlay de detalhe. A detecção
+(`catalogo.rs::capa_em`) guarda o caminho em `Game::capa`/`App::capa` só quando
+o arquivo existe; sem capa (ou `--demo`, ou build sem a feature) o desenho cai
+na arte gerada de antes — **byte a byte**. `SDL2_image` é dependência de link
+nova, atrás da feature `imagem` (padrão junto com `texto`; `--no-default-features`
+continua linkando só `libSDL2`): o `bin/` aarch64 linka
+`libSDL2_image-2.0.so.0`, que a imagem do X55 já traz (o app `musica` também
+depende dela). **Medido no X55 em 20/12/2026** (imagem `main-d78628bf`):
+captura `kmsdrm` contra referência do PC com o mesmo catálogo e as capas
+copiadas por `aparelho.sh verificar` deu **100,0 %** (tolerância 12), e as
+telas 2D/3D/Biblioteca/Apps deram 99,8–100,0 %; `scripts/verificar-capas.mjs`
+roda no CI e reprova se a capa não aparecer. A textura continua com mapeamento
+afim (dois triângulos): um giro forte a distorce como já distorcia a cor.
 
 **Medido no X55 em 13/12/2026, depois da correção do `opengles2` (§6.12)** —
 antes disso os números não valiam, porque a GPU falhava a cada apresentação:
@@ -963,6 +986,18 @@ nunca ao contrário). A cor não muda entre os temas de propósito: é o que tor
 `star-dust --sem-efeitos` **idêntico byte a byte** ao tema de produção — a prova
 do §7. `--tema <id>` abre um tema sem gravar, como o `--idioma`.
 
+**A camada é fundo** (decisão do dono, 20/12/2026): `App::render` chama
+`Efeitos::desenhar` depois do `clear(theme::bg())` e **antes** das views, na
+ordem fundo azul → efeitos de poeira → varredura horizontal (a banda de ponta a
+ponta que desce a cada 10 s) → caixas, cartões 3D e textos. Antes ela era
+desenhada depois das views e a banda passava por cima do texto e dos cartões. O
+halo do foco é a única exceção: fica depois das views porque lê `layout.hits`
+publicado por elas, e as faixas são por fora do retângulo focado — não cobrem a
+caixa nem o texto. O teste está em `scripts/verificar-star-dust.sh` e no CI do
+launcher: com `GIOCHI_EFEITOS_SO=varredura --efeitos-quadros 162` (quadro 163, a
+banda cruza o centro) o miolo do quadro tem de ser idêntico ao de
+`--sem-efeitos`.
+
 `Tema::efeitos` é **do tema**, não uma chave à parte: duas chaves permitiriam a
 combinação que ninguém desenhou (efeitos sobre a paleta errada) e fariam o
 usuário procurar qual combinação é a boa. O risco de trazer a camada para o
@@ -1203,7 +1238,7 @@ três sistemas, ~14 KB, determinístico (`zip.mjs` escreve o ZIP à mão para n�
 gravar `mtime` de origem).
 
 ```bash
-bash scripts/testar-apps-pc.sh            # 140 testes
+bash scripts/testar-apps-pc.sh            # 226 testes
 node scripts/empacotar-pc.mjs             # .pyz + .sh + .cmd + SHA256SUMS
 app/pc/painel/bin/giochi-painel              # http://127.0.0.1:8710
 ```
@@ -1225,6 +1260,70 @@ que impede "autêntico" virar "comprado". A loja **não vê cartão** (checkout
 hospedado), **não se declara paga** e **não inventa código PIX**. Uma função
 decide a grade (`grade_para` + `mover`, com teste de propriedade) e o desenho e a
 navegação leem dela.
+
+### Emuladores de terceiro na loja — 20/12/2026
+
+O Giochi System suporta RetroArch (`giochi-retro`), PPSSPP (`giochi-psp`) e
+cores libretro (`giochi-ds` e o Core Downloader). Todos são de terceiros
+(GPL/MPL) e por isso moram em `/user`, não na imagem assinada. O que faltava era
+a **loja baixar e entregar**:
+
+| Peça | Onde | O que faz |
+| --- | --- | --- |
+| catálogo | `app/pc/store/src/giochi_store/emuladores.json` (viaja no `.pyz`) | 7 itens: `retroarch`, `ppsspp`, `n64`, `nds`, `nes`, `gba`, `megadrive`; cada um com URL https, sha256, tamanho, marcador e ferramenta do console |
+| download/conferência | `giochi_store.emuladores` | `baixar` confere **tamanho e sha256**, grava o `.sha256` ao lado e recusa cache/arquivo local que não bate; `extrair` valida o tar/zip antes de escrever, preserva o bit de execução e exige que o marcador seja **ELF64 aarch64** |
+| CLI | `giochi-store emuladores` | `--listar`, `--id <id> --destino <dir>` (pacote cru), `--id <id> --ponto <dir>` (extrai no layout de `/user`), `--arquivo <local>` (mesma conferência) |
+| aparelho | `scripts/aparelho.sh emuladores` / `emulador <id>` | baixa no PC, envia para `/user/.emuladores` e chama a ferramenta do sistema (`giochi-retro --instalar` / `giochi-psp --instalar`) ou extrai o core em `/user/retroarch/cores`; checa `/user` montado, dependência (`retroarch`) e espaço antes |
+| painel | `GET /api/emuladores`, `POST /api/console/emuladores` | lista o catálogo com o estado lido dos marcadores em `/user` (`None` quando o console não respondeu ≠ ausente) e instala no clique |
+
+Os artefatos estão publicados na release `emuladores-1` do GIOCHI-APP (o
+`docs/retroarch.md` do sistema delega a URL estável ao app). O RetroArch é o
+**r4** (`video_driver = glcore`, URL do buildbot e diretórios em `/user`), porque
+o r2 publicado na release do sistema ainda traz `video_driver = kms`, nome que
+não existe; o app instala por `giochi-retro --instalar` (que mapeia o controle)
+e depois `giochi-retro --cores`. PPSSPP é o 2.0.1 r1 e o N64 é o
+`parallel_n64_gles` r1 — os dois builds do `GIOCHI-SYSTEM` que ainda não tinham
+release própria. Os cores vêm de snapshots do buildbot com sha256 fixo.
+
+Medido no X55 em 20/12/2026: `aparelho.sh emulador retroarch`, `ppsspp`, `n64`,
+`nds`, `gba` instalaram baixando da release (hash conferido), e
+`giochi-retro --status`, `giochi-psp --status` e `giochi-ds --status` fecharam em
+`estado: pronto`/`ok` com o controle mapeado.
+
+### Do `/user` para a aba Apps: cartão e ícone — 20/12/2026
+
+Instalar emulador em `/user/retroarch` ou `/user/ppsspp` não o coloca em
+`/user/apps`, onde o launcher varre os cartões — por isso ele existia no disco e
+não aparecia na interface. `app/device/launcher/crates/ui-sdl/src/emuladores.rs`
+(compartilhado com o Star Dust por `#[path]`) materializa os cartões antes da
+detecção, na abertura e na revisão de 2 s, igual ao `portmaster.rs`:
+`/user/apps/<id>/metadata.json` (`kind: app`, `category: Emulador`,
+`entrypoint: bin/<id>`, crédito e licença), script executável, `capa.png` 320×320
+embutido (`include_bytes!` de `assets/emuladores/`, desenhado por
+`scripts/gerar-capas-emuladores.mjs`) e marca `.giochi-emulador`; a poda apaga
+o cartão quando o emulador sai de `/user`. `/user/retroarch`, `/user/retroarch/bin`,
+`/user/retroarch/cores` e `/user/ppsspp` + `/ppsspp/bin` entraram em
+`catalogo::raizes_para_assinatura`, então instalar/remover com o launcher aberto
+dispara a revisão sem reiniciar. `--sincronizar-emuladores` roda o mesmo sem abrir
+a interface.
+
+Os scripts dos cartões acertam o que o pacote sozinho não acerta:
+RetroArch/cores usam overlay `gl` + `gl_sdl` (`emulador.cfg`), porque o `glcore`
+do pacote não gira no X55; PPSSPP aplica `InternalScreenRotation` a partir de
+`/etc/giochi/rotacao`, faz `cd` para `/user/ppsspp`, carrega SDL3 de `lib/` e
+`giochi-psp --controle`/`giochi-retro --controle` reaplicam o mapa antes de abrir.
+
+Medido no X55 em 20/12/2026: 7 cartões (`retroarch`, `ppsspp`, `n64`, `nds`,
+`nes`, `gba`, `megadrive`) criados pelo launcher novo, com `capa.png` idêntico ao
+asset; a captura da aba Apps no aparelho comparada com a referência do PC (mesmo
+catálogo) deu **100,0 %** (tolerância 12); `scripts/verificar-capas.mjs` agora
+cobre também esse caso; os scripts dos cartões de RetroArch, core NES e PPSSPP
+foram executados no aparelho (8 s, 6 descritores de `/dev/dri`, `gl_sdl` e
+`KMSDRM: ... girado 270 graus` no log do RetroArch; PPSSPP em `kmsdrm` com
+`InternalScreenRotation = 2`).
+O tutorial pronto para a página de ajuda do Giochi OS está em
+[`docs/tutorial-emuladores.md`](docs/tutorial-emuladores.md) (Markdown compatível
+com `scripts/lib/markdown.mjs` do OS).
 
 Completo: [`docs/historico/pc-e-pacote.md`](docs/historico/pc-e-pacote.md),
 [`docs/pc.md`](docs/pc.md), [`docs/loja.md`](docs/loja.md).
@@ -1675,7 +1774,8 @@ raiz, então o registro não viaja para a imagem (conferido com a função deles
 | `/user` de 702 MiB num cartão de 116 GiB (R35S) | **atendido no sistema** — [`GIOCHI-SYSTEM#19`](https://github.com/xtrempkch-droid/GIOCHI-SYSTEM/issues/19), fechada em 03/12/2026 (commit `18394db`): os três nomes entraram na whitelist (`.config`, `.giochi`, `home`), e a correção fechou **mais dois** defeitos que a issue não apontava — o retorno antecipado calado (`_kernel_velho`) e o `partx` que só existia no X55/X35H. **Falta a imagem**: o último artefato publicado é anterior ao commit (`v0.1.5.7`, 02/12 13:40), então a prova no cartão continua sendo a minha, feita à mão (702.0M → **115.2G**) |
 | **bibliotecas que os ports esperam do sistema** | **falta `libopenal.so.1` e `libsqlite3.so.0`**. Medido com `ldd` no `supertuxkart` em 02/12/2026: `libopenal` existe no runtime `qt6-eglfs-6.6.3.squashfs` (montável agora), `libsqlite3` **não existe em lugar nenhum** — nem na imagem, nem nos 51 runtimes. Com o `qt6` no `LD_LIBRARY_PATH` o port passa do `openal` e para no `sqlite3`: cada biblioteca ausente é uma rodada, e o conjunto é o pedido (`docs/portmaster.md` §7.9) |
 | **pyglet / arcade** (jogos Python com janela) | **não abrem** — medido no X55: `import pyglet` funciona (2.1.19, Python puro, `python3` 3.12.9 na imagem), mas criar janela dá `ImportError: Library "GL" not found`. O pyglet 2.1.19 não tem backend KMSDRM **nem** caminho de link GL por EGL (`pyglet/gl/lib.py` escolhe `lib_glx` por plataforma, sem ramo EGL, e `pyglet/gl/lib_egl.py` não existe) — são **duas** peças, não uma. O `pygame` (SDL2/KMSDRM) **não** sofre disso. O launcher roda entrypoint Python normalmente (medido). O importador do painel separa "falta python3" de "falta janela" (`docs/pyglet.md`) |
-| **RetroArch** (família libretro do PortMaster) | **funciona**, e sem configurar nada — medido em 02/12/2026 na imagem `main-32767e1`: o runtime vem do tarball `runtime-retroarch-1.22.2` **`-r2`** (6,4 MB, sha256 `54708bd4…` conferido) extraído em `/user/retroarch`, e o dispatcher `/usr/bin/retroarch` aplica `--appendconfig retroarch.cfg` (`input_driver = "sdl2"`, `input_joypad_driver = "sdl2"`, `video_driver = "kms"`). `retroarch --menu` → pid vivo com **6 descritores de `/dev/dri`**, **0** erros. O driver de vídeo chama-se **`kms`**, não `kmsdrm`. Detalhe: [`docs/retroarch.md`](docs/retroarch.md) |
+| **RetroArch** (família libretro do PortMaster) | **funciona**, e a loja baixa e instala (20/12/2026): o pacote atual é o **r4** (`retroarch-1.22.2-aarch64-r4.tar.gz`, sha256 `889ac8b5…`, release `emuladores-1`), que traz `video_driver = "glcore"`, `core_updater_buildbot_url`, `libretro_directory = "/user/retroarch/cores"` e `menu_driver = "rgui"`. O r2 publicado na release do sistema ainda dizia `video_driver = "kms"`, nome que não existe — foi por isso que o app publicou o r4. `aparelho.sh emulador retroarch` baixa, confere o sha256, roda `giochi-retro --instalar` (que escreve o mapa do controle) e `--cores`; medido no X55 em 20/12/2026: `giochi-retro --status` = `estado: pronto`. Detalhe: [`docs/retroarch.md`](docs/retroarch.md), [`docs/pc.md`](docs/pc.md) |
+| **emuladores de terceiro na loja** (RetroArch, PPSSPP, N64, NDS, NES, GBA, Mega Drive) | **feito** (20/12/2026): `giochi_store/emuladores.json` + `giochi-store emuladores` (baixa com tamanho+sha256, extrai no layout de `/user` ou deixa o pacote cru) + `aparelho.sh emuladores|emulador <id>` (envia pela partição de dados e chama `giochi-retro --instalar`/`giochi-psp --instalar`/`giochi-ds --instalar` no console) + painel (`GET /api/emuladores`, `POST /api/console/emuladores`). PPSSPP 2.0.1 e `parallel_n64_gles` foram publicados na release `emuladores-1` do GIOCHI-APP porque o GIOCHI-SYSTEM ainda não tinha release para eles. Medido no X55 em 20/12/2026: retroarch, ppsspp, n64, nds e gba instalados e status pronto |
 | teclado de senha em outros alfabetos | **não existe** — `KEYBOARD` é ABNT fixo (dígitos, `ç`, duas camadas), sem cirílico/árabe (§6.10, `docs/idiomas.md`) |
 | app `launcher-teste` (o mesmo desenho sobre a GIOCHI-ENGINE) | **removido** em 02/12/2026 — não compilava há semanas (`portmaster` não declarado no crate e `breadcrumbs` com aridade diferente) e era `scaffold`: o binário não ia para a imagem e nenhum teste o cobria. O Star Dust herdou a camada de efeitos; as medições de 100 % pixel a pixel ficam em `docs/historico/` |
 | `bash -n` no `build-device.sh` | fica no **Giochi System**, outro repositório |

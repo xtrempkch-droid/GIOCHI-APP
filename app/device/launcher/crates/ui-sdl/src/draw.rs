@@ -15,19 +15,23 @@
 //! aproximado por faixas de 4 px. Com 4 px de altura a diferença é invisível e
 //! o custo é baixo (~80 chamadas por cartão).
 
-#[cfg(feature = "texto")]
+#[cfg(any(feature = "texto", feature = "imagem"))]
 use std::collections::HashMap;
 
 use sdl2::pixels::{Color, PixelFormatEnum};
 use sdl2::rect::{FPoint, Rect};
 use sdl2::render::{BlendMode, Vertex, VertexIndices, WindowCanvas};
 use sdl2::surface::Surface;
-#[cfg(feature = "texto")]
+#[cfg(any(feature = "texto", feature = "imagem"))]
 use sdl2::render::TextureCreator;
+#[cfg(feature = "imagem")]
+use sdl2::image::LoadTexture;
+#[cfg(feature = "imagem")]
+use sdl2::render::Texture;
 #[cfg(feature = "texto")]
 use sdl2::ttf::{Font, Sdl2TtfContext};
 use sdl2::video::Window;
-#[cfg(feature = "texto")]
+#[cfg(any(feature = "texto", feature = "imagem"))]
 use sdl2::video::WindowContext;
 
 use crate::icons::{self, Prim};
@@ -380,8 +384,16 @@ pub struct Painter {
     pub chamadas: u64,
     /// Guardado porque `Texture` empresta do `TextureCreator`. Criar um por
     /// texto obrigaria a manter os dois vivos ao mesmo tempo dentro da função.
-    #[cfg(feature = "texto")]
+    #[cfg(any(feature = "texto", feature = "imagem"))]
     creator: TextureCreator<WindowContext>,
+    /// Texturas de capa já carregadas, por caminho.
+    ///
+    /// `Some(None)` é "tentei e não deu" — o cache guarda a falha para não
+    /// tentar abrir o PNG de novo a cada quadro. Depender de `unsafe_textures`
+    /// (feature do `sdl2`) é o que permite guardar a `Texture` ao lado do
+    /// `TextureCreator`: as duas são filhas do mesmo canvas e morrem com ele.
+    #[cfg(feature = "imagem")]
+    texturas: HashMap<String, Option<Texture>>,
     #[cfg(feature = "texto")]
     ttf: Option<&'static Sdl2TtfContext>,
     /// Fonte por tamanho. Guardadas sem empréstimo do `Painter`, por isso
@@ -487,8 +499,24 @@ impl Painter {
             info.max_texture_height
         );
 
-        #[cfg(feature = "texto")]
+        #[cfg(any(feature = "texto", feature = "imagem"))]
         let creator = canvas.texture_creator();
+
+        // `SDL2_image`: inicializa uma vez, como o TTF. Se a biblioteca não
+        // decodificar PNG, as capas caem na arte gerada — não é erro fatal.
+        #[cfg(feature = "imagem")]
+        {
+            use std::sync::Once;
+            static IMAGEM: Once = Once::new();
+            IMAGEM.call_once(|| {
+                match sdl2::image::init(sdl2::image::InitFlag::PNG | sdl2::image::InitFlag::JPG) {
+                    Ok(ctx) => std::mem::forget(ctx),
+                    Err(e) => eprintln!(
+                        "aviso: SDL2_image indisponível ({e}); as capas não serão desenhadas"
+                    ),
+                }
+            });
+        }
 
         #[cfg(feature = "texto")]
         {
@@ -553,6 +581,8 @@ impl Painter {
                 fontes,
                 cobertura: HashMap::new(),
                 fontes_reclamadas: std::collections::HashSet::new(),
+                #[cfg(feature = "imagem")]
+                texturas: HashMap::new(),
                 clip_stack: Vec::new(),
                 rot,
                 design: proj.design,
@@ -565,6 +595,10 @@ impl Painter {
             Ok(Self {
                 canvas,
                 chamadas: 0,
+                #[cfg(feature = "imagem")]
+                creator,
+                #[cfg(feature = "imagem")]
+                texturas: HashMap::new(),
                 clip_stack: Vec::new(),
                 rot,
                 // Esquecido quando `design` entrou (layout adaptativo): o build
@@ -952,6 +986,132 @@ impl Painter {
         let _ = self
             .canvas
             .render_geometry(&vertices, None, VertexIndices::U16(&[0, 1, 2, 0, 2, 3]));
+    }
+
+    /// Quadrilátero com a **capa do pacote** como textura, em espaço de projeto.
+    ///
+    /// É o par texturizado de [`Self::quad`] para o carrossel 3D: os cantos vão
+    /// em TL, TR, BR, BL e os tex_coords percorrem `0..1` na mesma ordem, então
+    /// a imagem acompanha o trapézio da perspectiva. Devolve `false` quando não
+    /// há imagem (feature `imagem` desligada, arquivo ausente ou PNG inválido) —
+    /// quem chama cai na arte gerada.
+    pub fn quad_imagem(
+        &mut self,
+        cantos: [(f32, f32); 4],
+        caminho: &str,
+        cor: Color,
+    ) -> bool {
+        #[cfg(feature = "imagem")]
+        {
+            if !self.texturas.contains_key(caminho) {
+                self.carregar_textura(caminho);
+            }
+            if !matches!(self.texturas.get(caminho), Some(Some(_))) {
+                return false;
+            }
+            let c: Vec<(f32, f32)> = cantos
+                .iter()
+                .map(|(x, y)| self.map_point_f(*x, *y))
+                .collect();
+            let uv = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+            let vertices: Vec<Vertex> = c
+                .iter()
+                .zip(uv.iter())
+                .map(|((x, y), (u, v))| Vertex {
+                    position: FPoint::new(*x, *y),
+                    color: cor,
+                    tex_coord: FPoint::new(*u, *v),
+                })
+                .collect();
+            self.chamadas += 1;
+            let textura = self
+                .texturas
+                .get(caminho)
+                .and_then(|t| t.as_ref())
+                .expect("a existência foi conferida acima");
+            let r = self.canvas.render_geometry(
+                &vertices,
+                Some(textura),
+                VertexIndices::U16(&[0, 1, 2, 0, 2, 3]),
+            );
+            let _ = r;
+            true
+        }
+        #[cfg(not(feature = "imagem"))]
+        {
+            let _ = (cantos, caminho, cor);
+            false
+        }
+    }
+
+    /// Desenha a imagem em `caminho` dentro do retângulo de projeto.
+    ///
+    /// Devolve `true` quando a textura foi desenhada; `false` quando a imagem
+    /// não carrega (o chamador escolhe a arte gerada). A rotação usa a mesma
+    /// regra do texto: o destino fica no tamanho original, girado em torno do
+    /// centro do retângulo girado — passar o retângulo já rotacionado para
+    /// `copy_ex` comprimiria a imagem antes de girá-la.
+    pub fn imagem(&mut self, caminho: &str, x: i32, y: i32, w: i32, h: i32) -> bool {
+        #[cfg(feature = "imagem")]
+        {
+            if w <= 0 || h <= 0 {
+                return false;
+            }
+            if !self.texturas.contains_key(caminho) {
+                self.carregar_textura(caminho);
+            }
+            let Some(Some(textura)) = self.texturas.get(caminho) else {
+                return false;
+            };
+            let girado = rotate_rect(self.rot, self.design, x, y, w, h);
+            let (destino, angulo) = match self.rot {
+                Rotation::None => (
+                    Rect::new(girado.0, girado.1, girado.2 as u32, girado.3 as u32),
+                    0.0,
+                ),
+                Rotation::Cw90 | Rotation::Ccw90 => {
+                    let (cx, cy) = (girado.0 + girado.2 / 2, girado.1 + girado.3 / 2);
+                    let angulo = if self.rot == Rotation::Cw90 { 90.0 } else { 270.0 };
+                    (
+                        Rect::new(cx - w / 2, cy - h / 2, w as u32, h as u32),
+                        angulo,
+                    )
+                }
+            };
+            self.chamadas += 1;
+            let r = if angulo == 0.0 {
+                self.canvas.copy(textura, None, Some(destino))
+            } else {
+                self.canvas
+                    .copy_ex(textura, None, Some(destino), angulo, None, false, false)
+            };
+            let _ = r;
+            true
+        }
+        #[cfg(not(feature = "imagem"))]
+        {
+            let _ = (caminho, x, y, w, h);
+            false
+        }
+    }
+
+    /// Carrega e guarda a textura de `caminho`, ou guarda a falha uma vez.
+    ///
+    /// O `None` no cache evita repetir `IMG_LoadTexture` (e o aviso no log) a
+    /// cada quadro de um pacote com capa corrompida.
+    #[cfg(feature = "imagem")]
+    fn carregar_textura(&mut self, caminho: &str) {
+        let textura = match self.creator.load_texture(caminho) {
+            Ok(mut textura) => {
+                textura.set_blend_mode(BlendMode::Blend);
+                Some(textura)
+            }
+            Err(e) => {
+                eprintln!("aviso: capa não carregada ({e}) em {caminho}");
+                None
+            }
+        };
+        self.texturas.insert(caminho.to_string(), textura);
     }
 
     /// O mesmo mapeamento de `map_point`, em `f32`.

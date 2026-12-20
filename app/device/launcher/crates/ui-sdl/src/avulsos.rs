@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use giochi_launcher_core::idioma::Idioma;
 
-use crate::{backlight, catalogo, draw, input_evdev, portmaster, system, volume};
+use crate::{backlight, catalogo, draw, emuladores, input_evdev, portmaster, system, volume};
 
 /// `--catalogo-adicionar`: roda e sai.
 ///
@@ -328,6 +328,33 @@ pub(crate) fn sincronizar_ports(args: &[String]) -> Result<bool, String> {
                 portmaster::raiz_ports().display()
             ),
         }
+    Ok(true)
+}
+
+/// `--sincronizar-emuladores`: materializa os cartões e sai.
+///
+/// Mesmo motivo do `--sincronizar-ports`: conferir por SSH sem abrir a
+/// interface, que custa uma volta do `giochi-init`.
+pub(crate) fn sincronizar_emuladores(args: &[String]) -> Result<bool, String> {
+    if !args.iter().any(|a| a == "--sincronizar-emuladores") {
+        return Ok(false);
+    }
+    let relatorio = emuladores::sincronizar(
+        &emuladores::raiz_retroarch(),
+        &emuladores::raiz_psp(),
+        &portmaster::raiz_apps(),
+    );
+    for aviso in &relatorio.avisos {
+        println!("aviso: {aviso}");
+    }
+    match relatorio.resumo() {
+        Some(linha) => println!("{linha}"),
+        None => println!(
+            "emuladores: nada instalado em {} / {} — nada a sincronizar",
+            emuladores::raiz_retroarch().display(),
+            emuladores::raiz_psp().display()
+        ),
+    }
     Ok(true)
 }
 

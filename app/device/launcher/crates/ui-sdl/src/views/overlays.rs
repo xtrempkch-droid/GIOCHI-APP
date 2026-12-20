@@ -224,12 +224,33 @@ pub(crate) fn game_detail(p: &mut Painter, state: &State, layout: &mut Layout) {
     let base = theme::game_base(game.id);
     p.vgradient_round_rect(x, y, w, hero_h, r_painel, base, theme::mix(base, theme::BLACK, 0.4));
 
-    let letter = game.title.chars().next().unwrap_or('?').to_string();
-    let letter_px = ((hero_h as f32) * 0.52).max(24.0) as u16;
-    p.text_right(x + w - borda, y + m.e(4).max(2), &letter, letter_px, theme::with_alpha(theme::WHITE, 18));
+    // Capa do pacote no canto direito do hero, quando existe. O texto e as
+    // estatísticas ganham a largura que sobra à esquerda dela — sem capa, o
+    // desenho é o de antes (letra d'água e largura cheia).
+    let capa_lado = if game.capa.is_some() {
+        (hero_h - m.e(20).max(8) * 2).min(m.e(180).max(60)).max(0)
+    } else {
+        0
+    };
+    let capa_x = x + w - borda - capa_lado;
+    let capa_y = y + (hero_h - capa_lado) / 2;
+    let desenhou_capa = game.capa.as_deref().is_some_and(|capa| {
+        capa_lado >= m.e(48).max(24) && p.imagem(capa, capa_x, capa_y, capa_lado, capa_lado)
+    });
 
+    if !desenhou_capa {
+        let letter = game.title.chars().next().unwrap_or('?').to_string();
+        let letter_px = ((hero_h as f32) * 0.52).max(24.0) as u16;
+        p.text_right(x + w - borda, y + m.e(4).max(2), &letter, letter_px, theme::with_alpha(theme::WHITE, 18));
+    }
+
+    let largura_titulo = if desenhou_capa {
+        (capa_x - m.e(12).max(6) - (x + borda)).max(80)
+    } else {
+        w - borda * 2
+    };
     p.text_left(x + borda, y + m.e(22).max(10), &game.category.to_uppercase(), theme::F_TINY, accent);
-    let titulo = truncate(&game.title, w - borda * 2, &mut |s| p.text_size(s, theme::F_HERO).0);
+    let titulo = truncate(&game.title, largura_titulo, &mut |s| p.text_size(s, theme::F_HERO).0);
     p.text_left(x + borda, y + m.e(42).max(20), &titulo, theme::F_HERO, theme::WHITE);
 
     // Estatísticas.
@@ -248,7 +269,12 @@ pub(crate) fn game_detail(p: &mut Painter, state: &State, layout: &mut Layout) {
     ];
     // As estatísticas se distribuem na largura útil em vez de andarem 150 px
     // fixos: em 640×480 a quarta coluna caía fora do painel.
-    let coluna = (w - borda * 2) / stats.len() as i32;
+    let largura_stats = if desenhou_capa {
+        (capa_x - m.e(12).max(6) - (x + borda)).max(120)
+    } else {
+        w - borda * 2
+    };
+    let coluna = largura_stats / stats.len() as i32;
     let stats_y = y + hero_h - m.e(90).max(46);
     for (i, (label, value)) in stats.iter().enumerate() {
         let sx = x + borda + coluna * i as i32;

@@ -146,6 +146,8 @@ class Handler(BaseHTTPRequestHandler):
             elif url.path == "/api/pacotes":
                 origem = (query.get("origem") or [""])[0]
                 self._json(200, acoes.pacotes(origem))
+            elif url.path == "/api/emuladores":
+                self._json(200, {"emuladores": acoes.emuladores()})
             elif url.path == "/api/ficha":
                 pacote = (query.get("pacote") or [""])[0]
                 self._json(200, acoes.ficha(pacote))
@@ -201,6 +203,22 @@ class Handler(BaseHTTPRequestHandler):
                     ))
                 else:
                     self._json(200, acoes.portmaster_no_console(
+                        host=(dados.get("host") or None),
+                        senha=str(dados.get("senha", "")),
+                    ))
+            elif url.path == "/api/console/emuladores":
+                # Mesmo desenho do PortMaster: `apenas_estado` devolve o
+                # catálogo com o que já está em /user; sem ele, instala o `id`
+                # pedido (baixa, confere sha256, envia e chama a ferramenta do
+                # sistema no console).
+                if dados.get("apenas_estado"):
+                    self._json(200, acoes.emuladores_no_console(
+                        host=(dados.get("host") or None),
+                        senha=str(dados.get("senha", "")),
+                    ))
+                else:
+                    self._json(200, acoes.emulador_no_console(
+                        str(dados.get("id", "")),
                         host=(dados.get("host") or None),
                         senha=str(dados.get("senha", "")),
                     ))

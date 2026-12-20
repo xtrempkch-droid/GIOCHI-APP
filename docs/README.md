@@ -12,6 +12,7 @@
 - [Apps no cartão SD](cartao-sd.md) — o X55 roda o sistema do próprio cartão; a p3 (`/user`) é a partição de dados, como o app a lê e o que muda em exFAT.
 - [Programas de PC](pc.md) — a loja e o forge nos três sistemas: um `.pyz` determinístico, matriz Windows/Linux/macOS e o que ainda não foi executado.
 - [Loja e multi-lojas](loja.md) — o que funciona, o que não existe e a decisão de stack: `app/pc/loja` nativa, sem SPA, e o plano PC → aparelho.
+- [Tutorial dos emuladores](tutorial-emuladores.md) — fonte de ajuda pronta para a página do Giochi OS: como instalar RetroArch, PPSSPP e os cores pelo PC, os cartões com ícone na aba Apps, onde pôr ROMs, controles e problemas comuns.
 - [Relatório de alinhamento da loja](../relatorio-alinhamento-loja.md.md) — por que a issue #9 (Frontend Web) foi arquivada e qual é o plano alinhado em três etapas.
 - [Licenciamento](licenciamento.md) — o que pode ir na imagem, o que vai pela loja e o que pode ser vendido.
 - [Idiomas do launcher](idiomas.md) — os dez idiomas do site, a tela de boas-vindas da primeira abertura, a troca em Config › Aparência e a cadeia de fontes por escrita; o que **não** está pronto (shaping árabe) e por quê.

@@ -55,7 +55,7 @@ foram medidas em 01/12/2026 no X55, e o programa de PC avisa sobre a primeira:
 | Classe | Como se reconhece | O que acontece | Tem saída? |
 | --- | --- | --- | --- |
 | **Electron/Chromium** | `chrome-sandbox` + `icudtl.dat` + `resources/app.asar` | instala, cria cartão, e falha no loader: `libnspr4.so: cannot open` (20 bibliotecas ausentes) | **não** — o Chromium não desenha em KMS/DRM |
-| **RetroArch** (família libretro) | o port chama `retroarch -L …` | `retroarch: not found` | **sim** — falta um build KMSDRM (§17 pedido 10) |
+| **RetroArch** (família libretro) | o port chama `retroarch -L …` | `retroarch: not found` | **sim** — a loja baixa o runtime (`giochi-store emuladores` e `aparelho.sh emulador retroarch`); mora em `/user`, não na imagem |
 | **pyglet / arcade** (jogo Python com janela) | `import pyglet` / `import arcade` no código | `ImportError: Library "GL" not found` | **não hoje** — o pyglet não tem backend KMSDRM nem link GL por EGL ([pyglet.md](pyglet.md)) |
 
 O importador **detecta a assinatura do Electron** e devolve `electron: true` com
@@ -242,6 +242,133 @@ PortMaster já está declarado em
 e SHA-256 medidos; copie para `dist/pacotes/sideload.json`. O formato está em
 [portmaster.md](portmaster.md) §7.
 
+## Emuladores de terceiro: RetroArch, PPSSPP e cores (20/12/2026)
+
+O Giochi System suporta **RetroArch** (`giochi-retro`), **PPSSPP**
+(`giochi-psp`) e cores libretro (`giochi-ds` e o Core Downloader). São todos de
+terceiros (GPL/MPL), então não entram na imagem assinada: vivem em `/user`, que
+é a partição de dados que sobrevive a regravar o cartão. O que a loja faz é o
+que faltava — **baixar, conferir e entregar**.
+
+O catálogo é
+[`app/pc/store/src/giochi_store/emuladores.json`](../app/pc/store/src/giochi_store/emuladores.json)
+e viaja dentro do `.pyz` (`importlib.resources`, como os estáticos do painel).
+São sete itens:
+
+| id | o que é | licença | onde cai em `/user` |
+| --- | --- | --- | --- |
+| `retroarch` | RetroArch 1.22.2 r4 (KMSDRM) | GPL-3.0 | `/user/retroarch` |
+| `ppsspp` | PPSSPP 2.0.1 r1 (GLES2, SDL3 embutido) | GPL-2.0-or-later | `/user/ppsspp` |
+| `n64` | core `parallel_n64_gles` (GLES3) | GPL-2.0-or-later | `/user/retroarch/cores` |
+| `nds` | core melonDS | GPL-3.0-or-later | `/user/retroarch/cores` |
+| `nes` | core FCEUmm | GPL-2.0 | `/user/retroarch/cores` |
+| `gba` | core mGBA | MPL-2.0 | `/user/retroarch/cores` |
+| `megadrive` | core Genesis Plus GX | não comercial | `/user/retroarch/cores` |
+
+Cada item declara **URL https, tamanho e sha256 fixos**, o nome do arquivo, o
+formato (`tar`/`zip`), o marcador que prova a instalação (um ELF64 aarch64) e a
+ferramenta do console que sabe instalar. O `retroarch` é o **r4** — o r2
+publicado na release do sistema ainda traz `video_driver = "kms"`, nome que não
+existe, e o r4 foi construído depois com `glcore`, a URL do buildbot e os
+diretórios em `/user`. Os pacotes estão na release
+[`emuladores-1`](https://github.com/xtrempkch-droid/GIOCHI-APP/releases/tag/emuladores-1)
+do GIOCHI-APP, com `.sha256` ao lado de cada um.
+
+### Linha de comando
+
+```bash
+giochi-store emuladores --listar
+#   retroarch  RetroArch  6.2 MiB  GPL-3.0
+#   ppsspp     PPSSPP    21.8 MiB  GPL-2.0-or-later
+#   ...
+
+# pacote cru + .sha256 (para enviar ao console pelo aparelho.sh)
+giochi-store emuladores --id retroarch --destino /tmp/emu
+
+# extrair no layout de /user (cartão montado no PC; não instala o mapa do controle)
+giochi-store emuladores --id retroarch --ponto /media/$USER/GIOCHI_USER
+
+# usar o tarball do build irmão sem publicar antes (mesma conferência)
+giochi-store emuladores --id ppsspp --arquivo \
+  ../GIOCHI-SYSTEM/out/ppsspp/ppsspp-2.0.1-aarch64-r1.tar.gz --destino /tmp/emu
+```
+
+O download vai para o temporário **do próprio destino** (mesmo sistema de
+arquivos) e é substituído no fim; um arquivo pela metade com o nome certo é pior
+que ausente. No aparelho, o `aparelho.sh` envia o tarball para
+**`/user/.emuladores/`** (partição de dados, nunca `/tmp`, que é tmpfs de
+983 MB), onde a ferramenta do sistema o consome e apaga.
+
+`--arquivo` é uma porta de entrada local, não uma porta dos fundos: o arquivo
+passa pela mesma conferência de tamanho e sha256 do catálogo. Serve ao build do
+repositório irmão (que ainda não tem release própria para PPSSPP/N64) e aos
+testes sem rede.
+
+### No console, uma ferramenta do sistema instala
+
+```bash
+bash scripts/aparelho.sh emuladores        # catálogo + o que já está em /user
+bash scripts/aparelho.sh emulador retroarch
+bash scripts/aparelho.sh emulador ppsspp
+bash scripts/aparelho.sh emulador nds      # precisa do retroarch primeiro
+```
+
+O PC **não duplica** o que é do aparelho: quem instala o runtime é
+`giochi-retro --instalar` / `giochi-psp --instalar`, que também escrevem o mapa
+do controle no lugar certo (o índice do SDL, não o `jsN` do sysfs — §6.3), e o
+`giochi-retro --cores` completa a URL do Core Downloader. Os cores são
+extraídos em `/user/retroarch/cores` (o `melonDS` ainda chama
+`giochi-ds --instalar` para escrever as opções Top/Bottom e touch). Antes de
+enviar, o script confere `/user` montado (não grava no rootfs), a dependência
+(`retroarch`) e o espaço livre.
+
+O painel expõe o mesmo:
+
+| Rota | O que faz |
+| --- | --- |
+| `GET /api/emuladores` | catálogo do `.pyz` (sem tocar no console) |
+| `POST /api/console/emuladores` com `{"apenas_estado":true}` | catálogo + `instalado` lido dos marcadores em `/user`; **`null` quando o console não respondeu** (não medido ≠ ausente) |
+| `POST /api/console/emuladores` com `{"id":"retroarch"}` | chama `aparelho.sh emulador retroarch` (mesma implementação da CLI) |
+
+### O que foi medido no X55 — 20/12/2026
+
+`aparelho.sh emulador` para `retroarch`, `ppsspp`, `n64`, `nds` e `gba`, com o
+download real da release `emuladores-1` e hash conferido em todos:
+
+```text
+RetroArch:  giochi-retro --status → estado: pronto
+            (runtime 1.22.2, driver glcore, controle mapeado: joypad 1, A = SDL 0)
+PPSSPP:     giochi-psp --status → estado: pronto
+            (versão 2.0.1, assets 34, SDL3/SDL3_ttf em lib/, controle device 10)
+Nintendo DS: giochi-ds --status → core melonDS, tela Top/Bottom, touch Joystick
+N64:        /user/retroarch/cores/parallel_n64_gles_libretro.so (ELF64 aarch64)
+GBA:        /user/retroarch/cores/mgba_libretro.so (ELF64 aarch64)
+```
+
+O `aparelho.sh emuladores` lista `instalado`/`ausente` por id lendo os
+marcadores em `/user`.
+
+### No launcher: cartão com ícone na aba Apps (20/12/2026)
+
+Instalar um emulador em `/user/retroarch` ou `/user/ppsspp` não o coloca em
+`/user/apps`, que é onde o launcher varre os cartões. Por isso o launcher
+materializa os cartões sozinho antes da detecção:
+`app/device/launcher/crates/ui-sdl/src/emuladores.rs` (compartilhado com o Star
+Dust por `#[path]`) cria `/user/apps/<id>/` com `metadata.json` (`kind: "app"`,
+`category: "Emulador"`, `entrypoint: "bin/<id>"`, crédito e licença), o script
+executável, o `capa.png` 320×320 (embutido no binário a partir de
+`assets/emuladores/`, desenhado por `scripts/gerar-capas-emuladores.mjs`) e a
+marca `.giochi-emulador`. O cartão é podado quando o emulador sai de `/user`, e
+`/user/retroarch` + `/user/ppsspp` entraram na assinatura periódica do catálogo
+para o ícone aparecer em até 2 s sem reiniciar.
+
+Os cartões são `retroarch`, `ppsspp`, `n64`, `nds`, `nes`, `gba` e `megadrive`.
+O script do RetroArch/cores usa `gl` + `gl_sdl` (overlay `emulador.cfg` no
+cartão, porque o `glcore` do pacote não gira no X55); o do PPSSPP aplica
+`InternalScreenRotation` e abre de dentro de `/user/ppsspp`. O texto pronto
+para a página de ajuda do Giochi OS está em
+[`docs/tutorial-emuladores.md`](tutorial-emuladores.md).
+
 ## Espaço: a pergunta é sobre `/user`, não sobre `/`
 
 Desde 26/11/2026 `/user` é a **p3** (`GIOCHI_USER`), um device diferente do
@@ -337,6 +464,13 @@ Desde 01/12/2026 ele **envia** — e diz qual modo instala:
 
 Copiar sozinho não instala: o launcher procura diretórios em `/user/games` e
 quem extrai é o `extrair-pacote.sh`.
+
+Em **Console conectado** o painel também traz o bloco **Emuladores** (desde
+20/12/2026): lista os sete itens do catálogo com estado (`instalado` / `não
+instalado` / `estado não medido`) e instala no clique via
+`POST /api/console/emuladores` — o mesmo `aparelho.sh emulador` da CLI, sem uma
+segunda implementação. O PortMaster continua no bloco ao lado, pelo mesmo
+motivo: conteúdo de terceiro não vira `.giochi` assinado.
 
 **A mensagem antiga mentia, e foi medido em 01/12/2026:** ela dizia "o aparelho
 extrai no próximo boot". Não extrai — o `Giochi System` não tem serviço de init
@@ -471,7 +605,8 @@ app sem CI, e o sintoma é silêncio, não falha.
 | Afirmação | Como foi verificado |
 | --- | --- |
 | os três `.pyz` rodam | **executado**, Linux, `python3` 3.14 |
-| o painel serve página, estáticos e API | **executado**: `/`, `/app.js`, `/estilo.css`, `/itch-render.js`, `/api/aparelhos`, `/api/consoles` |
+| o painel serve página, estáticos e API | **executado**: `/`, `/app.js`, `/estilo.css`, `/itch-render.js`, `/api/aparelhos`, `/api/consoles`, `/api/emuladores` |
+| a loja baixa e instala emuladores de terceiro | **executado** em 20/12/2026: `aparelho.sh emulador` instalou RetroArch (r4), PPSSPP 2.0.1, N64, NDS e GBA no X55 a partir da release `emuladores-1`; `giochi-retro/psp/ds --status` = pronto |
 | o painel acha o console pelo cabo | **executado** em 01/12/2026: `/api/consoles` devolveu o X55 (`powkiddy-x55`, aarch64, 696 MiB livres) em 0,5 s |
 | o painel entra numa imagem **sem a chave** | **executado** em 01/12/2026: `authorized_keys` apagado → `/api/consoles` sem senha devolveu 0; com `X-Giochi-Senha` devolveu o X55 com `auth: senha`; `POST /api/console/preparar` instalou a chave e a chamada seguinte voltou com `auth: chave` |
 | o painel envia um jogo importado | **executado**: API key → coleção → `.giochi` → `/api/enviar` → extraído no aparelho e catálogo republicado |

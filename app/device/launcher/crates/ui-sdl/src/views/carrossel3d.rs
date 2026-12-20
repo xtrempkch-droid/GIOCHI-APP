@@ -40,6 +40,7 @@ use sdl2::rect::Rect;
 use crate::draw::Painter;
 use crate::theme;
 use crate::views::{self, GameLabel, Hit, Layout, Moldura};
+use sdl2::pixels::Color;
 
 /// Desenha a Home no modo 3D. Devolve `false` quando o modo é o de cartões —
 /// quem chama não precisa perguntar duas vezes.
@@ -96,6 +97,20 @@ pub fn home(p: &mut Painter, state: &State, layout: &mut Layout) -> bool {
         let cantos = cantos_f32(&cartao.cantos);
         p.quad(expandir(&cartao.cantos, expansao), [borda; 4]);
         p.quad(cantos, [topo, topo, fundo, fundo]);
+
+        // A capa do pacote vai sobre a face do cartão, quadrada e centrada (o
+        // cartão é mais largo que alto, então as laterais ficam com o gradiente
+        // do jogo). O vizinho transfere a profundidade para a textura pelo tom:
+        // o mesmo `escurecer` do gradiente, mais suave para a arte não sumir.
+        if let Some(capa) = game.capa.as_deref() {
+            let quad = quad_central(&cartao.cantos, 0.94);
+            let luz = if cartao.destaque {
+                255
+            } else {
+                (255.0 * (1.0 - escurecer * 0.55)).clamp(0.0, 255.0) as u8
+            };
+            let _ = p.quad_imagem(quad, capa, Color::RGB(luz, luz, luz));
+        }
 
         if cartao.destaque {
             let largura = (cantos[1].0 - cantos[0].0).abs();
@@ -172,6 +187,48 @@ fn cantos_f32(cantos: &[carrossel3d::Canto; 4]) -> [(f32, f32); 4] {
     ]
 }
 
+/// Retângulo quadrado centralizado dentro dos quatro cantos do cartão.
+///
+/// O cartão tem proporção própria (`MEIA_LARGURA`/`MEIA_ALTURA` ≈ 1,53) e a
+/// capa é quadrada: esticá-la na face inteira distorceria, e preencher por
+/// corte comê-la-ia nas bordas. Aqui os cantos da capa são interpolados
+/// bilinearmente a partir dos cantos projetados, com a largura em unidades do
+/// cartão escolhida para o lado **parecer** quadrado na tela — sob perspectiva
+/// a altura aparente muda, e a média das arestas é a aproximação que o
+/// carrossel já usa para `Cartao::largura`/`altura`.
+fn quad_central(cantos: &[carrossel3d::Canto; 4], margem: f32) -> [(f32, f32); 4] {
+    let largura = (((cantos[1].x - cantos[0].x) + (cantos[2].x - cantos[3].x)) / 2.0).abs();
+    let altura = (((cantos[3].y - cantos[0].y) + (cantos[2].y - cantos[1].y)) / 2.0).abs();
+    let margem = margem.clamp(0.1, 1.0);
+    let fracao_u = if largura > 0.0 {
+        ((altura / largura) * margem).clamp(0.05, 1.0)
+    } else {
+        1.0
+    };
+    let u0 = (1.0 - fracao_u) / 2.0;
+    let u1 = 1.0 - u0;
+    let v0 = (1.0 - margem) / 2.0;
+    let v1 = 1.0 - v0;
+    [
+        ponto_bilinear(cantos, u0, v0),
+        ponto_bilinear(cantos, u1, v0),
+        ponto_bilinear(cantos, u1, v1),
+        ponto_bilinear(cantos, u0, v1),
+    ]
+}
+
+/// Ponto `(u, v)` no quadrilátero TL, TR, BR, BL, por interpolação bilinear.
+fn ponto_bilinear(cantos: &[carrossel3d::Canto; 4], u: f32, v: f32) -> (f32, f32) {
+    let topo_x = cantos[0].x + (cantos[1].x - cantos[0].x) * u;
+    let topo_y = cantos[0].y + (cantos[1].y - cantos[0].y) * u;
+    let base_x = cantos[3].x + (cantos[2].x - cantos[3].x) * u;
+    let base_y = cantos[3].y + (cantos[2].y - cantos[3].y) * u;
+    (
+        topo_x + (base_x - topo_x) * v,
+        topo_y + (base_y - topo_y) * v,
+    )
+}
+
 /// Encolhe (ou cresce) o quadrilátero em torno do próprio centro.
 fn expandir(cantos: &[carrossel3d::Canto; 4], fator: f32) -> [(f32, f32); 4] {
     let cx = (cantos[0].x + cantos[1].x + cantos[2].x + cantos[3].x) / 4.0;
@@ -239,6 +296,44 @@ mod testes {
         let cx_depois = (maiores[0].0 + maiores[1].0) / 2.0;
         assert!((cx_antes - cx_depois).abs() < 0.01);
         assert!(maiores[1].0 > cantos[1].x, "não cresceu");
+    }
+
+    #[test]
+    fn o_quad_central_e_quadrado_e_fica_no_centro() {
+        // Cartão retangular sem perspectiva: 200×100 em (10,20). A capa tem de
+        // sair quadrada (lado 90 com margem 0.9) e centrada no cartão, senão a
+        // arte é esticada na horizontal — o defeito que este recorte evita.
+        let cantos = [
+            carrossel3d::Canto { x: 10.0, y: 20.0 },
+            carrossel3d::Canto { x: 210.0, y: 20.0 },
+            carrossel3d::Canto { x: 210.0, y: 120.0 },
+            carrossel3d::Canto { x: 10.0, y: 120.0 },
+        ];
+        let q = quad_central(&cantos, 0.9);
+        let largura = (q[1].0 - q[0].0).abs();
+        let altura = (q[2].1 - q[1].1).abs();
+        assert!((largura - altura).abs() < 0.01, "capa não quadrada: {largura}×{altura}");
+        assert!((largura - 90.0).abs() < 0.01, "lado inesperado: {largura}");
+        assert!(((q[0].0 + q[1].0) / 2.0 - 110.0).abs() < 0.01, "não está centrada em x");
+        assert!(((q[0].1 + q[3].1) / 2.0 - 70.0).abs() < 0.01, "não está centrada em y");
+    }
+
+    #[test]
+    fn o_quad_central_acompanha_os_cantos_em_perspectiva() {
+        // Quando a face é um trapézio, o centro da capa é a média dos quatro
+        // cantos do cartão — a interpolação bilinear preserva a posição.
+        let cantos = [
+            carrossel3d::Canto { x: 40.0, y: 30.0 },
+            carrossel3d::Canto { x: 160.0, y: 35.0 },
+            carrossel3d::Canto { x: 150.0, y: 140.0 },
+            carrossel3d::Canto { x: 50.0, y: 135.0 },
+        ];
+        let q = quad_central(&cantos, 0.9);
+        let cx: f32 = q.iter().map(|p| p.0).sum::<f32>() / 4.0;
+        let cy: f32 = q.iter().map(|p| p.1).sum::<f32>() / 4.0;
+        let ex = (cantos.iter().map(|c| c.x).sum::<f32>()) / 4.0;
+        let ey = (cantos.iter().map(|c| c.y).sum::<f32>()) / 4.0;
+        assert!((cx - ex).abs() < 0.01 && (cy - ey).abs() < 0.01, "centro fora do lugar");
     }
 
     #[test]

@@ -51,6 +51,7 @@ mod draw;
 // a inclui por `#[path]`, como faz com `views.rs` — a dependência vai do app
 // para o launcher, nunca ao contrário.
 mod efeitos;
+mod emuladores;
 mod energia;
 mod icons;
 mod input_evdev;
@@ -275,6 +276,10 @@ fn main() -> Result<(), String> {
         return Ok(());
     }
 
+    if avulsos::sincronizar_emuladores(&args)? {
+        return Ok(());
+    }
+
 
     let sdl = sdl2::init()?;
     let video = sdl.video()?;
@@ -362,6 +367,27 @@ fn main() -> Result<(), String> {
         }
         for aviso in &relatorio.avisos {
             eprintln!("ports: {aviso}");
+        }
+    }
+
+    // ── emuladores instalados em /user ──────────────────────
+    //
+    // RetroArch, PPSSPP e os cores moram em `/user/retroarch` e `/user/ppsspp`,
+    // fora de `/user/apps` — onde o launcher procura os cartões. Sem esta ponte
+    // o emulador fica instalado, funciona por SSH e não aparece em lugar nenhum
+    // na interface. Mesma regra dos ports: falha nunca impede a abertura; o
+    // pior caso é um cartão que não aparece e um `aviso:` dizendo por quê.
+    {
+        let relatorio = emuladores::sincronizar(
+            &emuladores::raiz_retroarch(),
+            &emuladores::raiz_psp(),
+            &portmaster::raiz_apps(),
+        );
+        if let Some(linha) = relatorio.resumo() {
+            eprintln!("{linha}");
+        }
+        for aviso in &relatorio.avisos {
+            eprintln!("emuladores: {aviso}");
         }
     }
 

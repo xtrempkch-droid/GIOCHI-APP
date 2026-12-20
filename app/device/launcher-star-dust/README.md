@@ -2,8 +2,9 @@
 
 O **launcher de produção com a camada de efeitos visuais** que nasceu no antigo
 banco de prova `launcher-teste` (removido em 02/12/2026). Mesma base, mesma
-navegação, mesmo catálogo, mesma integração com o sistema — e oito efeitos
-desenhados por cima das telas.
+navegação, mesmo catálogo, mesma integração com o sistema — e oito efeitos na
+camada de fundo (o halo do foco fica depois das views, em volta do item
+destacado).
 
 > **Desde 13/12/2026 (issue #11) o efeito também é um tema do launcher**
 > (`Tema::StarDust`, em Config › Aparência), e a camada mora em
@@ -17,7 +18,7 @@ cargo build --release
 SDL_VIDEODRIVER=dummy ./target/release/giochi-launcher-star-dust \
   --tamanho 640x480 --demo --dump-frame /tmp/star-dust.bmp
 
-bash scripts/verificar-star-dust.sh                    # as cinco provas
+bash scripts/verificar-star-dust.sh                    # as seis provas
 bash scripts/compilar-launcher-arm64.sh --app launcher-star-dust --instalar
 ```
 
@@ -50,7 +51,7 @@ app existir — então ela vem ligada.
 
 `--sem-efeitos` (ou `GIOCHI_EFEITOS=0`) desliga, e aí vale a propriedade que
 importa: **o quadro é idêntico byte a byte ao do launcher de produção**. É o que
-prova que o clone não regrediu nada ao receber a camada, e é uma das cinco
+prova que o clone não regrediu nada ao receber a camada, e é uma das seis
 verificações de `scripts/verificar-star-dust.sh`.
 
 ## O que mudou em relação ao launcher de produção

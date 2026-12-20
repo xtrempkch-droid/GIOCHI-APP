@@ -73,7 +73,7 @@ impl Tema {
         }
     }
 
-    /// Este tema desenha a camada de efeitos por cima da interface?
+    /// Este tema liga a camada de efeitos?
     ///
     /// É dado do tema, e não uma chave de configuração à parte: duas chaves
     /// ("paleta" e "efeitos") permitiriam a combinação que ninguém desenhou —

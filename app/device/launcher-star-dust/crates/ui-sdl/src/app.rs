@@ -953,6 +953,15 @@ impl App {
             eprintln!("ports: {linha}");
         }
 
+        let relatorio = crate::emuladores::sincronizar(
+            &crate::emuladores::raiz_retroarch(),
+            &crate::emuladores::raiz_psp(),
+            &crate::portmaster::raiz_apps(),
+        );
+        if let Some(linha) = relatorio.resumo() {
+            eprintln!("emuladores: {linha}");
+        }
+
         let c = match crate::catalogo::Catalogo::detectar_podado() {
             Ok(c) => c,
             Err(e) => {
@@ -1297,6 +1306,18 @@ impl App {
             }
         }
 
+        // A camada de efeitos é **fundo**: entra aqui, sobre o fundo azul e
+        // antes das views. A ordem pedida pelo dono é fundo azul → efeitos de
+        // poeira → varredura horizontal → caixas e textos; desenhada depois das
+        // views (como era), a banda de luz passava por cima do texto e dos
+        // cartões 3D.
+        //
+        // Só com a tela em uso: dormir apaga o backlight e mostra a lua — brasa
+        // subindo ali diria que o aparelho está acordado.
+        if self.efeitos.ativo() && self.state.screen == Screen::Running {
+            self.efeitos.desenhar(&mut self.painter, &self.state);
+        }
+
         self.layout = Layout::default();
 
         views::chrome_top(&mut self.painter, &self.state, &mut self.layout);
@@ -1338,15 +1359,13 @@ impl App {
             self.state.grade_apps = grade;
         }
 
-        // A camada de efeitos entra **depois** de tudo e antes do `present()`:
-        // ela é luz e textura por cima da tela pronta, e um efeito desenhado no
-        // meio das views seria coberto pelo painel seguinte.
-        //
-        // Só com a tela em uso: dormir apaga o backlight e mostra a lua — brasa
-        // subindo ali diria que o aparelho está acordado.
+        // O halo do foco é a única parte da camada que entra depois das views:
+        // ele lê `layout.hits`, o retângulo que a tela publicou ao desenhar. As
+        // faixas ficam por fora do retângulo focado — não cobrem a caixa nem o
+        // texto dela.
         if self.efeitos.ativo() && self.state.screen == Screen::Running {
             self.efeitos
-                .desenhar(&mut self.painter, &self.state, &self.layout);
+                .desenhar_halo(&mut self.painter, &self.state, &self.layout);
         }
 
         if !self.font_warned && self.painter.text_size("x", 12).0 == 0 {

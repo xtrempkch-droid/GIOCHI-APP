@@ -7,10 +7,11 @@
 #   bash scripts/compilar-launcher.sh --testes   # roda os testes do workspace
 #
 # Por que este script existe: o `sdl2-sys` precisa de `pkg-config` para achar
-# `sdl2` e, com a feature `ttf`, de `SDL2_ttf`. Sem elas o `rustc` compila e o
-# **link** falha (`unable to find library -lSDL2`). Em máquina sem root, dá para
-# extrair os `.deb` num prefixo local e apontar `PKG_CONFIG_PATH`/`LIBRARY_PATH`
-# para lá, sem instalar nada no sistema.
+# `sdl2`, com a feature `ttf` de `SDL2_ttf`, e com a feature `imagem` de
+# `SDL2_image` (que decodifica o `capa.png` das capas). Sem elas o `rustc`
+# compila e o **link** falha (`unable to find library -lSDL2`). Em máquina sem
+# root, dá para extrair os `.deb` num prefixo local e apontar
+# `PKG_CONFIG_PATH`/`LIBRARY_PATH` para lá, sem instalar nada no sistema.
 #
 # `LIBRARY_PATH` não basta para os testes: o crate compila com `rust-lld`
 # (`-fuse-ld=lld`), que **ignora** `LIBRARY_PATH` e só olha `-L`. Por isso o
@@ -42,6 +43,8 @@ BASE_URL="${GIOCHI_SDL2_DEB_URL:-https://archive.ubuntu.com/ubuntu/pool/universe
 SDL2_DEV_DEB="libsdl2/libsdl2-dev_2.32.10+dfsg-6_amd64.deb"
 SDL2_TTF_DEV_DEB="libsdl2-ttf/libsdl2-ttf-dev_2.24.0+dfsg-3_amd64.deb"
 SDL2_TTF_RUN_DEB="libsdl2-ttf/libsdl2-ttf-2.0-0_2.24.0+dfsg-3_amd64.deb"
+SDL2_IMAGE_DEV_DEB="libsdl2-image/libsdl2-image-dev_2.8.8+dfsg-2_amd64.deb"
+SDL2_IMAGE_RUN_DEB="libsdl2-image/libsdl2-image-2.0-0_2.8.8+dfsg-2_amd64.deb"
 
 log() { printf '\033[1m%s\033[0m\n' "$*"; }
 erro() { printf '\033[31merro:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -51,7 +54,8 @@ erro() { printf '\033[31merro:\033[0m %s\n' "$*" >&2; exit 1; }
 # dinâmico. O linker não precisa deles, então basta achar as versões.
 tem_sdl2() {
   pkg-config --modversion sdl2 >/dev/null 2>&1 &&
-    pkg-config --modversion SDL2_ttf >/dev/null 2>&1
+    pkg-config --modversion SDL2_ttf >/dev/null 2>&1 &&
+    pkg-config --modversion SDL2_image >/dev/null 2>&1
 }
 
 if ! command -v cargo >/dev/null; then
@@ -62,7 +66,7 @@ if ! tem_sdl2; then
   if command -v apt-get >/dev/null; then
     log "SDL2 de desenvolvimento ausente — extraindo pacotes em $PREFIXO"
     mkdir -p "$PREFIXO/debs"
-    for deb in "$SDL2_DEV_DEB" "$SDL2_TTF_DEV_DEB" "$SDL2_TTF_RUN_DEB"; do
+    for deb in "$SDL2_DEV_DEB" "$SDL2_TTF_DEV_DEB" "$SDL2_TTF_RUN_DEB" "$SDL2_IMAGE_DEV_DEB" "$SDL2_IMAGE_RUN_DEB"; do
       nome="$(basename "$deb")"
       if [ ! -f "$PREFIXO/debs/$nome" ]; then
         log "  baixando $nome"
@@ -122,7 +126,7 @@ fi
 # justamente esse o caso em que o bloco de extração não roda e o laço sobrava.
 LIBDIR_PREFIXO="$PREFIXO/usr/lib/x86_64-linux-gnu"
 if [ -d "$LIBDIR_PREFIXO" ]; then
-  for alvo in libSDL2 libSDL2_ttf; do
+  for alvo in libSDL2 libSDL2_ttf libSDL2_image; do
     [ -e "$LIBDIR_PREFIXO/$alvo.so" ] && continue
     # `$1` é o nome na saída do `ldconfig`; comparar com espaço à direita no
     # padrão nunca casava, e a reparação virava silenciosa — o mesmo defeito que

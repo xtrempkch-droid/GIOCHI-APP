@@ -26,6 +26,30 @@ O PortMaster é o caso concreto e está declarado, com URL e SHA-256 medidos, em
 `dist/pacotes/sideload.json` quando montar a pasta de pacotes. O formato e as
 recusas estão em [docs/portmaster.md](../../../docs/portmaster.md) §7.1.
 
+## Emuladores de terceiro
+
+O Giochi System suporta RetroArch (`giochi-retro`), PPSSPP (`giochi-psp`) e
+cores libretro (`giochi-ds` e o Core Downloader). São GPL/MPL e moram em
+`/user`, fora da imagem assinada. O catálogo viaja no `.pyz` em
+[`src/giochi_store/emuladores.json`](src/giochi_store/emuladores.json) e cada
+item tem URL https, tamanho, sha256, marcador ELF64 aarch64 e a ferramenta do
+console que instala:
+
+```bash
+giochi-store emuladores --listar
+giochi-store emuladores --id retroarch --destino /tmp/emu   # pacote cru + .sha256
+giochi-store emuladores --id retroarch --ponto /media/$USER/GIOCHI_USER  # extrai no layout de /user
+bash scripts/aparelho.sh emulador retroarch                 # instala no console por SSH
+bash scripts/aparelho.sh emuladores                         # catálogo + estado em /user
+```
+
+O download confere tamanho e sha256 antes de instalar; `--arquivo <local>`
+troca a URL por um pacote local e passa pela **mesma** conferência. Para o
+cartão (`--ponto`), a árvore é extraída em `/user`, mas o mapa do controle e as
+opções (como o `.opt` do melonDS) são escritos pelas ferramentas do aparelho
+(`giochi-retro --controle`, `giochi-psp --controle`, `giochi-ds --instalar`) —
+use o `aparelho.sh emulador` quando o console estiver acessível.
+
 ## itch.io como fonte
 
 `giochi_store.itch` lê a **biblioteca do usuário** no itch.io (`/my-games` e

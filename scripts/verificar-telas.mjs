@@ -151,9 +151,9 @@ function argumentos(argv) {
   // com `--tamanho 1280x720` renderizaria **sem giro**, e a tabela diria "cabem"
   // — a ferramenta medindo a intenção outra vez. O tamanho tem de ser o do
   // painel retrato: no X55 é 720x1280.
-  // O tema carrega a camada visual inteira: `star-dust` desenha por cima da
-  // interface e encosta nas bordas de propósito (scanlines, vinheta, borda
-  // pulsante). A margem continua na tabela, mas não reprova — a régua do layout
+  // O tema carrega a camada visual inteira: `star-dust` desenha até as bordas
+  // de propósito (scanlines, vinheta, borda pulsante), atrás das caixas e dos
+  // textos. A margem continua na tabela, mas não reprova — a régua do layout
   // não descreve um desenho que cobre a tela por construção.
   // Carrossel 3D: os cartões laterais sangram para as bordas de propósito — o
   // carrossel continua fora da tela, como num cover-flow. A margem continua

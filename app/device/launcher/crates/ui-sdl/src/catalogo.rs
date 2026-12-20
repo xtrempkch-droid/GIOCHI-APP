@@ -213,6 +213,7 @@ impl Catalogo {
                 entrypoint: item.entrypoint,
                 tipo: item.tipo,
             };
+            let capa = capa_em(&alvo.dir);
             match item.tipo {
                 Tipo::Jogo => {
                     let id = catalogo.games.len() as u32;
@@ -224,19 +225,23 @@ impl Catalogo {
                         hours: 0.0,
                         last_played: "nunca".to_string(),
                         favorite: false,
+                        capa,
                     });
                     catalogo.alvos.push(alvo);
                 }
                 Tipo::App => {
-                    catalogo.apps.push(App::new(
-                        &alvo.slug,
-                        &item.titulo,
-                        // O ícone é do tema e a detecção não tem como adivinhar
-                        // um glifo por app; a aba desenha monograma quando o
-                        // nome não está na tabela (ver `views::apps`).
-                        "apps",
-                        &item.categoria,
-                    ));
+                    catalogo.apps.push(
+                        App::new(
+                            &alvo.slug,
+                            &item.titulo,
+                            // O ícone é do tema e a detecção não tem como adivinhar
+                            // um glifo por app; a aba desenha monograma quando o
+                            // nome não está na tabela (ver `views::apps`).
+                            "apps",
+                            &item.categoria,
+                        )
+                        .com_capa(capa),
+                    );
                     catalogo.alvos_apps.push(alvo);
                 }
             }
@@ -497,12 +502,20 @@ pub fn impressao() -> Impressao {
     impressao_de(&raizes_para_assinatura())
 }
 
-/// As raízes de conteúdo **mais** `/user/ports`.
+/// As raízes de conteúdo **mais** `/user/ports` e as raízes dos emuladores.
+///
+/// Os emuladores moram em `/user/retroarch` e `/user/ppsspp`; o cartão que os
+/// mostra na aba Apps é materializado em `/user/apps`. Observar também as
+/// raízes de origem é o que faz instalar ou remover um emulador com o launcher
+/// aberto disparar a revisão periódica (e o cartão aparecer/sumir na hora).
 fn raizes_para_assinatura() -> Vec<String> {
     let mut lista = raizes();
-    let ports = crate::portmaster::raiz_ports().to_string_lossy().into_owned();
-    if !lista.contains(&ports) {
-        lista.push(ports);
+    let mut extras = vec![crate::portmaster::raiz_ports().to_string_lossy().into_owned()];
+    extras.extend(crate::emuladores::raizes_de_origem());
+    for caminho in extras {
+        if !lista.contains(&caminho) {
+            lista.push(caminho);
+        }
     }
     lista
 }
@@ -664,6 +677,21 @@ fn ler_pacote(dir: &str) -> Result<Option<Detectado>, String> {
         tipo,
         do_disco: true,
     }))
+}
+
+/// Caminho da `capa.png` do pacote, se existir.
+///
+/// A capa não vem no `index.json`: ela mora ao lado do `metadata.json`, e o
+/// aparelho é quem sabe qual é o `dir` real (o do disco vence o do índice). Ler
+/// o arquivo aqui é o que separa "o pacote tem capa" de "path inventado": um
+/// caminho que não existe não pode chegar ao pintor como se fosse capa.
+fn capa_em(dir: &str) -> Option<String> {
+    let caminho = format!("{}/capa.png", dir.trim_end_matches('/'));
+    if std::path::Path::new(&caminho).is_file() {
+        Some(caminho)
+    } else {
+        None
+    }
 }
 
 /// Slug do pacote: `metadata.slug`, senão o nome da pasta.
@@ -1229,6 +1257,29 @@ mod tests {
         assert_eq!(achados[0].tipo, Tipo::App);
         assert!(achados[0].do_disco);
         assert_eq!(achados[0].titulo, "Título musica");
+        let _ = fs::remove_dir_all(&raiz);
+    }
+
+    #[test]
+    fn capa_do_pacote_vira_caminho_do_jogo_e_do_app() {
+        let raiz = temp("capa-pacote");
+        let jogo = plantar(&raiz, "jogo-com-capa", None, true);
+        fs::write(std::path::Path::new(&jogo).join("capa.png"), b"PNG").expect("capa jogo");
+        let app = plantar(&raiz, "app-com-capa", Some("app"), true);
+        fs::write(std::path::Path::new(&app).join("capa.png"), b"PNG").expect("capa app");
+        plantar(&raiz, "sem-capa", None, true);
+
+        let achados = varrer(&[raiz.to_string_lossy().into_owned()]);
+        let catalogo = Catalogo::dos_detectados(achados);
+        let jogo_achado = catalogo.games.iter().find(|g| g.title == "Título jogo-com-capa").unwrap();
+        let app_achado = catalogo.apps.iter().find(|a| a.id == "app-com-capa").unwrap();
+        let sem_achado = catalogo.games.iter().find(|g| g.title == "Título sem-capa").unwrap();
+
+        let capa_jogo = format!("{jogo}/capa.png");
+        let capa_app = format!("{app}/capa.png");
+        assert_eq!(jogo_achado.capa.as_deref(), Some(capa_jogo.as_str()));
+        assert_eq!(app_achado.capa.as_deref(), Some(capa_app.as_str()));
+        assert!(sem_achado.capa.is_none(), "pacote sem capa.png não pode ganhar caminho");
         let _ = fs::remove_dir_all(&raiz);
     }
 

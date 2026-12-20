@@ -8,9 +8,10 @@ nenhum foi escrito "por completude".
 
 | Ferramenta | Roda onde | Para quê |
 | --- | --- | --- |
-| `scripts/aparelho.sh` | PC | operação e diagnóstico do aparelho por SSH |
+| `scripts/aparelho.sh` | PC | operação e diagnóstico do aparelho por SSH (inclui `emulador <id>`) |
 | `scripts/verificar-frame.mjs` | PC | decide se o quadro renderizado é a UI ou lixo |
 | `scripts/verificar-telas.mjs` | PC | as 12 telas em 3 tamanhos: cabe? ocupa quanto? |
+| `scripts/verificar-capas.mjs` | PC | o `capa.png` do pacote aparece no carrossel e nos ícones? E os emuladores instalados viram cartões com a capa embutida na aba Apps? |
 | `scripts/verificar-mapa.mjs` | PC | um `buttons.map` contra os símbolos que o launcher entende |
 | `scripts/empacotar.mjs` | PC | pasta de app → `.giochi` assinado |
 | `scripts/verificar-pacote.mjs` | PC | estrutura + SHA-256 + Ed25519 de um pacote |
@@ -21,6 +22,7 @@ nenhum foi escrito "por completude".
 | `scripts/compilar-musica-arm64.sh` | PC | aarch64 do app de música; consome o cache do script do launcher |
 | `scripts/verificar-musica.mjs` | PC | determinismo, rotação e orçamento de desenho do app de música |
 | `scripts/gerar-capa-musica.mjs` | PC | regera o `capa.png` 320×320 do app de música |
+| `scripts/gerar-capas-emuladores.mjs` | PC | regera os sete ícones 320×320 dos cartões de emulador (`assets/emuladores/`, embutidos no launcher) |
 | `scripts/validate-app.mjs` | PC / CI | valida `apps.json`, `metadata.json`, `forge.json` |
 | `scripts/migrar-do-antecessor.sh` | PC | traz as fontes do repositório antecessor |
 
@@ -38,6 +40,8 @@ bash scripts/aparelho.sh input 15        # eventos crus de /dev/input por 15 s
 bash scripts/aparelho.sh capacidades     # códigos que cada dispositivo declara
 bash scripts/aparelho.sh opcoes          # qual rota e autenticação seriam usadas
 bash scripts/aparelho.sh boot-log       # salva /root/giochi-boot.log ANTES de regravar
+bash scripts/aparelho.sh emuladores     # catálogo de emuladores + o que há em /user
+bash scripts/aparelho.sh emulador retroarch   # baixa, confere sha256 e instala em /user
 ```
 
 Variáveis:

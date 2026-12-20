@@ -119,6 +119,25 @@
       <code>GIOCHI_WITH_PORTMASTER=1</code>. E <code>/roms</code> no console é
       symlink para <code>/user</code> — não há pasta a povoar no PC.</p>
     </div>
+
+    <!-- Emuladores: terceiros (GPL/MPL), moram em /user. O PC baixa e confere
+         o sha256; no console quem instala o runtime é a ferramenta do sistema
+         (giochi-retro/giochi-psp --instalar), que também escreve o mapa do
+         controle. Cores vão para /user/retroarch/cores. -->
+    <div class="terceiro">
+      <div>
+        <strong>Emuladores</strong>
+        <span class="dica">RetroArch, PPSSPP e cores libretro · <em>sem
+        assinatura</em>, moram em <code>/user</code></span>
+      </div>
+      <p class="dica">São de terceiros (GPL/MPL) e por isso não entram na imagem
+      assinada. O PC baixa o pacote conferindo tamanho e sha256; o console
+      instala com <code>giochi-retro --instalar</code> ou
+      <code>giochi-psp --instalar</code> (que também mapeiam o controle). Os
+      cores precisam do RetroArch e vão para
+      <code>/user/retroarch/cores</code>.</p>
+      <div id="emuladores-lista" class="saida"></div>
+    </div>
   </section>
 
   <!-- itch.io: a compra acontece lá; aqui o jogo vira `.giochi`.

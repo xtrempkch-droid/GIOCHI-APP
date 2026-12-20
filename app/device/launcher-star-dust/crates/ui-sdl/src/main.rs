@@ -66,6 +66,8 @@ mod backlight;
 mod catalogo;
 #[path = "../../../../launcher/crates/ui-sdl/src/display.rs"]
 mod display;
+#[path = "../../../../launcher/crates/ui-sdl/src/emuladores.rs"]
+mod emuladores;
 #[path = "../../../../launcher/crates/ui-sdl/src/energia.rs"]
 mod energia;
 #[path = "../../../../launcher/crates/ui-sdl/src/icons.rs"]
@@ -338,6 +340,10 @@ fn main() -> Result<(), String> {
         return Ok(());
     }
 
+    if avulsos::sincronizar_emuladores(&args)? {
+        return Ok(());
+    }
+
 
     let sdl = sdl2::init()?;
     let video = sdl.video()?;
@@ -411,6 +417,22 @@ fn main() -> Result<(), String> {
         }
         for aviso in &relatorio.avisos {
             eprintln!("ports: {aviso}");
+        }
+    }
+
+    // Emuladores instalados em /user: RetroArch, PPSSPP e cores moram fora de
+    // /user/apps e só aparecem na aba Apps depois que viram cartão aqui.
+    {
+        let relatorio = emuladores::sincronizar(
+            &emuladores::raiz_retroarch(),
+            &emuladores::raiz_psp(),
+            &portmaster::raiz_apps(),
+        );
+        if let Some(linha) = relatorio.resumo() {
+            eprintln!("{linha}");
+        }
+        for aviso in &relatorio.avisos {
+            eprintln!("emuladores: {aviso}");
         }
     }
 

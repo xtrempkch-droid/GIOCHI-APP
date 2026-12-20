@@ -140,6 +140,12 @@ O gerador **recusa** pacote sem assinatura, assinatura de tamanho errado (89
 bytes = base64 gravado como texto) e hash que não bate com o manifesto. Slug,
 título, versão, tamanho e sha256 vêm do pacote — nunca digitados.
 
+**Emuladores de terceiro** (RetroArch, PPSSPP e cores libretro, GPL/MPL) não
+entram aqui: não são conteúdo assinado e moram em `/user`. Eles são baixados
+pelo `giochi-store emuladores` e instalados por `aparelho.sh emulador <id>` ou
+pelo bloco **Emuladores** do painel — o mesmo caminho sideload do PortMaster.
+Ver [`docs/pc.md`](../../../docs/pc.md) §"Emuladores de terceiro".
+
 ## O layout: itch.io como referência visual
 
 Barra lateral estreita, grade de cartões com capa, título e preço. Isso é

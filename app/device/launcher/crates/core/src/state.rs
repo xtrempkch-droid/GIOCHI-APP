@@ -190,6 +190,12 @@ pub struct Game {
     pub hours: f32,
     pub last_played: String,
     pub favorite: bool,
+    /// Caminho absoluto do `capa.png` do pacote, quando existe.
+    ///
+    /// `None` = pacote sem capa (ou `--demo`): quem desenha cai na arte gerada
+    /// da cor do jogo. O caminho é montado pela detecção, que é quem conhece o
+    /// `dir` do pacote; o núcleo não lê disco.
+    pub capa: Option<String>,
 }
 
 impl Game {
@@ -209,6 +215,7 @@ impl Game {
             hours,
             last_played: last_played.to_string(),
             favorite,
+            capa: None,
         }
     }
 
@@ -218,6 +225,12 @@ impl Game {
     /// um `Game` de teste não precisa saber que o ano existe.
     pub fn com_ano(mut self, year: u16) -> Self {
         self.year = year;
+        self
+    }
+
+    /// Informa o caminho da capa do pacote (ver [`Game::capa`]).
+    pub fn com_capa(mut self, capa: Option<String>) -> Self {
+        self.capa = capa;
         self
     }
 }
@@ -231,6 +244,11 @@ pub struct App {
     /// caractere vira retângulo vazio.
     pub icon: String,
     pub category: String,
+    /// Caminho absoluto do `capa.png` do pacote, quando existe.
+    ///
+    /// É a mesma imagem que a loja publica como capa e que a aba Apps usa como
+    /// ícone; `None` cai no monograma da letra inicial.
+    pub capa: Option<String>,
 }
 
 impl App {
@@ -240,7 +258,14 @@ impl App {
             title: title.to_string(),
             icon: icon.to_string(),
             category: category.to_string(),
+            capa: None,
         }
+    }
+
+    /// Informa o caminho da capa/ícone do pacote (ver [`App::capa`]).
+    pub fn com_capa(mut self, capa: Option<String>) -> Self {
+        self.capa = capa;
+        self
     }
 }
 

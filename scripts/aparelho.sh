@@ -46,6 +46,14 @@
 #   bash scripts/aparelho.sh portmaster --lista
 #                                       (baixa o ports.json no PC e indexa no
 #                                        aparelho — a aba de ports sem rede)
+#   bash scripts/aparelho.sh emuladores
+#                                       (catalogo de emuladores e o que ja esta no
+#                                        console)
+#   bash scripts/aparelho.sh emulador retroarch
+#                                       (baixa, confere o sha256 e instala o
+#                                        emulador de terceiro em /user)
+#   bash scripts/aparelho.sh emulador ppsspp --arquivo ppsspp-2.0.1.tar.gz
+#                                       (idem, com um pacote local no lugar da URL)
 #
 # Variáveis:
 #   GIOCHI_DEVICE      host do aparelho (padrão: descobre sozinho)
@@ -526,6 +534,15 @@ gerar_referencia() {
   # (uns 60 %) mandaria procurar defeito de desenho. `--idioma en` é o mesmo dos
   # dois lados e não grava nada.
   args+=(--idioma en)
+  # O **tema** também é estado do desenho: a paleta é a mesma, mas o Star Dust
+  # liga a camada de efeitos (milhares de pixels). A captura do aparelho usa o
+  # arquivo `/user/.config/giochi/theme`; sem o mesmo `--tema` aqui a comparação
+  # caía para ~84 % e mandava procurar regressão que não existia.
+  local tema_aparelho=""
+  if [ -n "${HOST:-}" ]; then
+    tema_aparelho=$(no_aparelho 'cat /user/.config/giochi/theme 2>/dev/null' | tr -d '\r\n')
+  fi
+  [ -n "$tema_aparelho" ] && args+=(--tema "$tema_aparelho")
   # O catálogo entra na referência.
   #
   # Sem isto os dois lados desenham catálogos diferentes: o aparelho usa
@@ -619,6 +636,25 @@ gerar_referencia() {
         fs.writeFileSync(dst, JSON.stringify(j, null, 2));
       ' "$base_idx" "$instalados" "$destino.catalogo-disco.json" "$destino.jogos" 2>/dev/null; then
         catalogo_pc="$destino.catalogo-disco.json"
+      fi
+      # As **capas** viajam junto: o PC só desenha `capa.png` se o arquivo
+      # existir no `dir` local. Sem copiá-las, a referência sairia com a arte
+      # gerada enquanto o aparelho desenha a capa — e a comparação de quadro
+      # acusaria divergência de milhares de pixels sem regressão nenhuma (a
+      # mesma família do catálogo divergente documentada acima).
+      node -e '
+        const fs = require("fs");
+        for (const item of JSON.parse(fs.readFileSync(process.argv[1], "utf8"))) {
+          if (item.capa) console.log(`${item.id}\t${item.capa}`);
+        }
+      ' "$instalados" > "$destino.capas.lista" 2>/dev/null || true
+      if [ -s "$destino.capas.lista" ]; then
+        while IFS=$'\t' read -r capa_id capa_caminho; do
+          [ -n "$capa_id" ] || continue
+          mkdir -p "$destino.jogos/$capa_id"
+          "${SCP_BIN[@]}" "${SCP_OPTS[@]}" -q \
+            "root@$HOST:$capa_caminho" "$destino.jogos/$capa_id/capa.png" 2>/dev/null || true
+        done < "$destino.capas.lista"
       fi
     fi
   fi
@@ -1983,6 +2019,275 @@ cmd_portmaster() {
   aviso "conteúdo de terceiro: roda no bwrap, rootfs somente-leitura, sem assinatura da Giochi"
 }
 
+# ── emuladores (terceiros, sem assinatura) ──────────────────
+#
+# O Giochi System suporta RetroArch (giochi-retro), PPSSPP (giochi-psp) e cores
+# libretro (giochi-ds e o Core Downloader). Todos sao de terceiros, com GPL ou
+# licenca equivalente, e por isso moram em /user — nada entra na imagem
+# assinada.
+#
+# O PC baixa o pacote conferindo tamanho + sha256, envia para a particao de
+# dados (/user, nunca /tmp, que e' tmpfs) e chama a ferramenta do sistema que
+# sabe instalar — `giochi-retro --instalar` / `giochi-psp --instalar`, que
+# tambem escrevem o mapa do controle — ou extrai o core no layout que o
+# RetroArch procura. O PC nao duplica o mapa de controle nem o layout.
+
+_emulador_meta() {
+  # Le um campo do item do catalogo. Campo lista imprime uma linha por item.
+  PYTHONPATH="$RAIZ/app/pc/store/src" python3 - "$1" "$2" <<'PY'
+import sys
+from giochi_store import emuladores
+
+itens = emuladores.ler_padrao()
+item = emuladores.resolver(itens, sys.argv[1])
+valor = item.get(sys.argv[2])
+if isinstance(valor, list):
+    print("\n".join(valor))
+elif valor is None:
+    print("")
+else:
+    print(valor)
+PY
+}
+
+_correr_remoto_rc() {
+  # Roda um script no aparelho e devolve o codigo de saida **real** do ultimo
+  # comando. `no_aparelho` termina num pipe com `sem_ruido`, entao o `$?` do
+  # pipeline e' do grep, nao do comando remoto; o marcador no fim preserva o
+  # veredito (a licao do `exit 0` que esconde falha em pipeline).
+  local script="$1" saida rc
+  saida=$(no_aparelho "$script" 'rc=$?' 'echo "@@RC=$rc"')
+  rc=$(printf '%s\n' "$saida" | sed -n 's/^@@RC=\([0-9][0-9]*\)$/\1/p' | tail -1)
+  printf '%s\n' "$saida" | grep -v '^@@RC=' | sed 's/^/  /'
+  return "${rc:-1}"
+}
+
+cmd_emuladores() {
+  if [ "$#" -gt 0 ]; then
+    falha "uso: aparelho.sh emuladores (sem opções)"
+    return 1
+  fi
+  exigir_aparelho
+  titulo "emuladores de terceiro (catálogo da loja)"
+  PYTHONPATH="$RAIZ/app/pc/store/src" python3 -m giochi_store emuladores --listar \
+    | sed 's/^/  /'
+
+  titulo "no console ($HOST)"
+  local marcadores
+  marcadores=$(PYTHONPATH="$RAIZ/app/pc/store/src" python3 - <<'PY'
+from giochi_store import emuladores
+for item in emuladores.ler_padrao():
+    print(f"{item['id']} {item['marcador']}")
+PY
+)
+  local script="" eid marcador
+  while read -r eid marcador; do
+    [ -n "$eid" ] || continue
+    script="${script}if [ -f '/user/${marcador}' ]; then echo 'instalado  ${eid}'; else echo 'ausente    ${eid}'; fi"$'\n'
+  done <<< "$marcadores"
+  if [ -n "$script" ]; then
+    no_aparelho "$script" | sed 's/^/  /'
+  fi
+  printf '\n  instale com: bash scripts/aparelho.sh emulador <id>\n'
+}
+
+cmd_emulador() {
+  local id="" arquivo=""
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --arquivo)
+        shift
+        [ "$#" -gt 0 ] || { falha "--arquivo pede um caminho"; return 1; }
+        arquivo="$1" ;;
+      -*) falha "opção desconhecida: $1"; return 1 ;;
+      *)
+        if [ -z "$id" ]; then id="$1"; else falha "argumento sobrando: $1"; return 1; fi ;;
+    esac
+    shift
+  done
+  if [ -z "$id" ]; then
+    falha "informe o emulador: aparelho.sh emulador <id> [--arquivo <pacote>]"
+    printf '  veja os ids: bash scripts/aparelho.sh emuladores\n'
+    return 1
+  fi
+
+  if ! _emulador_meta "$id" id >/dev/null 2>&1; then
+    falha "emulador '$id' não está no catálogo"
+    printf '  veja os ids: bash scripts/aparelho.sh emuladores\n'
+    return 1
+  fi
+  local nome_em arquivo_em tamanho_em instalador formato extrair_em marcador
+  local status_em licenca_em depois_lista depende_lista
+  nome_em=$(_emulador_meta "$id" titulo)
+  arquivo_em=$(_emulador_meta "$id" arquivo)
+  tamanho_em=$(_emulador_meta "$id" tamanho_bytes)
+  instalador=$(_emulador_meta "$id" instalador)
+  formato=$(_emulador_meta "$id" formato)
+  extrair_em=$(_emulador_meta "$id" extrair_em)
+  marcador=$(_emulador_meta "$id" marcador)
+  status_em=$(_emulador_meta "$id" status)
+  licenca_em=$(_emulador_meta "$id" licenca)
+  depois_lista=$(_emulador_meta "$id" depois)
+  depende_lista=$(_emulador_meta "$id" depende)
+
+  exigir_aparelho
+  titulo "$nome_em ($id) — terceiro, sem assinatura ($licenca_em)"
+
+  # /user tem de ser particao montada: extrair no rootfs perde tudo ao regravar.
+  if ! no_aparelho 'grep -q " /user " /proc/mounts && echo SIM || echo NAO' | grep -q SIM; then
+    falha "/user NÃO é uma partição montada — a instalação iria para o rootfs"
+    printf '  e some quando a imagem for regravada. Monte o cartão primeiro:\n'
+    printf '    SSH: /etc/init.d/S20userdata start\n'
+    return 1
+  fi
+
+  # Dependencias (os cores precisam do RetroArch).
+  local dep dep_marcador
+  if [ -n "$depende_lista" ]; then
+    while IFS= read -r dep; do
+      [ -n "$dep" ] || continue
+      dep_marcador=$(_emulador_meta "$dep" marcador 2>/dev/null || true)
+      if [ -z "$dep_marcador" ] || ! no_aparelho "test -f '/user/$dep_marcador' && echo SIM || echo NAO" | grep -q SIM; then
+        falha "falta '$dep' — instale primeiro:"
+        printf '  bash scripts/aparelho.sh emulador %s\n' "$dep"
+        return 1
+      fi
+    done <<< "$depende_lista"
+    ok "dependência(s) presente(s): $(printf '%s' "$depende_lista" | tr '\n' ' ')"
+  fi
+
+  # Ferramentas do aparelho que o item chama (instalador + depois).
+  local ferramentas="" cmd_em ferramenta
+  if [ -n "$instalador" ]; then ferramentas="$instalador"; fi
+  if [ -n "$depois_lista" ]; then
+    while IFS= read -r cmd_em; do
+      [ -n "$cmd_em" ] || continue
+      ferramenta="${cmd_em%% *}"
+      case " $ferramentas " in
+        *" $ferramenta "*) ;;
+        *) ferramentas="${ferramentas:+$ferramentas }$ferramenta" ;;
+      esac
+    done <<< "$depois_lista"
+  fi
+  for ferramenta in $ferramentas; do
+    if ! no_aparelho "command -v '$ferramenta' >/dev/null 2>&1 && echo SIM || echo NAO" | grep -q SIM; then
+      falha "o aparelho não tem '$ferramenta' em /usr/bin"
+      printf '  ele vem no Giochi System (imagem de 03/12/2026 em diante);\n'
+      printf '  a imagem deste console é anterior — atualize antes de instalar.\n'
+      return 1
+    fi
+  done
+  if [ -n "$ferramentas" ]; then
+    ok "ferramenta(s) no console: $ferramentas"
+  fi
+  if [ -z "$instalador" ]; then
+    if [ "$formato" = "zip" ]; then
+      if ! no_aparelho 'command -v unzip >/dev/null 2>&1 && echo SIM || echo NAO' | grep -q SIM; then
+        falha "o aparelho não tem 'unzip' para extrair o core"
+        return 1
+      fi
+    elif ! no_aparelho 'command -v tar >/dev/null 2>&1 && echo SIM || echo NAO' | grep -q SIM; then
+      falha "o aparelho não tem 'tar' para extrair o pacote"
+      return 1
+    fi
+  fi
+
+  # Espaco antes de mover: recusar no PC e' barato; falhar no meio do envio nao.
+  local livre_kb
+  livre_kb=$(no_aparelho "df -kP /user 2>/dev/null | awk 'NR==2 {print \$4}'" | tr -dc '0-9')
+  if [ -n "$livre_kb" ] && [ "$livre_kb" -gt 0 ] && [ "$tamanho_em" -gt $((livre_kb * 1024)) ]; then
+    falha "não cabe: $arquivo_em tem $((tamanho_em / 1024)) KiB e /user tem $((livre_kb)) KiB livres"
+    return 1
+  fi
+
+  local tmp
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' RETURN
+
+  titulo "baixando e conferindo no PC"
+  if [ -n "$arquivo" ]; then
+    if [ ! -f "$arquivo" ]; then
+      falha "não existe: $arquivo"
+      return 1
+    fi
+    if ! PYTHONPATH="$RAIZ/app/pc/store/src" python3 -m giochi_store emuladores \
+         --id "$id" --arquivo "$arquivo" --destino "$tmp" | sed 's/^/  /'; then
+      falha "o pacote local não confere com o catálogo — não instalei"
+      return 1
+    fi
+  elif ! PYTHONPATH="$RAIZ/app/pc/store/src" python3 -m giochi_store emuladores \
+       --id "$id" --destino "$tmp" | sed 's/^/  /'; then
+    falha "não baixei $nome_em — nada foi enviado"
+    return 1
+  fi
+  local pacote="$tmp/$arquivo_em"
+  if [ ! -f "$pacote" ]; then
+    falha "o store não deixou '$arquivo_em' em $tmp"
+    return 1
+  fi
+
+  titulo "enviando para $HOST:/user/.emuladores"
+  no_aparelho 'mkdir -p /user/.emuladores' >/dev/null
+  local remoto="/user/.emuladores/$arquivo_em"
+  if ! "${SCP_BIN[@]}" "${SCP_OPTS[@]}" -q "$pacote" "root@$HOST:$remoto" 2>/dev/null; then
+    falha "não consegui enviar o pacote"
+    return 1
+  fi
+  if [ -f "$pacote.sha256" ]; then
+    "${SCP_BIN[@]}" "${SCP_OPTS[@]}" -q "$pacote.sha256" "root@$HOST:$remoto.sha256" 2>/dev/null || true
+  fi
+
+  local rc=0
+  if [ -n "$instalador" ]; then
+    titulo "instalando com $instalador --instalar"
+    if ! _correr_remoto_rc "$instalador --instalar '$remoto'"; then
+      rc=1
+    fi
+  else
+    titulo "extraindo em /user/${extrair_em:+$extrair_em}"
+    local linha_extrair
+    if [ "$formato" = "zip" ]; then
+      linha_extrair="mkdir -p '/user/${extrair_em}' && unzip -o -q '$remoto' -d '/user/${extrair_em}'"
+    else
+      linha_extrair="mkdir -p '/user/${extrair_em}' && tar -C '/user/${extrair_em}' -xzf '$remoto'"
+    fi
+    if ! _correr_remoto_rc "$linha_extrair"; then
+      rc=1
+    fi
+  fi
+  if [ "$rc" -eq 0 ] && ! no_aparelho "test -f '/user/$marcador' && echo SIM || echo NAO" | grep -q SIM; then
+    falha "o marcador /user/$marcador não apareceu — instalação incompleta"
+    rc=1
+  fi
+
+  if [ "$rc" -eq 0 ] && [ -n "$depois_lista" ]; then
+    local cmd_depois
+    while IFS= read -r cmd_depois; do
+      [ -n "$cmd_depois" ] || continue
+      titulo "configurando: $cmd_depois"
+      if ! _correr_remoto_rc "$cmd_depois"; then
+        rc=1
+        break
+      fi
+    done <<< "$depois_lista"
+  fi
+
+  no_aparelho "rm -f '$remoto' '$remoto.sha256'; rmdir /user/.emuladores 2>/dev/null || true" \
+    >/dev/null 2>&1 || true
+
+  if [ "$rc" -ne 0 ]; then
+    falha "falha ao instalar $nome_em"
+    return 1
+  fi
+  if [ -n "$status_em" ]; then
+    titulo "conferindo com $status_em"
+    _correr_remoto_rc "$status_em" || true
+  fi
+  ok "$nome_em instalado em /user"
+  aviso "o launcher cria o cartão com ícone na aba Apps na próxima revisão (2 s)"
+  aviso "conteúdo de terceiro sem assinatura da Giochi ($licenca_em)"
+}
+
 cmd_instalar_do_cartao() {
   exigir_aparelho
   titulo "instalando do cartão"
@@ -2098,7 +2403,9 @@ colher_instalados() {
       id=$(basename "$d")
       # `tr -d` de quebra de linha: metadata.json é JSON válido com quebras.
       meta=$(cat "$m" | tr -d "\n\r")
-      printf "{\"id\":\"%s\",\"dir\":\"%s\",\"metadata\":%s}\n" "$id" "${d%/}" "$meta"
+      capa=""
+      [ -f "$d/capa.png" ] && capa="${d%/}/capa.png"
+      printf "{\"id\":\"%s\",\"dir\":\"%s\",\"capa\":\"%s\",\"metadata\":%s}\n" "$id" "${d%/}" "$capa" "$meta"
     done
   ' 2>/dev/null | node -e "
     let s=''; process.stdin.on('data',d=>s+=d).on('end',()=>{
@@ -2587,6 +2894,12 @@ case "${1:-ajuda}" in
   portmaster)
     shift
     cmd_portmaster "$@" ;;
+  emuladores)
+    shift
+    cmd_emuladores "$@" ;;
+  emulador)
+    shift
+    cmd_emulador "$@" ;;
   internet)
     shift
     cmd_internet "$@" ;;
@@ -2603,7 +2916,7 @@ case "${1:-ajuda}" in
     ;;
   *)
     falha "subcomando desconhecido: $1"
-    printf 'use: procurar | diagnostico | bluetooth | parear <MAC> | instalar | subir | parar | verificar | log | boot-log | catalogo | instalar-pacote [--aceitar-sideload] | portmaster [--zip|--autoinstalar|--lista] | internet [--ligar|--wifi SSID] | relogio [--acertar]\n'
+    printf 'use: procurar | diagnostico | bluetooth | parear <MAC> | instalar | subir | parar | verificar | log | boot-log | catalogo | instalar-pacote [--aceitar-sideload] | portmaster [--zip|--autoinstalar|--lista] | emuladores | emulador <id> [--arquivo pacote] | internet [--ligar|--wifi SSID] | relogio [--acertar]\n'
     exit 1
     ;;
 esac

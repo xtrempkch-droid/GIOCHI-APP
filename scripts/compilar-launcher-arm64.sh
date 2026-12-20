@@ -236,6 +236,29 @@ if [ -z "$TEM_TEXTO" ]; then
 fi
 TEM_TEXTO_PEDIDO="$TEM_TEXTO"
 
+# ── 2c. o aparelho tem imagem? (decide a feature `imagem`) ───
+#
+# `SDL2_image` decodifica o `capa.png` dos pacotes (carrossel e ícones). A
+# pergunta é do alvo, como a do texto: sem a biblioteca no aparelho o link com a
+# feature falharia; com a biblioteca, o binário sem a feature desenharia a arte
+# gerada em vez da capa — silenciosamente. A imagem do X55 tem `libSDL2_image`
+# (o app `musica` já depende dela para a capa embutida). Sem aparelho
+# alcançável o default é a configuração da imagem (`sim`), e o registro de
+# fonte deixa claro que o `bin/` foi produzido com a feature.
+TEM_IMAGEM=""
+resolver_aparelho || true
+if [ -n "$HOST_SSH" ] && ssh -o BatchMode=yes -o StrictHostKeyChecking=no \
+    -o ConnectTimeout=8 "$HOST_SSH" \
+    'ls /usr/lib/libSDL2_image.so* >/dev/null 2>&1' 2>/dev/null; then
+  TEM_IMAGEM="sim"
+else
+  TEM_IMAGEM="sim"
+  log "AVISO: aparelho não alcançado ou sem libSDL2_image — compilando COM imagem (configuração da imagem)."
+  log "  se o alvo não tiver a biblioteca, rode com GIOCHI_SEM_IMAGEM=1 (o bin/ não deve ir para a imagem)."
+  [ "${GIOCHI_SEM_IMAGEM:-0}" = "1" ] && TEM_IMAGEM="nao"
+fi
+TEM_IMAGEM_PEDIDO="$TEM_IMAGEM"
+
 # ── 3b. ALSA (só informativo) ───────────────────────────────
 #
 # O mixer **não** é mais dependência de link: `volume.rs` resolve
@@ -274,7 +297,9 @@ precisa_do_aparelho() {
     [ -f "$SYSROOT/usr/aarch64-linux-gnu/lib/libm.so.6" ] &&
     # Sem o SDL2_ttf no cache o link com a feature `texto` falha, e o erro é
     # `unable to find library -lSDL2_ttf` — que não diz que a culpa é do cache.
-    { [ -z "$TEM_TEXTO_PEDIDO" ] || [ -f "$LIBDIR/libSDL2_ttf.so" ]; }
+    { [ -z "$TEM_TEXTO_PEDIDO" ] || [ -f "$LIBDIR/libSDL2_ttf.so" ]; } &&
+    # Idem para `imagem`/`SDL2_image`.
+    { [ "$TEM_IMAGEM_PEDIDO" != "sim" ] || [ -f "$LIBDIR/libSDL2_image.so" ]; }
 }
 
 if ! precisa_do_aparelho; then
@@ -294,6 +319,7 @@ if ! precisa_do_aparelho; then
   for par in \
     "/usr/lib/libSDL2.so:$LIBDIR/libSDL2.so" \
     "/usr/lib/libSDL2_ttf.so:$LIBDIR/libSDL2_ttf.so" \
+    "/usr/lib/libSDL2_image.so:$LIBDIR/libSDL2_image.so" \
     "/lib/libc.so.6:$SYSROOT/usr/aarch64-linux-gnu/lib/libc.so.6" \
     "/lib/libm.so.6:$SYSROOT/usr/aarch64-linux-gnu/lib/libm.so.6" \
     "/lib/libgcc_s.so.1:$LIBDIR/libgcc_s.so.1" \
@@ -370,8 +396,8 @@ export RUSTFLAGS="-C linker=$RAIZ_CACHE/cc-aarch64.sh \
 -C link-arg=-L$SYSROOT/lib \
 -C link-arg=-L$SYSROOT/usr/lib"
 
-# Só o `texto` é feature: `SDL2_ttf` é dependência de **link**, e sem ela o
-# link falha. O mixer é `dlopen` e não entra nesta conta.
+# `texto` e `imagem` são features de **link** (`SDL2_ttf`/`SDL2_image`); o mixer
+# é `dlopen` e não entra nesta conta.
 FEATURES="--no-default-features"
 if [ "$TEM_TEXTO" = "sim" ]; then
   FEATURES="$FEATURES --features texto"
@@ -379,6 +405,12 @@ if [ "$TEM_TEXTO" = "sim" ]; then
 else
   log "aparelho SEM libSDL2_ttf — sem glifos"
   [ -z "$HOST_SSH" ] && log "  (aparelho não alcançado: build sem texto é o seguro)"
+fi
+if [ "$TEM_IMAGEM" = "sim" ]; then
+  FEATURES="$FEATURES --features imagem"
+  log "  imagem: capas do carrossel e ícones (libSDL2_image)"
+else
+  log "  aparelho SEM libSDL2_image — capas caem na arte gerada"
 fi
 if [ "$TEM_SOM" = "nao" ]; then
   log "  sem libasound: o volume mostra — (o binário roda igual)"

@@ -84,6 +84,17 @@ pub fn home_cartoes(p: &mut Painter, state: &State, layout: &mut Layout) {
             let base = theme::game_base(game.id);
             let r = (radius as f32 * 0.62) as i32;
             p.vgradient_round_rect(bx, by, w, h, r, base, theme::mix(base, theme::BLACK, 0.35));
+            if let Some(capa) = game.capa.as_deref() {
+                let margem = m.e(12).max(6);
+                let lado = (h - margem * 2).min(w - margem * 2).max(8);
+                let _ = p.imagem(
+                    capa,
+                    bx + (w - lado) / 2,
+                    by + (h - lado) / 2,
+                    lado,
+                    lado,
+                );
+            }
             p.fill_round_rect(bx, by, w, h, r, theme::with_alpha(theme::BLACK, 140));
         }
     }
@@ -104,16 +115,36 @@ pub fn home_cartoes(p: &mut Painter, state: &State, layout: &mut Layout) {
     );
     p.vgradient_round_rect(x, y, card_w, card_h, radius, base, theme::mix(base, theme::BLACK, 0.35));
 
-    // Letra grande ao fundo, proporcional ao cartão (não em px de projeto).
-    let letter = game.title.chars().next().unwrap_or('?').to_string();
-    let letter_px = ((card_h as f32) * 0.375).max(24.0) as u16;
-    p.text_right(
-        x + card_w - m.pad,
-        y + m.pad / 2,
-        &letter,
-        letter_px,
-        theme::with_alpha(theme::WHITE, 16),
-    );
+    // Capa do pacote (`capa.png`) no lado direito do cartão. É quadrada; o
+    // texto continua à esquerda, com a largura que sobra — sem capa, o cartão
+    // mantém exatamente o desenho gerado de antes (letra ao fundo e texto
+    // ocupando a largura toda).
+    let pad = ((card_h as f32 * 0.07).round() as i32).max(m.pad);
+    let capa = game.capa.as_deref();
+    let gap_capa = m.e(16).max(8);
+    let capa_lado = if capa.is_some() {
+        (card_h - gap_capa * 2)
+            .min((card_w as f32 * 0.52) as i32)
+            .max(0)
+    } else {
+        0
+    };
+    let capa_x = x + card_w - gap_capa - capa_lado;
+    let capa_y = y + (card_h - capa_lado) / 2;
+    let desenhou_capa = capa.is_some_and(|c| p.imagem(c, capa_x, capa_y, capa_lado, capa_lado));
+
+    if !desenhou_capa {
+        // Letra grande ao fundo, proporcional ao cartão (não em px de projeto).
+        let letter = game.title.chars().next().unwrap_or('?').to_string();
+        let letter_px = ((card_h as f32) * 0.375).max(24.0) as u16;
+        p.text_right(
+            x + card_w - m.pad,
+            y + m.pad / 2,
+            &letter,
+            letter_px,
+            theme::with_alpha(theme::WHITE, 16),
+        );
+    }
 
     // ── pilha derivada das métricas do texto ──
     //
@@ -121,7 +152,6 @@ pub fn home_cartoes(p: &mut Painter, state: &State, layout: &mut Layout) {
     // altura do cartão muda com o painel, a altura do texto não. O bloco
     // (categoria, título, meta) fica centrado entre o topo do cartão e o botão,
     // então o vazio se divide em cima e embaixo em vez de se acumular.
-    let pad = ((card_h as f32 * 0.07).round() as i32).max(m.pad);
     let f_cat = theme::F_TINY;
     let f_tit = theme::F_TITLE;
     let f_meta = theme::F_SMALL;
@@ -132,11 +162,21 @@ pub fn home_cartoes(p: &mut Painter, state: &State, layout: &mut Layout) {
 
     let btn_h = theme::TOUCH.min((card_h / 5).max(26));
     let jogar = t(state, Chave::HomePlay);
-    let btn_w = (p.text_size(jogar, f_meta).0 + 46).min(card_w - pad * 2);
+    let avail = if capa.is_some() {
+        (capa_x - gap_capa - (x + pad)).max(m.e(60))
+    } else {
+        card_w - pad * 2
+    };
+    let btn_w = (p.text_size(jogar, f_meta).0 + 46).min(avail);
     let by = y + card_h - pad - btn_h;
 
-    let avail = card_w - pad * 2;
-    let (tit_a, tit_b) = split_title(&game.title, avail, &mut |s| p.text_size(s, f_tit).0);
+    let (mut tit_a, mut tit_b) = split_title(&game.title, avail, &mut |s| p.text_size(s, f_tit).0);
+    if capa.is_some() {
+        tit_a = truncate(&tit_a, avail, &mut |s| p.text_size(s, f_tit).0);
+        if !tit_b.is_empty() {
+            tit_b = truncate(&tit_b, avail, &mut |s| p.text_size(s, f_tit).0);
+        }
+    }
     let linhas = if tit_b.is_empty() { 1 } else { 2 };
 
     // A categoria é o elemento mais dispensável: sai antes de qualquer
@@ -332,33 +372,69 @@ pub fn library(p: &mut Painter, state: &State, layout: &mut Layout) {
             p.icon("star", x + cell_w - m.e(16).max(10), y + m.e(16).max(8), m.e(12).max(8), theme::warn());
         }
 
-        // Etiqueta de categoria.
-        let cat = game.category.to_uppercase();
-        let cw = p.text_size(&cat, theme::F_TINY).0 + m.e(12).max(8);
-        let chip_h = h_tiny + m.e(6).max(3);
-        p.fill_round_rect(
-            x + interno,
-            y + interno,
-            cw,
-            chip_h,
-            m.e(3).max(1),
-            theme::with_alpha(theme::BLACK, 120),
-        );
-        p.text_left(x + interno + m.e(6).max(3), y + interno + m.e(2).max(1), &cat, theme::F_TINY, accent);
+        // Capa do pacote à esquerda, texto à direita. O quadrado é limitado a
+        // 55 % da largura para nunca comer a coluna de texto nem em 640×480; a
+        // célula é mais larga que alta, então a arte cabe inteira sem corte.
+        let capa_lado = (cell_h - interno * 2)
+            .min((cell_w as f32 * 0.55) as i32)
+            .max(0);
+        let desenhou_capa = game.capa.as_deref().is_some_and(|capa| {
+            capa_lado >= m.e(40).max(24)
+                && p.imagem(
+                    capa,
+                    x + interno,
+                    y + (cell_h - capa_lado) / 2,
+                    capa_lado,
+                    capa_lado,
+                )
+        });
 
-        // Título e ano, ancorados no rodapé da célula.
-        let year_y = y + cell_h - interno - h_tiny;
-        let title_y = year_y - m.e(2).max(1) - h_body;
-        if title_y > y + interno + chip_h + 2 {
-            let title = truncate(&game.title, cell_w - interno * 2, &mut |s| p.text_size(s, theme::F_BODY).0);
-            p.text_left(x + interno, title_y, &title, theme::F_BODY, theme::WHITE);
+        if desenhou_capa {
+            let tx = x + interno + capa_lado + m.e(10).max(5);
+            let tw = (x + cell_w - interno - tx).max(20);
+            let cat = game.category.to_uppercase();
+            let cat = truncate(&cat, tw, &mut |s| p.text_size(s, theme::F_TINY).0);
+            let cat_y = y + interno;
+            p.text_left(tx, cat_y, &cat, theme::F_TINY, accent);
+            let title_y = cat_y + h_tiny + m.e(4).max(2);
+            let title = truncate(&game.title, tw, &mut |s| p.text_size(s, theme::F_BODY).0);
+            p.text_left(tx, title_y, &title, theme::F_BODY, theme::WHITE);
             p.text_left(
-                x + interno,
-                year_y,
+                tx,
+                title_y + h_body + m.e(2).max(1),
                 &game.year_label(),
                 theme::F_TINY,
                 theme::with_alpha(theme::WHITE, 140),
             );
+        } else {
+            // Etiqueta de categoria.
+            let cat = game.category.to_uppercase();
+            let cw = p.text_size(&cat, theme::F_TINY).0 + m.e(12).max(8);
+            let chip_h = h_tiny + m.e(6).max(3);
+            p.fill_round_rect(
+                x + interno,
+                y + interno,
+                cw,
+                chip_h,
+                m.e(3).max(1),
+                theme::with_alpha(theme::BLACK, 120),
+            );
+            p.text_left(x + interno + m.e(6).max(3), y + interno + m.e(2).max(1), &cat, theme::F_TINY, accent);
+
+            // Título e ano, ancorados no rodapé da célula.
+            let year_y = y + cell_h - interno - h_tiny;
+            let title_y = year_y - m.e(2).max(1) - h_body;
+            if title_y > y + interno + chip_h + 2 {
+                let title = truncate(&game.title, cell_w - interno * 2, &mut |s| p.text_size(s, theme::F_BODY).0);
+                p.text_left(x + interno, title_y, &title, theme::F_BODY, theme::WHITE);
+                p.text_left(
+                    x + interno,
+                    year_y,
+                    &game.year_label(),
+                    theme::F_TINY,
+                    theme::with_alpha(theme::WHITE, 140),
+                );
+            }
         }
 
         layout
@@ -446,26 +522,52 @@ pub fn apps(p: &mut Painter, state: &State, layout: &mut Layout) {
             if focused { theme::accent() } else { theme::line() },
         );
 
-        // Monograma: primeira letra num quadrado, no mesmo tratamento dos
-        // cartões de jogo. Evita depender de ícone por app.
-        let letter = app.title.chars().next().unwrap_or('?').to_string();
-        let mono = ((cell_h as f32 * 0.26) as i32).clamp(m.e(40).max(20), m.e(40).max(20) * 2);
-        p.fill_round_rect(
-            x + interno,
-            y + interno,
-            mono,
-            mono,
-            m.e(8).max(3),
-            theme::with_alpha(theme::accent(), 40),
-        );
-        let f_mono = (mono as f32 * 0.5) as u16;
-        let ty_mono = y + interno + (mono - p.text_size("A", f_mono).1) / 2;
-        p.text_center(x + interno + mono / 2, ty_mono, &letter, f_mono, theme::accent());
+        // Ícone do app: o `capa.png` do pacote pode substituir o monograma.
+        // Ele é quadrado; num ladrilho quadrado ocupa quase tudo (inset de 4 px
+        // para não encostar na borda arredondada), e o texto ganha um rodapé
+        // escuro para continuar legível. Sem capa, o monograma de antes fica
+        // exatamente igual.
+        let inset = m.e(4).max(2);
+        let lado = (cell_w - inset * 2).min(cell_h - inset * 2).max(8);
+        let ix = x + (cell_w - lado) / 2;
+        let iy = y + (cell_h - lado) / 2;
+        let desenhou_capa = app
+            .capa
+            .as_deref()
+            .is_some_and(|capa| p.imagem(capa, ix, iy, lado, lado));
+        let mut topo_texto = y + interno;
+        if desenhou_capa {
+            let scrim_h = h_body + h_tiny + interno + m.e(8).max(4);
+            p.fill_rect(
+                ix,
+                iy + lado - scrim_h,
+                lado,
+                scrim_h,
+                theme::with_alpha(theme::BLACK, 150),
+            );
+        } else {
+            // Monograma: primeira letra num quadrado, no mesmo tratamento dos
+            // cartões de jogo. Evita depender de ícone por app.
+            let letter = app.title.chars().next().unwrap_or('?').to_string();
+            let mono = ((cell_h as f32 * 0.26) as i32).clamp(m.e(40).max(20), m.e(40).max(20) * 2);
+            p.fill_round_rect(
+                x + interno,
+                y + interno,
+                mono,
+                mono,
+                m.e(8).max(3),
+                theme::with_alpha(theme::accent(), 40),
+            );
+            let f_mono = (mono as f32 * 0.5) as u16;
+            let ty_mono = y + interno + (mono - p.text_size("A", f_mono).1) / 2;
+            p.text_center(x + interno + mono / 2, ty_mono, &letter, f_mono, theme::accent());
+            topo_texto = y + interno + mono + 2;
+        }
 
         // Texto ancorado no rodapé, como na grade de jogos.
         let cat_y = y + cell_h - interno - h_tiny;
         let title_y = cat_y - m.e(2).max(1) - h_body;
-        if title_y > y + interno + mono + 2 {
+        if title_y > topo_texto {
             let title = truncate(&app.title, cell_w - interno * 2, &mut |s| p.text_size(s, theme::F_BODY).0);
             p.text_left(x + interno, title_y, &title, theme::F_BODY, theme::text());
             let cat = truncate(&app.category, cell_w - interno * 2, &mut |s| p.text_size(s, theme::F_TINY).0);

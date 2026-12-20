@@ -1,5 +1,18 @@
-//! Efeitos visuais do tema **Star Dust** — a camada que desenha por cima das
-//! telas reais.
+//! Efeitos visuais do tema **Star Dust** — a camada de **fundo**, desenhada
+//! atrás das caixas e dos textos da interface.
+//!
+//! ## Ordem das camadas
+//!
+//! Do fundo para frente: fundo azul (`theme::bg()`) → efeitos de fundo (vinheta,
+//! scanlines, brasas, brilho, rastro, borda) → varredura horizontal → views
+//! (caixas, cartões 3D e textos) → halo do foco. A varredura é a última da
+//! camada de fundo porque o dono pediu a banda horizontal atrás das caixas e
+//! dos textos, e por cima dos efeitos de poeira. Antes disso a camada inteira
+//! entrava depois das views e a banda atravessava o texto e os cartões.
+//!
+//! O halo do foco é a única exceção: ele lê `layout.hits`, o retângulo que a
+//! tela publicou ao desenhar, então só existe depois das views — e as faixas
+//! ficam por fora do retângulo focado, sem cobrir a caixa nem o texto dela.
 //!
 //! Veio do antigo `launcher-teste`, onde nasceu como camada **opcional**, e
 //! virou o motivo de existir do app `launcher-star-dust`. Desde a issue #11
@@ -32,12 +45,12 @@
 //! | Efeito | Primitiva |
 //! | --- | --- |
 //! | brasas subindo | `fill_circle` → `fill_rects` (lote de varreduras) |
-//! | varredura de luz | `draw_rect` em bandas |
-//! | vinheta | `draw_rect` em bandas de alfa |
+//! | varredura de luz | `fill_rects` em bandas de alfa |
+//! | vinheta | `fill_rects` em bandas de alfa |
 //! | scanlines | **um** `fill_rects` com centenas de retângulos |
-//! | halo do foco | `stroke_round_rect` pulsante |
-//! | rastro de comando | `draw_line` |
-//! | pulso da borda | `draw_rect` em quatro tiras |
+//! | halo do foco | `fill_rects` em faixas ao redor do retângulo focado |
+//! | rastro de comando | `line` |
+//! | pulso da borda | `fill_rects` em quatro tiras |
 //!
 //! O `fill_rects` das scanlines é o caso mais interessante: são ~160
 //! retângulos de 1 px que sairiam em 160 chamadas se cada um fosse um
@@ -324,8 +337,12 @@ impl Efeitos {
 
     // ── desenho ──────────────────────────────────────────────
 
-    /// Desenha a camada inteira. Sem `--efeitos`, não toca em nada.
-    pub fn desenhar(&mut self, p: &mut Painter, state: &State, layout: &views::Layout) {
+    /// Desenha a camada de **fundo** (tudo menos o halo do foco).
+    ///
+    /// Chamada **antes** das views: o desenho é o fundo azul → efeitos de
+    /// poeira → varredura horizontal → caixas e textos. Sem `--efeitos`, não
+    /// toca em nada.
+    pub fn desenhar(&mut self, p: &mut Painter, state: &State) {
         if !self.ativo {
             self.desenhos = 0;
             return;
@@ -338,17 +355,15 @@ impl Efeitos {
         self.tick = self.tick.wrapping_add(1);
         self.passo(l, a, cor);
 
-        // Da camada mais profunda para a mais superficial: vinheta antes de
-        // tudo (ela escurece o fundo), scanlines depois (elas são textura) e
-        // brasas por cima (elas são luz).
+        // Do fundo para frente: vinheta escurece o fundo, scanlines são
+        // textura, brasas e brilho são a poeira, rastro é reação a comando e
+        // borda é a moldura. A varredura fecha a camada — é ela que o dono
+        // quer por cima dos efeitos de poeira e atrás das caixas e textos.
         if self.quero("vinheta") {
             self.vinheta(p, l, a);
         }
         if self.quero("scanlines") {
             self.scanlines(p, l, a);
-        }
-        if self.quero("varredura") {
-            self.varredura(p, l, a, cor);
         }
         if self.quero("brasas") {
             self.brasas_subindo(p, l, a, cor);
@@ -359,17 +374,36 @@ impl Efeitos {
         if self.quero("rastro") {
             self.riscos_de_comando(p, cor);
         }
-        if self.quero("halo") {
-            self.halo_do_foco(p, layout, state, cor);
-        }
         if self.quero("borda") {
             self.borda_pulsante(p, l, a, cor);
+        }
+        if self.quero("varredura") {
+            self.varredura(p, l, a, cor);
         }
 
         // O número que importa é o de chamadas **ao backend**, medido onde elas
         // acontecem. Contar aqui dentro media a intenção: uma mutação que
         // desfazia a batelada continuava imprimindo "25 desenhos".
         self.desenhos = p.desenhos().saturating_sub(antes);
+    }
+
+    /// Halo pulsante em volta do item em foco.
+    ///
+    /// É a única parte da camada desenhada **depois** das views: a geometria
+    /// vem de `layout.hits`, o retângulo que a tela publicou ao desenhar (ver
+    /// `halo_do_foco`), e recalcular a posição aqui seria a segunda verdade que
+    /// já desalinhou o carrossel. As faixas ficam por fora do retângulo focado,
+    /// então não cobrem a caixa nem o texto dele.
+    pub fn desenhar_halo(&mut self, p: &mut Painter, state: &State, layout: &views::Layout) {
+        if !self.ativo || !self.quero("halo") {
+            return;
+        }
+        let antes = p.desenhos();
+        let cor = destaque(state);
+        self.halo_do_foco(p, layout, state, cor);
+        self.desenhos = self
+            .desenhos
+            .saturating_add(p.desenhos().saturating_sub(antes));
     }
 
     /// Vinheta: escurece o topo e a base em bandas.

@@ -7,8 +7,10 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
+from . import emuladores as emuladores_mod
 from . import fonte
 from . import sideload as sideload_mod
 from .catalogo import catalogo, novidades, sha256_de, varrer
@@ -227,6 +229,127 @@ def cmd_terceiros(args) -> int:
         print("\n  nada disso tem assinatura da Giochi: e' conteudo de "
               "terceiro, e roda no sandbox do sistema (bwrap, rootfs ro)")
     return codigo
+
+
+def _emuladores_listar(itens: list[dict], ponto: Path | None) -> None:
+    for i in itens:
+        estado = ""
+        if ponto is not None:
+            estado = "  [instalado]" if emuladores_mod.instalado_em(ponto, i) else "  [ausente]"
+        print(f"  {i['id']:<12} {i['titulo']:<40} {bytes_legivel(i['tamanho_bytes']):>9}  "
+              f"{i['licenca']}{estado}")
+        print(f"  {'':12} {i['descricao']}")
+        if i["depende"]:
+            print(f"  {'':12} precisa: {', '.join(i['depende'])}")
+        print(f"  {'':12} aviso: {i['aviso']}")
+
+
+def cmd_emuladores(args) -> int:
+    """Lista, baixa e/ou extrai os emuladores de terceiro do catalogo.
+
+    ## Dois destinos, de proposito
+
+    - `--destino <dir>`: deixa o **pacote cru** (`.tar.gz`/`.zip`) e o `.sha256`
+      ao lado. E' o que o `aparelho.sh emulador` envia ao console para a
+      ferramenta do sistema (`giochi-retro --instalar`, `giochi-psp --instalar`)
+      instalar e mapear o controle;
+    - `--ponto <dir>`: extrai **no layout do aparelho** sob `<dir>` (a raiz de
+      `/user`), para quem leva por cartao SD em vez de SSH.
+
+    `--arquivo <caminho>` troca a URL por um pacote local e passa pela **mesma**
+    conferencia de tamanho e sha256 — serve para o build do repositorio irmao
+    sem precisar publicar antes.
+    """
+    try:
+        itens = (emuladores_mod.ler(Path(args.manifesto).expanduser())
+                 if args.manifesto else emuladores_mod.ler_padrao())
+        selecionados = ([emuladores_mod.resolver(itens, args.id)]
+                        if args.id else itens)
+    except emuladores_mod.EmuladorError as exc:
+        print(f"giochi-store: {exc}", file=sys.stderr)
+        return 2
+
+    if args.ponto and args.destino:
+        print("giochi-store: use --ponto (extrair no cartao) OU --destino "
+              "(baixar o pacote cru), nao os dois", file=sys.stderr)
+        return 2
+    ponto = Path(args.ponto).expanduser() if args.ponto else None
+    destino = Path(args.destino).expanduser() if args.destino else None
+
+    # Sem acao (ou com --listar): so' mostra o catalogo, sem tocar na rede.
+    if args.listar or (ponto is None and destino is None):
+        if args.json:
+            doc = {
+                "schema_version": emuladores_mod.SCHEMA,
+                "itens": [
+                    {
+                        **i,
+                        **({"instalado": emuladores_mod.instalado_em(ponto, i)}
+                           if ponto is not None else {}),
+                    }
+                    for i in selecionados
+                ],
+            }
+            print(json.dumps(doc, indent=2, ensure_ascii=False))
+            return 0
+        _emuladores_listar(selecionados, ponto)
+        return 0
+
+    if not args.id:
+        print("giochi-store: informe --id <id> (veja: giochi-store emuladores --listar)",
+              file=sys.stderr)
+        return 2
+    item = selecionados[0]
+
+    if destino is not None:
+        if not args.json:
+            acao = "conferindo" if args.arquivo else "baixando"
+            print(f"  {acao} {item['titulo']} ({bytes_legivel(item['tamanho_bytes'])})")
+        try:
+            r = emuladores_mod.baixar(item, destino, arquivo=args.arquivo)
+        except emuladores_mod.EmuladorError as exc:
+            print(f"  ERRO     {item['id']:<12} {exc}", file=sys.stderr)
+            return 1
+        if args.json:
+            print(json.dumps(r, indent=2, ensure_ascii=False))
+            return 0
+        marca = "reutilizado" if r["reutilizado"] else "ok"
+        print(f"  {marca:<11} {item['id']:<12} {r['caminho']}")
+        print(f"              {r['bytes']} bytes · sha256 {r['sha256'][:16]}...")
+        return 0
+
+    assert ponto is not None
+    if not ponto.is_dir():
+        print(f"giochi-store: '{ponto}' nao e' um diretorio", file=sys.stderr)
+        return 2
+    try:
+        temporario = Path(tempfile.mkdtemp(prefix=".emuladores-", dir=str(ponto)))
+    except OSError as exc:
+        print(f"giochi-store: '{ponto}' nao aceita escrita ({exc})", file=sys.stderr)
+        return 1
+    try:
+        if not args.json:
+            acao = "conferindo" if args.arquivo else "baixando"
+            print(f"  {acao} {item['titulo']} ({bytes_legivel(item['tamanho_bytes'])})")
+        try:
+            r = emuladores_mod.baixar(item, temporario, arquivo=args.arquivo)
+            e = emuladores_mod.extrair(item, r["caminho"], ponto)
+        except emuladores_mod.EmuladorError as exc:
+            print(f"  ERRO     {item['id']:<12} {exc}", file=sys.stderr)
+            return 1
+    finally:
+        shutil.rmtree(temporario, ignore_errors=True)
+    if args.json:
+        print(json.dumps({**r, **e}, indent=2, ensure_ascii=False))
+        return 0
+    print(f"  ok         {item['id']:<12} extraido em {e['extraido_em']} "
+          f"({e['arquivos']} arquivo(s))")
+    print(f"             sha256 conferido: {r['sha256'][:16]}...")
+    print(f"             marcador: {e['marcador']}")
+    if item["instalador"]:
+        print(f"             no console, quem instala e' {item['instalador']} "
+              f"--instalar (o aparelho mapeia o controle)")
+    return 0
 
 
 def cmd_catalogo(args) -> int:
@@ -552,6 +675,24 @@ def main(argv: list[str] | None = None) -> int:
     t.add_argument("--listar", action="store_true",
                    help="mostra o que o manifesto declara, sem baixar nada")
     t.set_defaults(func=cmd_terceiros)
+
+    m = sub.add_parser(
+        "emuladores",
+        help="lista/baixa/extrai emuladores de terceiro (RetroArch, PPSSPP, cores)")
+    m.add_argument("--listar", action="store_true",
+                   help="mostra o catalogo sem baixar nada")
+    m.add_argument("--id", default=None,
+                   help="um item do catalogo (ex.: retroarch, ppsspp, nds)")
+    m.add_argument("--ponto", default=None,
+                   help="raiz de /user (cartao montado): extrai no layout do aparelho")
+    m.add_argument("--destino", default=None,
+                   help="pasta local: baixa o pacote cru (+ .sha256) para enviar ao console")
+    m.add_argument("--arquivo", default=None,
+                   help="usa um pacote local no lugar da URL (mesma conferencia de sha256)")
+    m.add_argument("--manifesto", default=None,
+                   help="catalogo alternativo (padrao: o que viaja no pacote)")
+    m.add_argument("--json", action="store_true")
+    m.set_defaults(func=cmd_emuladores)
 
     l = sub.add_parser("listar", help="mostra o catalogo em texto")
     l.add_argument("--src", required=True)

@@ -6,24 +6,46 @@
 > histórico de 01/12, quando não rodava — serve para quem quiser saber por que
 > cada peça existe, não como estado atual.
 
-## 0. ESTADO ATUAL — imagem `main-32767e1` (02/12/2026): **funciona**
+## 0. ESTADO ATUAL — 20/12/2026: **funciona, e a loja instala**
 
-O `GIOCHI-SYSTEM` atendeu os pedidos 10, 11 e 13, e o RetroArch roda. O que está
+O `GIOCHI-SYSTEM` atendeu os pedidos 10, 11 e 13, e o RetroArch roda. Desde
+20/12/2026 a **loja do PC** baixa o pacote e o aparelho instala pelo
+`giochi-retro`: veja [`docs/pc.md`](pc.md) §"Emuladores de terceiro". O que está
 do §0.1 para baixo é o histórico de 01/12, quando ele não rodava.
 
-### Instalar (três comandos)
+### Instalar pelo PC (caminho de hoje)
 
 ```bash
-# 1. baixe o -r2 (o r1 está na release marcado como NÃO ABRE, por causa do input)
-curl -sL .../runtime-retroarch-1.22.2/retroarch-1.22.2-aarch64-r2.tar.gz -o ra.tar.gz
-sha256sum ra.tar.gz     # 54708bd463f921ea5ff97469a46c3cbc42adf8942ae3b5534f24c5874fb2f2eb
+bash scripts/aparelho.sh emulador retroarch
+# baixa o r4 (release emuladores-1 do GIOCHI-APP), confere o sha256,
+# envia para /user/.emuladores e roda:
+#   giochi-retro --instalar /user/.emuladores/retroarch-1.22.2-aarch64-r4.tar.gz
+#   giochi-retro --cores
+```
 
-# 2. extraia em /user (partição de dados: sobrevive a regravar a imagem)
+O pacote é o **r4** (`retroarch-1.22.2-aarch64-r4.tar.gz`, sha256
+`889ac8b528e78f56e29916b4a4dc44c7589ceb66a7703872235f771a9d181316`), que traz
+`video_driver = "glcore"`, `core_updater_buildbot_url`,
+`libretro_directory = "/user/retroarch/cores"` e `menu_driver = "rgui"`. O `r2`
+publicado na release do sistema (`runtime-retroarch-1.22.2`) ainda tem
+`video_driver = "kms"`, nome que não existe no build — por isso a loja publicou
+o r4 na release `emuladores-1`. O `--instalar` também escreve o mapa do controle
+(o índice do SDL, não o `jsN` do sysfs — §0.0).
+
+### Instalar à mão (sem a loja)
+
+```bash
+# 1. baixe o -r4 (ou use --arquivo com o tarball local)
+curl -sL -o ra.tar.gz \
+  https://github.com/xtrempkch-droid/GIOCHI-APP/releases/download/emuladores-1/retroarch-1.22.2-aarch64-r4.tar.gz
+sha256sum ra.tar.gz     # 889ac8b528e78f56e29916b4a4dc44c7589ceb66a7703872235f771a9d181316
+
+# 2. envie e instale com o giochi-retro (ele confere o sha256 ao lado e mapeia o controle)
 scp ra.tar.gz root@10.55.0.2:/user/ra.tar.gz
-ssh root@10.55.0.2 'tar xzf /user/ra.tar.gz -C /user && rm /user/ra.tar.gz'
+ssh root@10.55.0.2 'giochi-retro --instalar /user/ra.tar.gz && rm /user/ra.tar.gz'
 
 # 3. confira
-ssh root@10.55.0.2 'retroarch --version'      # → 1.22.2, pelo dispatcher
+ssh root@10.55.0.2 'giochi-retro --status'    # → estado: pronto
 ```
 
 ### Por que funciona sem configurar nada
@@ -34,13 +56,13 @@ ssh root@10.55.0.2 'retroarch --version'      # → 1.22.2, pelo dispatcher
 exec "$RA_BIN" --appendconfig "$RA_CFG" "$@"
 ```
 
-e o `retroarch.cfg` que vem no tarball traz as três chaves que o padrão errava
-neste ambiente:
+e o `retroarch.cfg` que vem no tarball traz as chaves que o padrão errava neste
+ambiente:
 
 ```ini
 input_driver = "sdl2"          # o padrão é linuxraw, que não inicializa no sandbox
 input_joypad_driver = "sdl2"
-video_driver = "kms"           # NÃO é "kmsdrm" — esse nome não existe
+video_driver = "glcore"        # NÃO é "kms" nem "kmsdrm" — nenhum dos dois existe
 ```
 
 `--appendconfig` vem **antes** de `"$@"`: um port que passe o próprio
@@ -213,24 +235,31 @@ que ele evitaria.
 
 ## 5. O que **está** medido como funcionando
 
-Nada de RetroArch, e isso importa dizer: o que funciona é o PortMaster
-(§7, incluindo o cartão que abre), e a loja de ports que **não** depende de
-libretro — `love_11.5` está em `runtimes/`, e os ports que usam LÖVE rodam.
+> **Atualizado em 20/12/2026:** o runtime existe, roda e a **loja o instala**
+> (§0 e `docs/pc.md`). O texto original desta seção, de 01/12, dizia "nada de
+> RetroArch" — era o estado daquele dia. O que continua valendo do parágrafo
+> abaixo é o PortMaster e o `love_11.5` dos ports que não usam libretro.
+
+PortMaster (incluindo o cartão que abre) e a loja de ports que **não** depende
+de libretro — `love_11.5` está em `runtimes/`, e os ports que usam LÖVE rodam.
 
 ## 6. Como reconferir
 
 ```console
-$ ssh root@10.55.0.2 'command -v retroarch || echo AUSENTE'
-AUSENTE
+$ ssh root@10.55.0.2 'giochi-retro --status'
+# ... estado: pronto
+$ ssh root@10.55.0.2 'retroarch --version'
+RetroArch 1.22.2
+$ bash scripts/aparelho.sh emuladores      # catálogo + o que está em /user
+#   instalado  retroarch
+#   ...
 $ ssh root@10.55.0.2 'ls /user/ports/PortMaster/runtimes/'
 love_11.5
-$ ssh root@10.55.0.2 'giochi-ports --status'
-# ... estado: pronto (com sandbox)   ← o runtime do PortMaster, não do RetroArch
 ```
 
-Quando o pedido 10 estiver atendido, esta página muda de "por que não" para
-"como se instala" — e o número a conferir passa a ser `retroarch --version`
-respondendo no aparelho.
+No aparelho, quem instala é `giochi-retro --instalar <tar.gz>`, que confere o
+`.sha256` ao lado e escreve o mapa do controle; no PC, `aparelho.sh emulador
+retroarch` faz o download, a conferência e o envio.
 
 ## 7. O mesmo muro, noutro formato: jogos Electron
 

@@ -1358,3 +1358,74 @@ class TestItchImportar(unittest.TestCase):
         self.assertEqual(acoes._slug("Meu Jogo: Deluxe!"), "meu-jogo-deluxe")
         self.assertEqual(acoes._slug("Ação & Aventura"), "acao-aventura")
         self.assertEqual(acoes._slug("!!!"), "importado")
+
+
+class TestEmuladores(unittest.TestCase):
+    """Emuladores de terceiro: catalogo no painel e instalacao pelo aparelho.sh."""
+
+    def test_catalogo_tem_retroarch_ppsspp_e_cores(self):
+        ids = {e["id"] for e in acoes.emuladores()}
+        for esperado in ("retroarch", "ppsspp", "nds", "n64", "nes", "gba"):
+            self.assertIn(esperado, ids)
+
+    def test_estado_le_os_marcadores_do_console(self):
+        saida = (
+            "retroarch=sim\nppsspp=nao\nn64=nao\nnds=sim\n"
+            "nes=nao\ngba=nao\nmegadrive=nao\n"
+        )
+        with mock.patch.object(
+            acoes, "_candidatos_de_host", return_value=["10.55.0.2"]
+        ), mock.patch.object(
+            acoes.subprocess, "run",
+            return_value=mock.Mock(returncode=0, stdout=saida, stderr=""),
+        ):
+            r = acoes.emuladores_no_console("10.55.0.2")
+        self.assertEqual(r["host"], "10.55.0.2")
+        self.assertEqual(r["erro"], "")
+        por_id = {e["id"]: e["instalado"] for e in r["emuladores"]}
+        self.assertTrue(por_id["retroarch"])
+        self.assertFalse(por_id["ppsspp"])
+        self.assertTrue(por_id["nds"])
+        self.assertEqual(len(r["emuladores"]), len(acoes.emuladores()))
+
+    def test_sem_console_estado_e_none_e_nao_ausente(self):
+        # "não medido" não é "ausente": a tela não pode pintar de vermelho o que
+        # ninguém olhou.
+        with mock.patch.object(
+            acoes, "_candidatos_de_host", return_value=["10.55.0.2"]
+        ), mock.patch.object(
+            acoes.subprocess, "run",
+            return_value=mock.Mock(returncode=255, stdout="", stderr="denied"),
+        ):
+            r = acoes.emuladores_no_console("10.55.0.2")
+        self.assertEqual(r["host"], "")
+        self.assertIn("não foi medido", r["erro"])
+        self.assertTrue(all(e["instalado"] is None for e in r["emuladores"]))
+
+    def test_instalar_chama_o_aparelho_com_a_senha_no_ambiente(self):
+        with mock.patch.object(acoes, "raiz_do_repo", return_value=Path("/repo")), \
+                mock.patch.object(
+                    acoes.subprocess, "run",
+                    return_value=mock.Mock(returncode=0, stdout="ok", stderr=""),
+                ) as run:
+            r = acoes.emulador_no_console("retroarch", "10.55.0.2", senha="segredo")
+        self.assertTrue(r["ok"])
+        comando = run.call_args[0][0]
+        self.assertIn("aparelho.sh", " ".join(map(str, comando)))
+        self.assertIn("emulador", comando)
+        self.assertIn("retroarch", comando)
+        # Senha por ambiente, nunca como argumento: `ps` é público no PC.
+        self.assertNotIn("segredo", comando)
+        self.assertEqual(run.call_args.kwargs["env"]["GIOCHI_SENHA"], "segredo")
+        self.assertEqual(r["modo"], "emulador")
+
+    def test_id_desconhecido_diz_quais_valem(self):
+        with self.assertRaises(acoes.ErroDeAcao) as ctx:
+            acoes.emulador_no_console("nao-existe", "10.55.0.2")
+        self.assertIn("retroarch", str(ctx.exception))
+
+    def test_sem_repositorio_diz_por_que_nao_da(self):
+        with mock.patch.object(acoes, "raiz_do_repo", return_value=None):
+            with self.assertRaises(acoes.ErroDeAcao) as ctx:
+                acoes.emulador_no_console("retroarch", "10.55.0.2")
+        self.assertIn(".pyz", str(ctx.exception))

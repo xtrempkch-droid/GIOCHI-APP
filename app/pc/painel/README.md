@@ -25,6 +25,8 @@ app/pc/painel/bin/giochi-painel --porta 9000 --sem-navegador
 | achar o console conectado | `giochi_store.destino` |
 | **enviar** um `.giochi` ao console | `aparelho.sh instalar-pacote` (SSH) ou `giochi_store.cli.instalar` (cartão) |
 | **importar do itch.io**: biblioteca, filtro arm64, `.giochi` sem `.sig` | `giochi_store.itch` + `giochi_forge.package` |
+| **instalar emuladores de terceiro** (RetroArch, PPSSPP, cores) no console | catálogo `giochi_store.emuladores.json` + `aparelho.sh emulador <id>` |
+| **estado dos emuladores** em `/user` | `POST /api/console/emuladores` com `apenas_estado` = marcadores lidos por SSH |
 
 ## Enviar: copiar não é instalar
 

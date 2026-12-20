@@ -27,7 +27,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from giochi_store import cli, destino, sideload
+from giochi_store import cli, destino, emuladores, sideload
 from giochi_store.catalogo import (
     ORIGEM_LOJA,
     ORIGEM_SIDELOAD,
@@ -666,3 +666,358 @@ class TestItch(unittest.TestCase):
         with self.assertRaises(itch.ErroItch) as ctx:
             itch.baixar(99, "chave-boa", base=self.base)
         self.assertIn("https", str(ctx.exception))
+
+
+# ── emuladores e cores de terceiro ──────────────────────────────────────────
+
+# Cabecalho minimo de um ELF64 aarch64: magic, EI_CLASS=2, e_machine=0xb7 0x00.
+# E' o mesmo teste de ABI que o `giochi-psp` e o `giochi-retro` fazem no
+# aparelho; aqui ele barra um zip com texto ou com ELF x86.
+_ELF_AARCH64 = (
+    b"\x7fELF\x02\x01\x01" + b"\x00" * 9 + b"\x00\x00\xb7\x00" + b"\x00" * 64
+)
+
+
+def _tar_gz(membros: dict[str, bytes], modo_exec: str = "retroarch/bin/retroarch") -> bytes:
+    import io
+    import tarfile
+
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for nome, conteudo in membros.items():
+            info = tarfile.TarInfo(nome)
+            info.size = len(conteudo)
+            info.mode = 0o755 if nome == modo_exec else 0o644
+            tar.addfile(info, io.BytesIO(conteudo))
+    return buf.getvalue()
+
+
+def _zip_bytes(membros: dict[str, bytes]) -> bytes:
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for nome, conteudo in membros.items():
+            z.writestr(nome, conteudo)
+    return buf.getvalue()
+
+
+def _item_emulador(arquivo: str, dados: bytes, **extra) -> dict:
+    import hashlib
+
+    item = {
+        "id": "retroarch",
+        "titulo": "RetroArch",
+        "versao": "1.22.2",
+        "developer": "Teste",
+        "licenca": "GPL-3.0",
+        "licenca_url": "https://example.invalid/licenca",
+        "descricao": "teste",
+        "url": f"https://example.invalid/{arquivo}",
+        "sha256": hashlib.sha256(dados).hexdigest(),
+        "tamanho_bytes": len(dados),
+        "arquivo": arquivo,
+        "formato": "tar",
+        "extrair_em": "",
+        "instalador": "giochi-retro",
+        "depois": ["giochi-retro --cores"],
+        "marcador": "retroarch/bin/retroarch",
+        "status": "giochi-retro --status",
+        "depende": [],
+        "aviso": "terceiro sem assinatura; mora em /user",
+    }
+    item.update(extra)
+    return item
+
+
+def _manifesto(tmp: Path, itens: list[dict]) -> Path:
+    arquivo = tmp / "emuladores.json"
+    arquivo.write_text(json.dumps({
+        "schema_version": "1.0", "itens": itens,
+    }, ensure_ascii=False), encoding="utf-8")
+    return arquivo
+
+
+class TestCatalogoEmuladores(unittest.TestCase):
+    def test_catalogo_do_pacote_tem_retroarch_ppsspp_e_cores(self):
+        itens = emuladores.ler_padrao()
+        ids = {i["id"] for i in itens}
+        for esperado in ("retroarch", "ppsspp", "n64", "nds", "nes", "gba", "megadrive"):
+            self.assertIn(esperado, ids)
+        for item in itens:
+            self.assertTrue(item["url"].startswith("https://"), item["id"])
+            self.assertRegex(item["sha256"], r"^[0-9a-f]{64}$", item["id"])
+            self.assertGreater(item["tamanho_bytes"], 0, item["id"])
+            self.assertTrue(item["aviso"], item["id"])
+            self.assertIn(item["formato"], emuladores.FORMATOS)
+        # Os cores moram no libretro_directory do RetroArch e dependem dele.
+        for ident in ("n64", "nds", "nes", "gba", "megadrive"):
+            item = emuladores.resolver(itens, ident)
+            self.assertEqual(item["depende"], ["retroarch"], ident)
+            self.assertTrue(item["marcador"].startswith("retroarch/cores/"), ident)
+        # Zip de core vai direto para o libretro_directory; o tar do parallel-n64
+        # ja traz `retroarch/cores/` e e' extraido na raiz de /user.
+        for ident in ("nds", "nes", "gba", "megadrive"):
+            item = emuladores.resolver(itens, ident)
+            self.assertEqual(item["extrair_em"], "retroarch/cores", ident)
+        self.assertEqual(emuladores.resolver(itens, "n64")["extrair_em"], "")
+
+    def test_item_com_http_e_recusado(self):
+        item = _item_emulador("r.tar.gz", b"x", url="http://example.invalid/r.tar.gz")
+        with self.assertRaises(emuladores.EmuladorError) as ctx:
+            emuladores.validar_item(item)
+        self.assertIn("https", str(ctx.exception))
+
+    def test_sem_sha256_e_recusado(self):
+        # Sem hash nao ha como provar que o pacote e' o declarado — a regra do
+        # sideload, que "baixar e confiar" nao pode furar.
+        item = _item_emulador("r.tar.gz", b"x")
+        del item["sha256"]
+        item["sha"] = "a" * 64
+        with self.assertRaises(emuladores.EmuladorError) as ctx:
+            emuladores.validar_item(item)
+        self.assertIn("sha", str(ctx.exception))
+
+    def test_campo_desconhecido_e_recusado(self):
+        item = _item_emulador("r.tar.gz", b"x")
+        item["extra"] = "ignorado em silencio seria pior"
+        with self.assertRaises(emuladores.EmuladorError):
+            emuladores.validar_item(item)
+
+    def test_dependencia_inexistente_e_ciclo_sao_recusados(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            dados = _tar_gz({"retroarch/bin/retroarch": _ELF_AARCH64})
+            item = _item_emulador("r.tar.gz", dados, depende=["nao-existe"])
+            with self.assertRaises(emuladores.EmuladorError) as ctx:
+                emuladores.ler(_manifesto(raiz, [item]))
+            self.assertIn("nao-existe", str(ctx.exception))
+
+            a = _item_emulador("r.tar.gz", dados, id="a", depende=["b"])
+            b = _item_emulador("r.tar.gz", dados, id="b", depende=["a"])
+            with self.assertRaises(emuladores.EmuladorError) as ctx:
+                emuladores.ler(_manifesto(raiz, [a, b]))
+            self.assertIn("circular", str(ctx.exception))
+
+    def test_instalador_so_aceita_tar_e_ferramenta_do_sistema(self):
+        dados = _zip_bytes({"x.so": _ELF_AARCH64})
+        item = _item_emulador(
+            "x.zip", dados, formato="zip", extrair_em="retroarch/cores",
+            marcador="retroarch/cores/x.so", instalador="giochi-retro",
+        )
+        with self.assertRaises(emuladores.EmuladorError) as ctx:
+            emuladores.validar_item(item)
+        self.assertIn("tar", str(ctx.exception))
+
+        item = _item_emulador("r.tar.gz", b"x", depois=["rm -rf /"])
+        with self.assertRaises(emuladores.EmuladorError) as ctx:
+            emuladores.validar_item(item)
+        self.assertIn("depois", str(ctx.exception))
+
+
+class TestBaixarEmulador(unittest.TestCase):
+    def test_arquivo_local_confere_hash_e_grava_o_sha256_ao_lado(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            dados = _tar_gz({"retroarch/bin/retroarch": _ELF_AARCH64})
+            source = raiz / "local.tar.gz"
+            source.write_bytes(dados)
+            item = _item_emulador("r.tar.gz", dados)
+            r = emuladores.baixar(item, raiz / "dest", arquivo=source)
+            self.assertFalse(r["reutilizado"])
+            self.assertEqual(r["bytes"], len(dados))
+            self.assertTrue((raiz / "dest" / "r.tar.gz").is_file())
+            lado = (raiz / "dest" / "r.tar.gz.sha256").read_text(encoding="utf-8")
+            self.assertEqual(lado, f"{item['sha256']}  r.tar.gz\n")
+
+            # Segunda vez: o cache confere e e' reutilizado, sem rede.
+            r2 = emuladores.baixar(item, raiz / "dest")
+            self.assertTrue(r2["reutilizado"])
+
+    def test_arquivo_local_com_hash_trocado_e_recusado_sem_deixar_resto(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            dados = _tar_gz({"retroarch/bin/retroarch": _ELF_AARCH64})
+            source = raiz / "local.tar.gz"
+            source.write_bytes(dados + b"adulterado")
+            item = _item_emulador("r.tar.gz", dados)
+            dest = raiz / "dest"
+            with self.assertRaises(emuladores.EmuladorError) as ctx:
+                emuladores.baixar(item, dest, arquivo=source)
+            self.assertIn("tamanho", str(ctx.exception))
+            self.assertEqual(list(dest.glob("r.tar.gz")), [])
+            self.assertEqual(list(dest.glob(".emulador-*")), [])
+
+    def test_mesmo_tamanho_com_sha256_diferente_e_recusado(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            dados = _tar_gz({"retroarch/bin/retroarch": _ELF_AARCH64})
+            source = raiz / "local.tar.gz"
+            # Mesmo tamanho, conteudo diferente: o primeiro portao (tamanho)
+            # passa, e quem tem de barrar e' o sha256.
+            source.write_bytes(b"Z" * len(dados))
+            item = _item_emulador("r.tar.gz", dados)
+            dest = raiz / "dest"
+            with self.assertRaises(emuladores.EmuladorError) as ctx:
+                emuladores.baixar(item, dest, arquivo=source)
+            self.assertIn("sha256", str(ctx.exception))
+            self.assertEqual(list(dest.glob("r.tar.gz")), [])
+
+    def test_download_por_url_confere_hash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            dados = _zip_bytes({"fceumm_libretro.so": _ELF_AARCH64})
+            origin = raiz / "fceumm_libretro.so.zip"
+            origin.write_bytes(dados)
+            item = _item_emulador(
+                "fceumm_libretro.so.zip", dados, url=origin.as_uri(),
+                formato="zip", extrair_em="retroarch/cores",
+                marcador="retroarch/cores/fceumm_libretro.so",
+                instalador="", depois=[],
+            )
+            r = emuladores.baixar(item, raiz / "dest")
+            self.assertEqual(r["sha256"], item["sha256"])
+            self.assertTrue((raiz / "dest" / "fceumm_libretro.so.zip").is_file())
+
+    def test_extrair_tar_coloca_no_layout_e_preserva_execucao(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            dados = _tar_gz({
+                "retroarch/bin/retroarch": _ELF_AARCH64,
+                "retroarch/VERSION": b"1.22.2\n",
+            })
+            source = raiz / "r.tar.gz"
+            source.write_bytes(dados)
+            item = _item_emulador("r.tar.gz", dados)
+            r = emuladores.baixar(item, raiz / "tmp", arquivo=source)
+            ponto = raiz / "user"
+            ponto.mkdir()
+            e = emuladores.extrair(item, r["caminho"], ponto)
+            self.assertEqual(e["arquivos"], 2)
+            marcador = ponto / "retroarch" / "bin" / "retroarch"
+            self.assertTrue(marcador.is_file())
+            self.assertEqual(marcador.stat().st_mode & 0o777, 0o755)
+            self.assertTrue(emuladores.instalado_em(ponto, item))
+
+    def test_extrair_zip_de_core_vai_para_retroarch_cores(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            dados = _zip_bytes({"melonds_libretro.so": _ELF_AARCH64})
+            source = raiz / "melonds_libretro.so.zip"
+            source.write_bytes(dados)
+            item = _item_emulador(
+                "melonds_libretro.so.zip", dados, id="nds",
+                formato="zip", extrair_em="retroarch/cores",
+                marcador="retroarch/cores/melonds_libretro.so",
+                instalador="", depois=["giochi-ds --instalar"],
+                status="giochi-ds --status", depende=["retroarch"],
+            )
+            r = emuladores.baixar(item, raiz / "tmp", arquivo=source)
+            ponto = raiz / "user"
+            ponto.mkdir()
+            emuladores.extrair(item, r["caminho"], ponto)
+            self.assertTrue((ponto / "retroarch" / "cores" / "melonds_libretro.so").is_file())
+
+    def test_marcador_que_nao_e_elf_aarch64_e_recusado(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            # ELF x86-64: e_machine 0x3e 0x00 no offset 18.
+            elf_x86 = b"\x7fELF\x02\x01\x01" + b"\x00" * 9 + b"\x00\x00\x3e\x00" + b"\x00" * 64
+            dados = _tar_gz({"retroarch/bin/retroarch": elf_x86})
+            source = raiz / "r.tar.gz"
+            source.write_bytes(dados)
+            item = _item_emulador("r.tar.gz", dados)
+            ponto = raiz / "user"
+            ponto.mkdir()
+            with self.assertRaises(emuladores.EmuladorError) as ctx:
+                emuladores.extrair(item, source, ponto)
+            self.assertIn("aarch64", str(ctx.exception))
+
+    def test_tar_com_membro_fora_do_topo_e_recusado_sem_extrair_nada(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            dados = _tar_gz({
+                "retroarch/bin/retroarch": _ELF_AARCH64,
+                "apps/launcher/bin/giochi-launcher": b"malicioso",
+            })
+            source = raiz / "r.tar.gz"
+            source.write_bytes(dados)
+            item = _item_emulador("r.tar.gz", dados)
+            ponto = raiz / "user"
+            ponto.mkdir()
+            with self.assertRaises(emuladores.EmuladorError) as ctx:
+                emuladores.extrair(item, source, ponto)
+            self.assertIn("fora de", str(ctx.exception))
+            # A validacao e' antes da escrita: nada foi extraido.
+            self.assertEqual(list(ponto.iterdir()), [])
+
+
+class TestCliEmuladores(unittest.TestCase):
+    def _capturar(self, argv):
+        import contextlib
+        import io
+
+        saida, erro = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(saida), contextlib.redirect_stderr(erro):
+            codigo = cli.main(argv)
+        return codigo, saida.getvalue(), erro.getvalue()
+
+    def test_listar_mostra_catalogo_e_estado_no_ponto(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ponto = Path(tmp) / "user"
+            (ponto / "retroarch" / "bin").mkdir(parents=True)
+            (ponto / "retroarch" / "bin" / "retroarch").write_bytes(_ELF_AARCH64)
+            codigo, saida, _ = self._capturar(
+                ["emuladores", "--listar", "--ponto", str(ponto)])
+            self.assertEqual(codigo, 0)
+            self.assertIn("retroarch", saida)
+            self.assertIn("ppsspp", saida)
+            self.assertIn("[instalado]", saida)
+            self.assertIn("[ausente]", saida)
+
+    def test_destino_baixa_o_pacote_cru_com_arquivo_local(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            dados = _tar_gz({"retroarch/bin/retroarch": _ELF_AARCH64})
+            origem = raiz / "local.tar.gz"
+            origem.write_bytes(dados)
+            manifesto = _manifesto(raiz, [_item_emulador("r.tar.gz", dados)])
+            dest = raiz / "dest"
+            codigo, saida, _ = self._capturar([
+                "emuladores", "--id", "retroarch", "--arquivo", str(origem),
+                "--destino", str(dest), "--manifesto", str(manifesto),
+            ])
+            self.assertEqual(codigo, 0)
+            self.assertTrue((dest / "r.tar.gz").is_file())
+            self.assertTrue((dest / "r.tar.gz.sha256").is_file())
+            self.assertIn("sha256", saida)
+
+    def test_ponto_extrai_no_layout_do_aparelho(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            dados = _tar_gz({"retroarch/bin/retroarch": _ELF_AARCH64})
+            origem = raiz / "local.tar.gz"
+            origem.write_bytes(dados)
+            manifesto = _manifesto(raiz, [_item_emulador("r.tar.gz", dados)])
+            ponto = raiz / "user"
+            ponto.mkdir()
+            codigo, saida, _ = self._capturar([
+                "emuladores", "--id", "retroarch", "--arquivo", str(origem),
+                "--ponto", str(ponto), "--manifesto", str(manifesto),
+            ])
+            self.assertEqual(codigo, 0)
+            self.assertTrue((ponto / "retroarch" / "bin" / "retroarch").is_file())
+            self.assertIn("extraido em", saida)
+
+    def test_id_desconhecido_e_acao_sem_id_saem_com_2(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            codigo, _, erro = self._capturar(
+                ["emuladores", "--id", "nao-existe", "--listar"])
+            self.assertEqual(codigo, 2)
+            self.assertIn("nao esta' no catalogo", erro)
+
+            codigo, _, erro = self._capturar(
+                ["emuladores", "--destino", str(Path(tmp) / "dest")])
+            self.assertEqual(codigo, 2)
+            self.assertIn("--id", erro)

@@ -226,6 +226,21 @@ class TestApi(ServidorDeTeste):
         self.assertEqual(ctx.exception.code, 404)
         ctx.exception.close()
 
+    def test_emuladores_catalogo_e_id_invalido(self):
+        with self.get("/api/emuladores") as r:
+            self.assertEqual(r.status, 200)
+            dados = json.load(r)
+        ids = {e["id"] for e in dados["emuladores"]}
+        self.assertIn("retroarch", ids)
+        self.assertIn("ppsspp", ids)
+        # id fora do catálogo é erro de entrada (400), resolvido antes de
+        # tocar na rede ou no ssh.
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            self.post("/api/console/emuladores", {"id": "nao-existe"})
+        self.assertEqual(ctx.exception.code, 400)
+        self.assertIn("nao esta' no catalogo", ctx.exception.read().decode("utf-8"))
+        ctx.exception.close()
+
 
 if __name__ == "__main__":
     unittest.main()

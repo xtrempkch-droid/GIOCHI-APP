@@ -23,7 +23,7 @@ from .catalogo import (
     validar,
     varrer,
 )
-from . import itch, sideload
+from . import emuladores, itch, sideload
 
 __all__ = [
     "Destino",
@@ -43,6 +43,7 @@ __all__ = [
     "novidades",
     "sha256_de",
     "sideload",
+    "emuladores",
     "itch",
     "tem_assinatura",
     "validar",

@@ -566,6 +566,100 @@ async function instalarPortmaster() {
   }
 }
 
+// ── emuladores (terceiros, sem assinatura) ────────────────
+//
+// O catálogo é o mesmo `emuladores.json` que o `giochi-store` usa. `instalado`
+// é `true`/`false` quando o console respondeu e `null` quando não foi medido —
+// a tela não pode chamar de ausente o que ninguém olhou.
+function tamanhoLegivel(bytes) {
+  if (!bytes) return "?";
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function desenharEmuladores(r) {
+  const alvo = $("emuladores-lista");
+  const itens = r.emuladores || [];
+  const cabeca = r.erro
+    ? `<div class="dica aviso-min">${escapar(r.erro)}</div>`
+    : `<div class="dica">console: <code>${escapar(r.host)}</code></div>`;
+  alvo.innerHTML = cabeca + itens.map((e) => {
+    const estado = e.instalado === true
+      ? `<span class="ok-min">instalado</span>`
+      : e.instalado === false
+        ? `<span class="dica">não instalado</span>`
+        : `<span class="dica">estado não medido</span>`;
+    const deps = (e.depende || []).length
+      ? ` · precisa de <code>${escapar(e.depende.join(", "))}</code>`
+      : "";
+    const alvoEstado = `emulador-${escapar(e.id)}-estado`;
+    return `<div class="console" style="margin-top:10px">
+      <div class="console-nome">
+        <strong>${escapar(e.titulo)}</strong>
+        <span class="dica">${escapar(e.versao)} · ${escapar(e.licenca)} · ${tamanhoLegivel(e.tamanho_bytes)}${deps}</span>
+        ${estado}
+      </div>
+      <div class="dica">${escapar(e.descricao)}</div>
+      <div class="dica">${escapar(e.aviso)}</div>
+      <div class="linha">
+        <button class="mini" data-emulador="${escapar(e.id)}">Instalar no console</button>
+        <span class="dica" id="${alvoEstado}"></span>
+      </div>
+    </div>`;
+  }).join("");
+  alvo.querySelectorAll("[data-emulador]").forEach((botao) => {
+    botao.addEventListener("click", () => instalarEmulador(botao.dataset.emulador, botao));
+  });
+}
+
+async function carregarEmuladores() {
+  try {
+    const r = await api("/api/console/emuladores", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...cabecalhoSenha() },
+      body: JSON.stringify({ apenas_estado: true, host: $("host").value.trim() }),
+    });
+    desenharEmuladores(r);
+  } catch (e) {
+    $("emuladores-lista").innerHTML =
+      `<div class="veredito erro"><strong>erro</strong><div class="dica" style="margin-top:6px">${escapar(e.message)}</div></div>`;
+  }
+}
+
+async function instalarEmulador(id, botao) {
+  botao.disabled = true;
+  const alvoEstado = $(`emulador-${id}-estado`);
+  if (alvoEstado) alvoEstado.textContent = "baixando e instalando…";
+  status(`instalando emulador ${id}…`);
+  try {
+    const r = await api("/api/console/emuladores", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...cabecalhoSenha() },
+      body: JSON.stringify({ id, host: $("host").value.trim(), senha: $("senha").value }),
+    });
+    const detalhe = [r.saida, r.erro].filter(Boolean).join("\n");
+    if (!r.ok) {
+      if (alvoEstado) alvoEstado.innerHTML = `<span class="erro-min">falhou</span>`;
+      $("destinos").innerHTML = `<div class="veredito erro">
+        <strong>não instalei o emulador ${escapar(id)}</strong>
+        <pre class="saida-comando">${escapar(detalhe.slice(-2000))}</pre></div>`;
+      return status("falhou", "erro-min");
+    }
+    $("senha").value = "";
+    if (alvoEstado) alvoEstado.innerHTML = `<span class="ok-min">instalado</span>`;
+    $("destinos").innerHTML = `<div class="veredito ok">
+      <strong>${escapar(id)} instalado</strong>
+      <pre class="saida-comando">${escapar(detalhe.slice(-2000))}</pre></div>`;
+    status(`${id} instalado`);
+    await carregarEmuladores();
+  } catch (e) {
+    if (alvoEstado) alvoEstado.innerHTML = `<span class="erro-min">erro</span>`;
+    status("erro", "erro-min");
+  } finally {
+    botao.disabled = false;
+  }
+}
+
 // ── itch.io ───────────────────────────────────────────────
 //
 // A lista mostra também o que **não** dá para importar, com o nome do jogo.
@@ -751,6 +845,7 @@ $("origem").addEventListener("keydown", (e) => {
 // usuário conclui "não detecta" porque não clicou.
 carregarAparelhos();
 procurarConsoles();
+carregarEmuladores();
 $("host").addEventListener("keydown", (e) => {
   if (e.key === "Enter") procurarConsoles();
 });

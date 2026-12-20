@@ -119,7 +119,7 @@ jobs:
         run: rustup toolchain install stable --profile minimal --no-self-update
 
       - name: Install SDL2
-        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev libsdl2-ttf-dev
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev libsdl2-ttf-dev libsdl2-image-dev
 
       - name: Build workspace
         working-directory: app/device/launcher
@@ -227,6 +227,16 @@ jobs:
           GIOCHI_TEMPERATURA_FIXA: "40"
         run: node scripts/verificar-telas.mjs --bin app/device/launcher/target/debug/giochi-launcher --idioma en
 
+      # O `capa.png` do pacote tem de aparecer no carrossel (2D e 3D), nos
+      # ícones das abas e nos cartões de emulador. O teste monta um catálogo
+      # temporário com pacotes com e sem capa, e raízes falsas de
+      # RetroArch/PPSSPP para o launcher materializar os cartões com a capa
+      # embutida; compara os quadros: se a imagem não chegar ao pintor (feature
+      # `imagem` ausente, caminho ou decodificação quebrados), os dois lados
+      # ficam iguais e o passo reprova.
+      - name: Capas do pacote no carrossel, nos icones e nos emuladores
+        run: node scripts/verificar-capas.mjs --bin app/device/launcher/target/debug/giochi-launcher
+
       # O **único** aparelho de teste (X55, AGENTS §12.0) roda girado:
       # `fbcon=rotate:3` no cmdline → `Ccw90`. Até aqui o CI media as 13 telas
       # em três tamanhos **sem giro nenhum**, e a rodada acima também.
@@ -289,6 +299,42 @@ jobs:
             exit 1
           fi
           echo "star-dust ligado muda o quadro, como esperado"
+
+          # A varredura horizontal (a banda de luz que desce a cada 10 s) tem
+          # de ficar ATRÁS das caixas e dos textos: no quadro 163 ela cruza o
+          # centro da tela, dentro do cartão do modo 2D. O miolo do quadro tem
+          # de ser idêntico ao de `--sem-efeitos`; o fundo, diferente.
+          GIOCHI_EFEITOS_SO=varredura "$BIN" --demo --idioma en --tamanho 640x480 \
+            --tela home --carrossel 2d --tema star-dust --efeitos-quadros 162 \
+            --dump-frame /tmp/banda.bmp >/dev/null 2>&1
+          "$BIN" --demo --idioma en --tamanho 640x480 --tela home --carrossel 2d \
+            --sem-efeitos --dump-frame /tmp/banda-sem.bmp >/dev/null 2>&1
+          node -e '
+            const fs = require("fs");
+            const [a, b] = ["/tmp/banda.bmp", "/tmp/banda-sem.bmp"].map(f => fs.readFileSync(f));
+            const bpp = a.readUInt16LE(28), w = a.readInt32LE(18), h = Math.abs(a.readInt32LE(22));
+            const off = a.readUInt32LE(10), passo = bpp / 8;
+            const linha = Math.floor((bpp * w + 31) / 32) * 4;
+            const cx = Math.floor(w / 2), cy = Math.floor(h / 2);
+            const mw = Math.floor(w * 0.1), mh = Math.floor(h * 0.1);
+            let total = 0, miolo = 0, centro = 0;
+            for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+              const i = off + y * linha + x * passo;
+              if (a[i] === b[i] && a[i+1] === b[i+1] && a[i+2] === b[i+2]) continue;
+              total++;
+              if (Math.abs(x - cx) <= mw / 2 && Math.abs(y - cy) <= mh / 2) miolo++;
+              if (Math.abs(y - cy) <= h * 0.12) centro++;
+            }
+            if (total < 500 || centro < 100) {
+              console.error(`varredura nao desenhou no centro (total ${total}, centro ${centro})`);
+              process.exit(1);
+            }
+            if (miolo !== 0) {
+              console.error(`varredura passou POR CIMA da interface: ${miolo} px no miolo do cartao`);
+              process.exit(1);
+            }
+            console.log(`varredura atras da interface: ${total} px no fundo, 0 px no miolo do cartao`);
+          '
 
       # O carrossel 3D (issue #10) desenha as 13 telas, e duas coisas passam a
       # ser cobradas:

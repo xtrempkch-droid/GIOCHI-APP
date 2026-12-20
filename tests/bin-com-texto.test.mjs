@@ -118,6 +118,27 @@ test("as três interfaces que desenham texto linkam libSDL2_ttf", () => {
   }
 });
 
+test("os launchers linkam libSDL2_image para desenhar as capas", () => {
+  // Sem `SDL2_image`, o launcher cai na arte gerada e nenhum `capa.png`
+  // aparece no carrossel nem nos ícones. A dependência é de link, como o TTF:
+  // um build `--no-default-features` que sobrescrevesse o `bin/` passaria
+  // sem aviso e o aparelho só mostraria os cartões coloridos de antes.
+  const COM_CAPA = [
+    "app/device/launcher/bin/giochi-launcher",
+    "app/device/launcher-star-dust/bin/giochi-launcher-star-dust",
+  ];
+  for (const rel of COM_CAPA) {
+    const arquivo = path.join(raiz, rel);
+    assert.ok(existsSync(arquivo), `sumiu o binário ${rel}`);
+    const libs = needed(arquivo);
+    assert.ok(
+      libs.some((l) => l.startsWith("libSDL2_image")),
+      `${rel} não linka libSDL2_image — as capas não serão desenhadas ` +
+        `(features do build: sem \`imagem\`). As dependências dele são: ${libs.join(", ")}`,
+    );
+  }
+});
+
 test("o leitor de ELF funciona — um binário sem texto é reconhecido como tal", () => {
   // A conferência que importa: o teste acima só vale se `needed` **souber**
   // dizer "não tem". Este é o binário mudo que estava no repositório até
