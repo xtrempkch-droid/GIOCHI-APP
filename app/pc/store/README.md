@@ -29,8 +29,9 @@ recusas estão em [docs/portmaster.md](../../../docs/portmaster.md) §7.1.
 ## Emuladores de terceiro
 
 O Giochi System suporta RetroArch (`giochi-retro`), PPSSPP (`giochi-psp`) e
-cores libretro (`giochi-ds` e o Core Downloader). São GPL/MPL e moram em
-`/user`, fora da imagem assinada. O catálogo viaja no `.pyz` em
+cores libretro (`giochi-ds`, `giochi-dc`, `giochi-scummvm`, `giochi-ps2`,
+`giochi-3ds` e o Core Downloader). São GPL/MPL e moram em `/user`, fora da imagem
+assinada. O catálogo viaja no `.pyz` em
 [`src/giochi_store/emuladores.json`](src/giochi_store/emuladores.json) e cada
 item tem URL https, tamanho, sha256, marcador ELF64 aarch64 e a ferramenta do
 console que instala:
@@ -48,7 +49,9 @@ troca a URL por um pacote local e passa pela **mesma** conferência. Para o
 cartão (`--ponto`), a árvore é extraída em `/user`, mas o mapa do controle e as
 opções (como o `.opt` do melonDS) são escritos pelas ferramentas do aparelho
 (`giochi-retro --controle`, `giochi-psp --controle`, `giochi-ds --instalar`) —
-use o `aparelho.sh emulador` quando o console estiver acessível.
+use o `aparelho.sh emulador` quando o console estiver acessível. Os pacotes
+`dc` e `3ds` já trazem `retroarch/cores/` no tar e são extraídos na raiz de
+`/user`; `scummvm`/`ps2` são zips de core extraídos em `retroarch/cores`.
 
 ## itch.io como fonte
 

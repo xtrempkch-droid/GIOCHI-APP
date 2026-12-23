@@ -242,51 +242,64 @@ PortMaster já está declarado em
 e SHA-256 medidos; copie para `dist/pacotes/sideload.json`. O formato está em
 [portmaster.md](portmaster.md) §7.
 
-## Emuladores de terceiro: RetroArch, PPSSPP e cores (20/12/2026)
+## Emuladores de terceiro: RetroArch, PPSSPP e cores (20/12/2026, matriz nova em 22/12/2026)
 
 O Giochi System suporta **RetroArch** (`giochi-retro`), **PPSSPP**
-(`giochi-psp`) e cores libretro (`giochi-ds` e o Core Downloader). São todos de
-terceiros (GPL/MPL), então não entram na imagem assinada: vivem em `/user`, que
-é a partição de dados que sobrevive a regravar o cartão. O que a loja faz é o
-que faltava — **baixar, conferir e entregar**.
+(`giochi-psp`) e cores libretro (`giochi-ds`, `giochi-dc`, `giochi-scummvm`,
+`giochi-ps2`, `giochi-3ds` e o Core Downloader). São todos de terceiros
+(GPL/MPL), então não entram na imagem assinada: vivem em `/user`, que é a
+partição de dados que sobrevive a regravar o cartão. O que a loja faz é o que
+faltava — **baixar, conferir e entregar**.
 
 O catálogo é
 [`app/pc/store/src/giochi_store/emuladores.json`](../app/pc/store/src/giochi_store/emuladores.json)
 e viaja dentro do `.pyz` (`importlib.resources`, como os estáticos do painel).
-São sete itens:
+São onze itens:
 
 | id | o que é | licença | onde cai em `/user` |
 | --- | --- | --- | --- |
-| `retroarch` | RetroArch 1.22.2 r4 (KMSDRM) | GPL-3.0 | `/user/retroarch` |
+| `retroarch` | RetroArch 1.22.2 r5 (KMSDRM, GLES 3.1, `video_context_driver` vazio) | GPL-3.0 | `/user/retroarch` |
 | `ppsspp` | PPSSPP 2.0.1 r1 (GLES2, SDL3 embutido) | GPL-2.0-or-later | `/user/ppsspp` |
 | `n64` | core `parallel_n64_gles` (GLES3) | GPL-2.0-or-later | `/user/retroarch/cores` |
 | `nds` | core melonDS | GPL-3.0-or-later | `/user/retroarch/cores` |
 | `nes` | core FCEUmm | GPL-2.0 | `/user/retroarch/cores` |
 | `gba` | core mGBA | MPL-2.0 | `/user/retroarch/cores` |
 | `megadrive` | core Genesis Plus GX | não comercial | `/user/retroarch/cores` |
+| `dc` | core Flycast GLES3 próprio (Dreamcast; BIOS opcional via `reios`) | GPL-2.0 | `/user/retroarch/cores` |
+| `scummvm` | core ScummVM (~150 MB) | GPL-3.0-or-later | `/user/retroarch/cores` |
+| `ps2` | core LRPS2/PCSX2 (exige BIOS do PS2) | GPL-3.0-or-later | `/user/retroarch/cores` |
+| `3ds` | core Azahar em renderizador de software (sem GPU) | GPL-3.0 | `/user/retroarch/cores` |
 
 Cada item declara **URL https, tamanho e sha256 fixos**, o nome do arquivo, o
 formato (`tar`/`zip`), o marcador que prova a instalação (um ELF64 aarch64) e a
-ferramenta do console que sabe instalar. O `retroarch` é o **r4** — o r2
-publicado na release do sistema ainda traz `video_driver = "kms"`, nome que não
-existe, e o r4 foi construído depois com `glcore`, a URL do buildbot e os
-diretórios em `/user`. Os pacotes estão na release
+ferramenta do console que sabe instalar. O `retroarch` é o **r5** — o r4 tinha
+`glcore`, a URL do buildbot e os diretórios em `/user`, mas não aceitava o
+contexto OpenGL ES 3.1 que o LRPS2 (PS2) pede nem trazia
+`video_context_driver = ""` no cfg do sistema (o `gl_sdl` herdado quebrava o
+`glcore` do ScummVM com `GLSL 0.00 is not supported`). O `dc` usa o core GLES3
+próprio (`flycast_gles_libretro.so`), porque o `flycast_libretro.so` do buildbot
+pede GL de desktop e `libgomp.so.1`; o `3ds` usa o `azahar_libretro.so` de
+software, porque o Citra do buildbot pede OpenGL de desktop 4.3 e o GLES do
+Azahar pede ES 3.2 contra o ES 3.1 do panfrost. Os pacotes estão na release
 [`emuladores-1`](https://github.com/xtrempkch-droid/GIOCHI-APP/releases/tag/emuladores-1)
-do GIOCHI-APP, com `.sha256` ao lado de cada um.
+do GIOCHI-APP, com `.sha256` ao lado de cada um. Vita3K e Cemu ficaram de fora:
+os bloqueios gráficos medidos (Vulkan/GL 4.4/4.5, `libudev` no Cemu) estão em
+`GIOCHI-SYSTEM/docs/emuladores.md`.
 
 ### Linha de comando
 
 ```bash
 giochi-store emuladores --listar
-#   retroarch  RetroArch  6.2 MiB  GPL-3.0
-#   ppsspp     PPSSPP    21.8 MiB  GPL-2.0-or-later
+#   3ds        Nintendo 3DS (Azahar, software)            9.9 MiB  GPL-3.0
+#   dc         Dreamcast (Flycast GLES3)                  2.6 MiB  GPL-2.0
 #   ...
+#   scummvm    ScummVM                                   53.8 MiB  GPL-3.0-or-later
 
 # pacote cru + .sha256 (para enviar ao console pelo aparelho.sh)
 giochi-store emuladores --id retroarch --destino /tmp/emu
 
 # extrair no layout de /user (cartão montado no PC; não instala o mapa do controle)
-giochi-store emuladores --id retroarch --ponto /media/$USER/GIOCHI_USER
+giochi-store emuladores --id dc --ponto /media/$USER/GIOCHI_USER
 
 # usar o tarball do build irmão sem publicar antes (mesma conferência)
 giochi-store emuladores --id ppsspp --arquivo \
@@ -311,6 +324,10 @@ bash scripts/aparelho.sh emuladores        # catálogo + o que já está em /use
 bash scripts/aparelho.sh emulador retroarch
 bash scripts/aparelho.sh emulador ppsspp
 bash scripts/aparelho.sh emulador nds      # precisa do retroarch primeiro
+bash scripts/aparelho.sh emulador dc
+bash scripts/aparelho.sh emulador scummvm
+bash scripts/aparelho.sh emulador ps2
+bash scripts/aparelho.sh emulador 3ds
 ```
 
 O PC **não duplica** o que é do aparelho: quem instala o runtime é
@@ -318,9 +335,12 @@ O PC **não duplica** o que é do aparelho: quem instala o runtime é
 do controle no lugar certo (o índice do SDL, não o `jsN` do sysfs — §6.3), e o
 `giochi-retro --cores` completa a URL do Core Downloader. Os cores são
 extraídos em `/user/retroarch/cores` (o `melonDS` ainda chama
-`giochi-ds --instalar` para escrever as opções Top/Bottom e touch). Antes de
-enviar, o script confere `/user` montado (não grava no rootfs), a dependência
-(`retroarch`) e o espaço livre.
+`giochi-ds --instalar` para escrever as opções Top/Bottom e touch; o `ps2`
+chama `giochi-ps2 --instalar`, que imprime as instruções da BIOS). Os pacotes
+`dc` e `3ds` trazem `retroarch/cores/` no tar e são extraídos na raiz de `/user`.
+Antes de enviar, o script confere `/user` montado (não grava no rootfs), a
+dependência (`retroarch`), a presença do wrapper do sistema que atende o core
+(`giochi-dc`, `giochi-scummvm`, `giochi-ps2`, `giochi-3ds`) e o espaço livre.
 
 O painel expõe o mesmo:
 
@@ -348,6 +368,15 @@ GBA:        /user/retroarch/cores/mgba_libretro.so (ELF64 aarch64)
 O `aparelho.sh emuladores` lista `instalado`/`ausente` por id lendo os
 marcadores em `/user`.
 
+**Matriz nova (22/12/2026).** O Giochi System mediu no X55 o core Azahar em
+software (homebrew 3DShell 400×480 a 13,7–14,5 fps; jogos 3D ficam lentos) e o
+Flycast GLES3 abrindo Crazy Taxi 2 (`reios`, geometria 640×480, captura 720×540
+no buffer retrato); o ScummVM abriu `/user/games/bass` em software a 1280×720; o
+core LRPS2/PCSX2 (11 MB) instalou e o `--status` acusou a BIOS ausente, como
+esperado. O RetroArch r5 e os cores foram instalados por
+`giochi-retro --instalar` / `--instalar-core`; o `giochi-store emuladores`
+baixa os cinco pacotes novos desta release com hash conferido (validado no PC).
+
 ### No launcher: cartão com ícone na aba Apps (20/12/2026)
 
 Instalar um emulador em `/user/retroarch` ou `/user/ppsspp` não o coloca em
@@ -362,10 +391,14 @@ marca `.giochi-emulador`. O cartão é podado quando o emulador sai de `/user`, 
 `/user/retroarch` + `/user/ppsspp` entraram na assinatura periódica do catálogo
 para o ícone aparecer em até 2 s sem reiniciar.
 
-Os cartões são `retroarch`, `ppsspp`, `n64`, `nds`, `nes`, `gba` e `megadrive`.
-O script do RetroArch/cores usa `gl` + `gl_sdl` (overlay `emulador.cfg` no
-cartão, porque o `glcore` do pacote não gira no X55); o do PPSSPP aplica
-`InternalScreenRotation` e abre de dentro de `/user/ppsspp`. O texto pronto
+Os cartões são `retroarch`, `ppsspp`, `n64`, `nds`, `nes`, `gba`, `megadrive`,
+`dc`, `scummvm`, `ps2` e `3ds`. O script do RetroArch/cores usa `gl` + `gl_sdl`
+(overlay `emulador.cfg` no cartão, porque o `glcore` do pacote não gira no X55);
+o do PPSSPP aplica `InternalScreenRotation` e abre de dentro de `/user/ppsspp`.
+Os quatro cartões novos usam cores e ícones embutidos
+(`assets/emuladores/dc.png`, `scummvm.png`, `ps2.png`, `3ds.png`) e são
+conferidos por `scripts/verificar-capas.mjs`; o core de 3DS é de software, mas
+o cartão continua abrindo o RetroArch com `-L` e o mesmo overlay. O texto pronto
 para a página de ajuda do Giochi OS está em
 [`docs/tutorial-emuladores.md`](tutorial-emuladores.md).
 
@@ -466,7 +499,7 @@ Copiar sozinho não instala: o launcher procura diretórios em `/user/games` e
 quem extrai é o `extrair-pacote.sh`.
 
 Em **Console conectado** o painel também traz o bloco **Emuladores** (desde
-20/12/2026): lista os sete itens do catálogo com estado (`instalado` / `não
+20/12/2026, onze itens desde 22/12/2026): lista o catálogo com estado (`instalado` / `não
 instalado` / `estado não medido`) e instala no clique via
 `POST /api/console/emuladores` — o mesmo `aparelho.sh emulador` da CLI, sem uma
 segunda implementação. O PortMaster continua no bloco ao lado, pelo mesmo
@@ -607,6 +640,7 @@ app sem CI, e o sintoma é silêncio, não falha.
 | os três `.pyz` rodam | **executado**, Linux, `python3` 3.14 |
 | o painel serve página, estáticos e API | **executado**: `/`, `/app.js`, `/estilo.css`, `/itch-render.js`, `/api/aparelhos`, `/api/consoles`, `/api/emuladores` |
 | a loja baixa e instala emuladores de terceiro | **executado** em 20/12/2026: `aparelho.sh emulador` instalou RetroArch (r4), PPSSPP 2.0.1, N64, NDS e GBA no X55 a partir da release `emuladores-1`; `giochi-retro/psp/ds --status` = pronto |
+| o catálogo novo baixa e extrai os cinco pacotes | **executado** no PC em 22/12/2026: `giochi-store emuladores --arquivo <local> --ponto <dir>` para RetroArch r5, `dc`, `3ds`, `scummvm` e `ps2`, com tamanho e sha256 conferidos e marcador ELF64 aarch64; a instalação por `aparelho.sh` no X55 não foi repetida nesta rodada |
 | o painel acha o console pelo cabo | **executado** em 01/12/2026: `/api/consoles` devolveu o X55 (`powkiddy-x55`, aarch64, 696 MiB livres) em 0,5 s |
 | o painel entra numa imagem **sem a chave** | **executado** em 01/12/2026: `authorized_keys` apagado → `/api/consoles` sem senha devolveu 0; com `X-Giochi-Senha` devolveu o X55 com `auth: senha`; `POST /api/console/preparar` instalou a chave e a chamada seguinte voltou com `auth: chave` |
 | o painel envia um jogo importado | **executado**: API key → coleção → `.giochi` → `/api/enviar` → extraído no aparelho e catálogo republicado |

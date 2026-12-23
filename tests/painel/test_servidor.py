@@ -233,6 +233,8 @@ class TestApi(ServidorDeTeste):
         ids = {e["id"] for e in dados["emuladores"]}
         self.assertIn("retroarch", ids)
         self.assertIn("ppsspp", ids)
+        for novo in ("dc", "scummvm", "ps2", "3ds"):
+            self.assertIn(novo, ids)
         # id fora do catálogo é erro de entrada (400), resolvido antes de
         # tocar na rede ou no ssh.
         with self.assertRaises(urllib.error.HTTPError) as ctx:

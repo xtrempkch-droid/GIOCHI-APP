@@ -104,7 +104,7 @@ const RETROARCH: Emulador = Emulador {
     id: "retroarch",
     titulo: "RetroArch",
     developer: "libretro",
-    version: "1.22.2",
+    version: "1.22.2-r5",
     license: "GPL-3.0-or-later",
     license_url: "https://github.com/libretro/RetroArch",
     runtime: "retroarch",
@@ -189,6 +189,58 @@ const CORES: &[Emulador] = &[
             arquivo: "genesis_plus_gx_libretro.so",
         },
         capa: include_bytes!("../assets/emuladores/megadrive.png"),
+    },
+    Emulador {
+        id: "dc",
+        titulo: "Dreamcast",
+        developer: "libretro (Flycast GLES3)",
+        version: "r1",
+        license: "GPL-2.0",
+        license_url: "https://github.com/libretro/parallel-dc",
+        runtime: "retroarch",
+        tipo: Tipo::Core {
+            arquivo: "flycast_gles_libretro.so",
+        },
+        capa: include_bytes!("../assets/emuladores/dc.png"),
+    },
+    Emulador {
+        id: "scummvm",
+        titulo: "ScummVM",
+        developer: "libretro (ScummVM)",
+        version: "2026.12.22",
+        license: "GPL-3.0-or-later",
+        license_url: "https://github.com/libretro/scummvm",
+        runtime: "retroarch",
+        tipo: Tipo::Core {
+            arquivo: "scummvm_libretro.so",
+        },
+        capa: include_bytes!("../assets/emuladores/scummvm.png"),
+    },
+    Emulador {
+        id: "ps2",
+        titulo: "PlayStation 2",
+        developer: "libretro (LRPS2/PCSX2)",
+        version: "2026.12.22",
+        license: "GPL-3.0-or-later",
+        license_url: "https://github.com/libretro/pcsx2",
+        runtime: "retroarch",
+        tipo: Tipo::Core {
+            arquivo: "pcsx2_libretro.so",
+        },
+        capa: include_bytes!("../assets/emuladores/ps2.png"),
+    },
+    Emulador {
+        id: "3ds",
+        titulo: "Nintendo 3DS",
+        developer: "Azahar (build Giochi System)",
+        version: "2128.0-alpha1",
+        license: "GPL-3.0",
+        license_url: "https://github.com/azahar-emu/azahar",
+        runtime: "retroarch",
+        tipo: Tipo::Core {
+            arquivo: "azahar_libretro.so",
+        },
+        capa: include_bytes!("../assets/emuladores/3ds.png"),
     },
 ];
 
@@ -921,6 +973,57 @@ mod tests {
             "{texto}"
         );
         assert!(texto.contains("--menu"), "{texto}");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn cores_novos_viram_cartao_e_o_flycast_do_buildbot_nao() {
+        let base = temp("cores-novos");
+        let ra = base.join("retroarch");
+        let psp = base.join("ppsspp");
+        let apps = base.join("apps");
+        plantar_retroarch(&ra);
+        let novos = [
+            ("dc", "flycast_gles_libretro.so", "GPL-2.0"),
+            ("scummvm", "scummvm_libretro.so", "GPL-3.0-or-later"),
+            ("ps2", "pcsx2_libretro.so", "GPL-3.0-or-later"),
+            ("3ds", "azahar_libretro.so", "GPL-3.0"),
+        ];
+        for (_, arquivo, _) in novos {
+            plantar_core(&ra, arquivo);
+        }
+        // O core do buildbot tem outro nome e não roda nesta imagem: não vira cartão.
+        plantar_core(&ra, "flycast_libretro.so");
+
+        let ids: Vec<&str> = instalados(&ra, &psp).iter().map(|e| e.id).collect();
+        assert_eq!(ids, ["retroarch", "dc", "scummvm", "ps2", "3ds"]);
+
+        let rel = sincronizar(&ra, &psp, &apps);
+        assert_eq!(rel.emuladores, 5, "{rel:?}");
+        assert_eq!(rel.criados, 5, "{rel:?}");
+        assert!(!apps.join("flycast").exists());
+
+        for (id, arquivo, licenca) in novos {
+            let dir = apps.join(id);
+            let script = fs::read_to_string(dir.join("bin").join(id)).expect("script");
+            assert!(
+                script.contains(&format!("-L \"$RAIZ/cores/{arquivo}\" --menu")),
+                "{id}: {script}"
+            );
+            let meta: serde_json::Value = serde_json::from_str(
+                &fs::read_to_string(dir.join("metadata.json")).expect("metadata"),
+            )
+            .expect("json");
+            assert_eq!(meta["slug"], id);
+            assert_eq!(meta["license"], licenca);
+            let overlay = fs::read_to_string(dir.join("emulador.cfg")).expect("overlay");
+            assert!(overlay.contains("gl_sdl"), "{id}: {overlay}");
+            let emu = CORES
+                .iter()
+                .find(|e| e.arquivo_core() == Some(arquivo))
+                .expect("core no catálogo do launcher");
+            assert_eq!(fs::read(dir.join("capa.png")).unwrap(), emu.capa);
+        }
         let _ = fs::remove_dir_all(&base);
     }
 }

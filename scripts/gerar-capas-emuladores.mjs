@@ -110,6 +110,7 @@ function anel(por, cx, cy, r, espessura, cor, alfa = 255) {
 const GLIFOS = {
   A: [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
   B: ["####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."],
+  C: [".####", "#....", "#....", "#....", "#....", "#....", ".####"],
   D: ["####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."],
   E: ["#####", "#....", "#....", "####.", "#....", "#....", "#####"],
   G: [".####", "#....", "#....", "#.###", "#...#", "#...#", ".###."],
@@ -120,7 +121,10 @@ const GLIFOS = {
   R: ["####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"],
   S: [".####", "#....", "#....", ".###.", "....#", "....#", "####."],
   T: ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."],
+  U: ["#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
+  V: ["#...#", "#...#", "#...#", "#...#", "#...#", ".#.#.", "..#.."],
   "1": ["..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."],
+  "2": [".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"],
   "3": ["####.", "....#", "....#", ".###.", "....#", "....#", "####."],
   "4": ["#..#.", "#..#.", "#..#.", "#####", "...#.", "...#.", "...#."],
   "6": [".###.", "#....", "#....", "####.", "#...#", "#...#", ".###."],
@@ -169,7 +173,7 @@ const BRANCO = [0xf1, 0xf5, 0xf9];
 const PRETO = [0x04, 0x07, 0x0c];
 const CINZA = [0xb8, 0xc4, 0xd4];
 
-// ── os sete ícones ──────────────────────────────────────────
+// ── os onze ícones ──────────────────────────────────────────
 function capaRetroarch() {
   const { px, por } = tela();
   const laranja = [0xf2, 0x6b, 0x3e];
@@ -315,6 +319,82 @@ function capaMegadrive() {
   return px;
 }
 
+function capaDc() {
+  const { px, por } = tela();
+  const laranja = [0xff, 0x7a, 0x1a];
+  const claro = [0xff, 0xb3, 0x4d];
+  gradienteFundo(por, FUNDO[0], FUNDO[1], laranja);
+  // Espiral original (não é o logo da Sega): anéis deslocados no fundo.
+  for (let k = 0; k < 40; k += 1) {
+    const t = k / 39;
+    const ang = t * Math.PI * 2 * 1.7;
+    const raio = 18 + t * 82;
+    const x = 160 + Math.cos(ang) * raio;
+    const y = 126 + Math.sin(ang) * raio * 0.72;
+    circulo(por, x, y, 7 - t * 3, k % 2 ? laranja : claro, 235);
+  }
+  anel(por, 160, 126, 102, 5, laranja, 120);
+  desenharTexto(por, "DC", 160, 226, 12, BRANCO, PRETO);
+  return px;
+}
+
+function capaScummvm() {
+  const { px, por } = tela();
+  const verde = [0x3d, 0xd5, 0x8f];
+  const azul = [0x2b, 0x7c, 0xd9];
+  gradienteFundo(por, FUNDO[0], FUNDO[1], verde);
+  // Janela de aventura: moldura, horizonte, cursor e um barco geométrico.
+  retanguloArredondado(por, 38, 30, 244, 168, 18, [0x0a, 0x16, 0x26], 235);
+  retanguloArredondado(por, 38, 30, 244, 168, 18, verde, 90);
+  retanguloArredondado(por, 50, 42, 220, 144, 12, [0x0d, 0x2a, 0x35], 255);
+  for (let y = 132; y < 186; y += 1) {
+    const t = (y - 132) / 54;
+    for (let x = 54; x < 266; x += 1) por(x, y, mistura(verde, azul, t), 170);
+  }
+  retanguloArredondado(por, 176, 148, 54, 22, 4, [0x0b, 0x14, 0x22], 220);
+  retanguloArredondado(por, 190, 128, 4, 22, 1, CINZA, 220);
+  retanguloArredondado(por, 194, 130, 20, 14, 2, BRANCO, 200);
+  for (let i = 0; i < 16; i += 1) {
+    for (let j = 0; j <= i; j += 1) por(90 + j, 92 + i, BRANCO, 235);
+  }
+  desenharTexto(por, "SCUMMVM", 160, 222, 4, BRANCO, PRETO);
+  return px;
+}
+
+function capaPs2() {
+  const { px, por } = tela();
+  const azul = [0x3b, 0x82, 0xf6];
+  const ciano = [0x60, 0xd5, 0xfa];
+  gradienteFundo(por, FUNDO[0], FUNDO[1], azul);
+  // Faixas verticais e um console estilizado: motivo geométrico próprio.
+  for (let i = 0; i < 4; i += 1) {
+    retanguloArredondado(por, 64 + i * 52, 34, 26, 120, 8, i % 2 ? azul : ciano, 190);
+  }
+  retanguloArredondado(por, 42, 220, 236, 52, 16, [0x0b, 0x14, 0x26], 235);
+  retanguloArredondado(por, 42, 220, 236, 52, 16, azul, 110);
+  circulo(por, 244, 246, 10, ciano);
+  retanguloArredondado(por, 64, 242, 44, 8, 4, CINZA, 220);
+  desenharTexto(por, "PS2", 160, 112, 12, BRANCO, PRETO);
+  return px;
+}
+
+function capa3ds() {
+  const { px, por } = tela();
+  const vermelho = [0xef, 0x44, 0x44];
+  const azul = [0x38, 0xbd, 0xf8];
+  gradienteFundo(por, FUNDO[0], FUNDO[1], azul);
+  // Duas telas com dobradiça, como no portátil.
+  retanguloArredondado(por, 34, 44, 252, 128, 16, [0x0b, 0x14, 0x26], 235);
+  retanguloArredondado(por, 34, 44, 252, 128, 16, azul, 120);
+  retanguloArredondado(por, 44, 54, 232, 108, 10, [0x08, 0x10, 0x1e], 255);
+  desenharTexto(por, "3DS", 160, 82, 9, BRANCO, PRETO);
+  retanguloArredondado(por, 70, 186, 180, 92, 14, [0x0b, 0x14, 0x26], 235);
+  retanguloArredondado(por, 70, 186, 180, 92, 14, vermelho, 120);
+  retanguloArredondado(por, 80, 196, 160, 72, 9, [0x10, 0x08, 0x14], 255);
+  desenharTexto(por, "3D", 160, 214, 7, vermelho, PRETO);
+  return px;
+}
+
 export const CAPAS = {
   retroarch: capaRetroarch,
   ppsspp: capaPpsspp,
@@ -323,6 +403,10 @@ export const CAPAS = {
   nes: capaNes,
   gba: capaGba,
   megadrive: capaMegadrive,
+  dc: capaDc,
+  scummvm: capaScummvm,
+  ps2: capaPs2,
+  "3ds": capa3ds,
 };
 
 // ── PNG (sem dependência) ───────────────────────────────────

@@ -1,9 +1,10 @@
 """Emuladores e cores de terceiro que a loja baixa para `/user`.
 
 O Giochi System suporta RetroArch (`giochi-retro`), PPSSPP (`giochi-psp`) e
-cores libretro (`giochi-ds` e o Core Downloader). Todos sao de terceiros e
-carregam GPL (ou licenca equivalente): nao entram na imagem assinada, vivem em
-`/user` — que e' particao de dados e sobrevive a regravar o cartao.
+cores libretro (`giochi-ds`, `giochi-dc`, `giochi-scummvm`, `giochi-ps2`,
+`giochi-3ds` e o Core Downloader). Todos sao de terceiros e carregam GPL (ou
+licenca equivalente): nao entram na imagem assinada, vivem em `/user` — que
+e' particao de dados e sobrevive a regravar o cartao.
 
 ## O que este modulo faz, e o que ele nao faz
 
@@ -44,7 +45,15 @@ FORMATOS = ("tar", "zip")
 # Ferramentas do aparelho que sabem instalar um pacote com `--instalar <tar.gz>`.
 # Cores nao passam por elas: sao extraidos direto em /user/retroarch/cores.
 INSTALADORES = ("", "giochi-retro", "giochi-psp")
-FERRAMENTAS = ("giochi-retro", "giochi-psp", "giochi-ds")
+FERRAMENTAS = (
+    "giochi-retro",
+    "giochi-psp",
+    "giochi-ds",
+    "giochi-dc",
+    "giochi-scummvm",
+    "giochi-ps2",
+    "giochi-3ds",
+)
 
 CAMPOS = (
     "id",

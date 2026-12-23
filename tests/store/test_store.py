@@ -743,7 +743,10 @@ class TestCatalogoEmuladores(unittest.TestCase):
     def test_catalogo_do_pacote_tem_retroarch_ppsspp_e_cores(self):
         itens = emuladores.ler_padrao()
         ids = {i["id"] for i in itens}
-        for esperado in ("retroarch", "ppsspp", "n64", "nds", "nes", "gba", "megadrive"):
+        for esperado in (
+            "retroarch", "ppsspp", "n64", "nds", "nes", "gba", "megadrive",
+            "dc", "scummvm", "ps2", "3ds",
+        ):
             self.assertIn(esperado, ids)
         for item in itens:
             self.assertTrue(item["url"].startswith("https://"), item["id"])
@@ -751,17 +754,56 @@ class TestCatalogoEmuladores(unittest.TestCase):
             self.assertGreater(item["tamanho_bytes"], 0, item["id"])
             self.assertTrue(item["aviso"], item["id"])
             self.assertIn(item["formato"], emuladores.FORMATOS)
+        # RetroArch vai o r5: o r4 nao aceita o ES 3.1 do LRPS2 (PS2) e o
+        # video_context_driver vazio e' o que impede o gl_sdl de quebrar o
+        # glcore do ScummVM.
+        retro = emuladores.resolver(itens, "retroarch")
+        self.assertEqual(retro["versao"], "1.22.2-r5")
+        self.assertEqual(retro["arquivo"], "retroarch-1.22.2-aarch64-r5.tar.gz")
         # Os cores moram no libretro_directory do RetroArch e dependem dele.
-        for ident in ("n64", "nds", "nes", "gba", "megadrive"):
+        for ident in ("n64", "nds", "nes", "gba", "megadrive", "dc", "scummvm", "ps2", "3ds"):
             item = emuladores.resolver(itens, ident)
             self.assertEqual(item["depende"], ["retroarch"], ident)
             self.assertTrue(item["marcador"].startswith("retroarch/cores/"), ident)
-        # Zip de core vai direto para o libretro_directory; o tar do parallel-n64
-        # ja traz `retroarch/cores/` e e' extraido na raiz de /user.
-        for ident in ("nds", "nes", "gba", "megadrive"):
+        # Zip de core vai direto para o libretro_directory; os tar de core
+        # (parallel-n64, Flycast GLES3 e Azahar) ja' trazem `retroarch/cores/`
+        # e sao extraidos na raiz de /user.
+        for ident in ("nds", "nes", "gba", "megadrive", "scummvm", "ps2"):
             item = emuladores.resolver(itens, ident)
             self.assertEqual(item["extrair_em"], "retroarch/cores", ident)
-        self.assertEqual(emuladores.resolver(itens, "n64")["extrair_em"], "")
+        for ident in ("n64", "dc", "3ds"):
+            self.assertEqual(emuladores.resolver(itens, ident)["extrair_em"], "", ident)
+        # O dc usa o core GLES3 proprio (nao o flycast_libretro.so do buildbot).
+        self.assertEqual(
+            emuladores.resolver(itens, "dc")["marcador"],
+            "retroarch/cores/flycast_gles_libretro.so",
+        )
+        self.assertEqual(
+            emuladores.resolver(itens, "ps2")["depois"], ["giochi-ps2 --instalar"]
+        )
+        for ident, ferramenta in (
+            ("dc", "giochi-dc"),
+            ("scummvm", "giochi-scummvm"),
+            ("ps2", "giochi-ps2"),
+            ("3ds", "giochi-3ds"),
+        ):
+            self.assertEqual(
+                emuladores.resolver(itens, ident)["status"],
+                f"{ferramenta} --status",
+                ident,
+            )
+
+    def test_wrappers_novos_sao_aceitos_e_wrapper_desconhecido_e_recusado(self):
+        for ferramenta in ("giochi-dc", "giochi-scummvm", "giochi-ps2", "giochi-3ds"):
+            item = emuladores.validar_item(
+                _item_emulador("r.tar.gz", b"x", status=f"{ferramenta} --status")
+            )
+            self.assertEqual(item["status"], f"{ferramenta} --status")
+        with self.assertRaises(emuladores.EmuladorError) as ctx:
+            emuladores.validar_item(
+                _item_emulador("r.tar.gz", b"x", depois=["giochi-xpto --instalar"])
+            )
+        self.assertIn("giochi-xpto", str(ctx.exception))
 
     def test_item_com_http_e_recusado(self):
         item = _item_emulador("r.tar.gz", b"x", url="http://example.invalid/r.tar.gz")
@@ -899,6 +941,34 @@ class TestBaixarEmulador(unittest.TestCase):
             self.assertTrue(marcador.is_file())
             self.assertEqual(marcador.stat().st_mode & 0o777, 0o755)
             self.assertTrue(emuladores.instalado_em(ponto, item))
+
+    def test_extrair_tar_de_core_com_leia_me_e_ponto_barra(self):
+        # Pacote do Flycast GLES3/Azahar: `./` + `LEIA-ME.txt` na raiz e
+        # `./retroarch/cores/<core>.so` no corpo. O `./` e' chao de pacote,
+        # nao membro com caminho vazio.
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            dados = _tar_gz({
+                "./LEIA-ME.txt": b"core de terceiro\n",
+                "./retroarch/cores/flycast_gles_libretro.so": _ELF_AARCH64,
+            })
+            source = raiz / "flycast-gles-aarch64-r1.tar.gz"
+            source.write_bytes(dados)
+            item = _item_emulador(
+                "flycast-gles-aarch64-r1.tar.gz", dados, id="dc",
+                marcador="retroarch/cores/flycast_gles_libretro.so",
+                instalador="", depois=[], status="giochi-dc --status",
+                depende=["retroarch"],
+            )
+            r = emuladores.baixar(item, raiz / "tmp", arquivo=source)
+            ponto = raiz / "user"
+            ponto.mkdir()
+            e = emuladores.extrair(item, r["caminho"], ponto)
+            self.assertEqual(e["arquivos"], 2)
+            self.assertTrue(
+                (ponto / "retroarch" / "cores" / "flycast_gles_libretro.so").is_file()
+            )
+            self.assertTrue((ponto / "LEIA-ME.txt").is_file())
 
     def test_extrair_zip_de_core_vai_para_retroarch_cores(self):
         with tempfile.TemporaryDirectory() as tmp:

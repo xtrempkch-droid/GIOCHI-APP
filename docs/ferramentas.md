@@ -22,7 +22,7 @@ nenhum foi escrito "por completude".
 | `scripts/compilar-musica-arm64.sh` | PC | aarch64 do app de música; consome o cache do script do launcher |
 | `scripts/verificar-musica.mjs` | PC | determinismo, rotação e orçamento de desenho do app de música |
 | `scripts/gerar-capa-musica.mjs` | PC | regera o `capa.png` 320×320 do app de música |
-| `scripts/gerar-capas-emuladores.mjs` | PC | regera os sete ícones 320×320 dos cartões de emulador (`assets/emuladores/`, embutidos no launcher) |
+| `scripts/gerar-capas-emuladores.mjs` | PC | regera os onze ícones 320×320 dos cartões de emulador (`assets/emuladores/`, embutidos no launcher) |
 | `scripts/validate-app.mjs` | PC / CI | valida `apps.json`, `metadata.json`, `forge.json` |
 | `scripts/migrar-do-antecessor.sh` | PC | traz as fontes do repositório antecessor |
 

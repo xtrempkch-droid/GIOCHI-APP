@@ -167,6 +167,10 @@ function montarEmuladores(dir, com) {
     "fceumm_libretro.so",
     "mgba_libretro.so",
     "genesis_plus_gx_libretro.so",
+    "flycast_gles_libretro.so",
+    "scummvm_libretro.so",
+    "pcsx2_libretro.so",
+    "azahar_libretro.so",
   ]) {
     writeFileSync(join(ra, "cores", core), "ELF");
   }
@@ -181,6 +185,10 @@ const ICONES_EMULADORES = [
   "nes",
   "gba",
   "megadrive",
+  "dc",
+  "scummvm",
+  "ps2",
+  "3ds",
 ];
 
 function desenharEmuladores(bin, env, tmp, vazio, com, destino) {
@@ -283,8 +291,10 @@ function main() {
     falhas++;
   } else {
     const erros = [];
-    if (!comEmu.stderr.includes("emuladores: 7 instalado(s)")) {
-      erros.push(`log sem 'emuladores: 7 instalado(s)': ${comEmu.stderr.trim()}`);
+    if (!comEmu.stderr.includes(`emuladores: ${ICONES_EMULADORES.length} instalado(s)`)) {
+      erros.push(
+        `log sem 'emuladores: ${ICONES_EMULADORES.length} instalado(s)': ${comEmu.stderr.trim()}`,
+      );
     }
     for (const id of ICONES_EMULADORES) {
       const dir = join(comEmu.raizes.apps, id);

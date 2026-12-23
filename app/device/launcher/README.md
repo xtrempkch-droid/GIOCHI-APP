@@ -66,8 +66,9 @@ desenhado no carrossel da Home (2D e 3D), nos ladrilhos da Biblioteca, como
 `capa.png`, cai na arte gerada/monograma de antes.
 
 **Emuladores instalados viram cartões com ícone.** RetroArch, PPSSPP e os cores
-instalados pelo PC em `/user/retroarch` e `/user/ppsspp` ganham um cartão em
-`/user/apps/<id>/` com `capa.png` 320×320 embutido no binário (desenhado por
+instalados pelo PC em `/user/retroarch` e `/user/ppsspp` (incluindo Dreamcast,
+ScummVM, PS2 e 3DS) ganham um cartão em `/user/apps/<id>/` com `capa.png`
+320×320 embutido no binário (desenhado por
 `scripts/gerar-capas-emuladores.mjs`), script que cuida de rotação e controle, e
 marca `.giochi-emulador`. O texto de uso pronto para a ajuda do Giochi OS está
 em [`docs/tutorial-emuladores.md`](../../../docs/tutorial-emuladores.md).

@@ -54,6 +54,9 @@
 #                                        emulador de terceiro em /user)
 #   bash scripts/aparelho.sh emulador ppsspp --arquivo ppsspp-2.0.1.tar.gz
 #                                       (idem, com um pacote local no lugar da URL)
+#   bash scripts/aparelho.sh emulador dc|scummvm|ps2|3ds
+#                                       (cores libretro novos; o ps2 pede BIOS
+#                                        do PS2 e o RetroArch r5)
 #
 # Variáveis:
 #   GIOCHI_DEVICE      host do aparelho (padrão: descobre sozinho)
@@ -2022,9 +2025,9 @@ cmd_portmaster() {
 # ── emuladores (terceiros, sem assinatura) ──────────────────
 #
 # O Giochi System suporta RetroArch (giochi-retro), PPSSPP (giochi-psp) e cores
-# libretro (giochi-ds e o Core Downloader). Todos sao de terceiros, com GPL ou
-# licenca equivalente, e por isso moram em /user — nada entra na imagem
-# assinada.
+# libretro (giochi-ds, giochi-dc, giochi-scummvm, giochi-ps2, giochi-3ds e o
+# Core Downloader). Todos sao de terceiros, com GPL ou licenca equivalente, e
+# por isso moram em /user — nada entra na imagem assinada.
 #
 # O PC baixa o pacote conferindo tamanho + sha256, envia para a particao de
 # dados (/user, nunca /tmp, que e' tmpfs) e chama a ferramenta do sistema que
@@ -2156,7 +2159,12 @@ cmd_emulador() {
     ok "dependência(s) presente(s): $(printf '%s' "$depende_lista" | tr '\n' ' ')"
   fi
 
-  # Ferramentas do aparelho que o item chama (instalador + depois).
+  # Ferramentas do aparelho que o item chama (instalador, depois e o --status).
+  #
+  # O `--status` entra aqui porque é o wrapper do sistema que consulta o core
+  # (ex.: `giochi-dc`, `giochi-scummvm`, `giochi-3ds`): numa imagem anterior
+  # ele não existe, e recusar antes de mover bytes é melhor que instalar e
+  # falhar no fim com "command not found" escondido pelo `|| true`.
   local ferramentas="" cmd_em ferramenta
   if [ -n "$instalador" ]; then ferramentas="$instalador"; fi
   if [ -n "$depois_lista" ]; then
@@ -2169,10 +2177,17 @@ cmd_emulador() {
       esac
     done <<< "$depois_lista"
   fi
+  if [ -n "$status_em" ]; then
+    ferramenta="${status_em%% *}"
+    case " $ferramentas " in
+      *" $ferramenta "*) ;;
+      *) ferramentas="${ferramentas:+$ferramentas }$ferramenta" ;;
+    esac
+  fi
   for ferramenta in $ferramentas; do
     if ! no_aparelho "command -v '$ferramenta' >/dev/null 2>&1 && echo SIM || echo NAO" | grep -q SIM; then
       falha "o aparelho não tem '$ferramenta' em /usr/bin"
-      printf '  ele vem no Giochi System (imagem de 03/12/2026 em diante);\n'
+      printf '  ele vem no Giochi System (imagem com o wrapper do emulador);\n'
       printf '  a imagem deste console é anterior — atualize antes de instalar.\n'
       return 1
     fi

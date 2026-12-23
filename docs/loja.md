@@ -352,8 +352,9 @@ escrito à mão.
 **interface gráfica** é `app/pc/loja/`, um binário nativo por sistema, também
 `host`. A separação é de propósito: a CLI serve script e CI, a loja serve pessoa.
 
-**Emuladores de terceiro (20/12/2026):** RetroArch, PPSSPP e os cores libretro
-(N64, NDS, NES, GBA, Mega Drive) são GPL/MPL e **não** viram `itens` assinados.
+**Emuladores de terceiro (20/12/2026, matriz nova em 22/12/2026):** RetroArch,
+PPSSPP e os cores libretro (N64, NDS, NES, GBA, Mega Drive, Dreamcast/Flycast,
+ScummVM, PS2/PCSX2 e 3DS/Azahar) são GPL/MPL e **não** viram `itens` assinados.
 A loja os baixa pelo mesmo padrão do sideload do PortMaster: catálogo próprio em
 [`app/pc/store/src/giochi_store/emuladores.json`](../app/pc/store/src/giochi_store/emuladores.json),
 `giochi-store emuladores` (download com tamanho + sha256, pacote cru ou extração

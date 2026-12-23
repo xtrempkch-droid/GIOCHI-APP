@@ -1365,13 +1365,17 @@ class TestEmuladores(unittest.TestCase):
 
     def test_catalogo_tem_retroarch_ppsspp_e_cores(self):
         ids = {e["id"] for e in acoes.emuladores()}
-        for esperado in ("retroarch", "ppsspp", "nds", "n64", "nes", "gba"):
+        for esperado in (
+            "retroarch", "ppsspp", "nds", "n64", "nes", "gba", "megadrive",
+            "dc", "scummvm", "ps2", "3ds",
+        ):
             self.assertIn(esperado, ids)
 
     def test_estado_le_os_marcadores_do_console(self):
         saida = (
             "retroarch=sim\nppsspp=nao\nn64=nao\nnds=sim\n"
-            "nes=nao\ngba=nao\nmegadrive=nao\n"
+            "nes=nao\ngba=nao\nmegadrive=nao\ndc=sim\n"
+            "scummvm=nao\nps2=nao\n3ds=nao\n"
         )
         with mock.patch.object(
             acoes, "_candidatos_de_host", return_value=["10.55.0.2"]
@@ -1386,6 +1390,8 @@ class TestEmuladores(unittest.TestCase):
         self.assertTrue(por_id["retroarch"])
         self.assertFalse(por_id["ppsspp"])
         self.assertTrue(por_id["nds"])
+        self.assertTrue(por_id["dc"])
+        self.assertFalse(por_id["3ds"])
         self.assertEqual(len(r["emuladores"]), len(acoes.emuladores()))
 
     def test_sem_console_estado_e_none_e_nao_ausente(self):
