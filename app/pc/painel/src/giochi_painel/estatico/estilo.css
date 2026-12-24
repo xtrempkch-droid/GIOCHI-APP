@@ -1,9 +1,12 @@
 /* A paleta é a do launcher (theme.rs), para o painel não parecer outro produto. */
 :root {
+  color-scheme: dark;
   --fundo: #0f0f0f;
   --superficie: #16181d;
+  --superficie2: #1b1e25;
   --card: #22304a;
   --linha: #333333;
+  --linha-suave: #262a33;
   --texto: #f1f5f9;
   --texto2: #a0a0a0;
   --fraco: #6b7280;
@@ -11,9 +14,12 @@
   --ok: #4ade80;
   --aviso: #fbbf24;
   --erro: #e50914;
+  --raio: 12px;
 }
 
 * { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; }
 
 body {
   margin: 0;
@@ -22,46 +28,172 @@ body {
   font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
-header { padding: 28px 24px 8px; }
-header h1 { margin: 0; font-size: 26px; letter-spacing: -0.5px; }
+a { color: var(--acento); }
+.dica a, p a { text-decoration: underline; text-underline-offset: 2px; }
+
+/* ── topo fixo: marca à esquerda, estado à direita ─────────────────────── */
+.topo {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgba(15, 15, 15, 0.94);
+  border-bottom: 1px solid var(--linha);
+  backdrop-filter: blur(8px);
+}
+.topo-conteudo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 12px 24px;
+}
+.topo-marca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  min-width: 0;
+}
+header h1 { margin: 0; font-size: 22px; letter-spacing: -0.5px; white-space: nowrap; }
 header h1 span { color: var(--acento); font-weight: 300; }
-.sub { margin: 4px 0 0; color: var(--texto2); font-size: 13px; }
+.sub { margin: 0; color: var(--texto2); font-size: 12.5px; }
+
+/* O `status()` do app.js troca `className` deste elemento a cada ação. A
+   aparência base vem do `#status`, então a classe pode ser só `ok-min`/`erro-min`. */
+#status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 5px 11px;
+  border: 1px solid var(--linha);
+  border-radius: 999px;
+  background: #0b0d11;
+  color: var(--texto2);
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+#status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--fraco);
+}
+#status.ok-min { color: var(--ok); border-color: #234c38; }
+#status.ok-min::before { background: var(--ok); }
+#status.aviso-min { color: var(--aviso); border-color: #57451c; }
+#status.aviso-min::before { background: var(--aviso); }
+#status.erro-min { color: #ff6b72; border-color: #5c2025; }
+#status.erro-min::before { background: var(--erro); }
+
+/* ── estrutura: navegação lateral + conteúdo ───────────────────────────── */
+.layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 22px 24px 24px;
+}
+
+.lateral {
+  position: sticky;
+  top: 76px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px;
+  background: var(--superficie);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+}
+.lateral-titulo {
+  margin: 4px 8px 6px;
+  color: var(--fraco);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.lateral a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: var(--texto2);
+  font-size: 13.5px;
+  text-decoration: none;
+}
+.lateral a::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--linha);
+}
+.lateral a:hover { background: var(--superficie2); color: var(--texto); }
+.lateral a:hover::before { background: var(--acento); }
+.lateral a:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
+.lateral-nota {
+  margin: 10px 8px 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--linha-suave);
+  color: var(--fraco);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
 
 main {
   display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 16px;
-  padding: 20px 24px;
-  /* `minmax(min(340px, 100%), 1fr)` e não `minmax(340px, 1fr)`: numa janela
-     estreita o `min` puro força a coluna a 340 px e a página rola na horizontal.
-     Com `min()`, a coluna cabe no que existe. */
-  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
-  max-width: 1200px;
-}
-
-section {
-  background: var(--superficie);
-  border: 1px solid var(--linha);
-  border-radius: 12px;
-  padding: 18px;
-  /* Sem isto, o texto longo dentro da seção define a largura mínima dela. */
+  align-items: stretch;
   min-width: 0;
 }
 
-/* Tabela e lista de arquivos não cabem numa coluna de 340 px: ocupam a linha
-   inteira do grid, e não metade dela. */
-section.largo { grid-column: 1 / -1; }
+section.cartao {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding: 18px;
+  background: var(--superficie);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+}
+/* O topo é fixo; a âncora não pode parar embaixo dele. */
+section[id] { scroll-margin-top: 78px; }
 
-h2 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
-.dica { margin: 0 0 14px; color: var(--fraco); font-size: 12.5px; }
+/* Pacotes e Publicar dividem a linha em telas largas; o resto ocupa a linha
+   inteira (tabela de 7 colunas, grade de emuladores e listas do itch.io não
+   cabem em meia largura). */
+#pacotes { grid-column: span 7; }
+#publicar { grid-column: span 5; }
 
+h2 { margin: 0 0 4px; font-size: 17px; font-weight: 600; letter-spacing: -0.2px; }
+h3 { margin: 20px 0 4px; font-size: 14px; font-weight: 600; }
+.dica { margin: 0 0 14px; color: var(--fraco); font-size: 12.5px; line-height: 1.45; }
+.dica code { font-size: 11.5px; }
+.rotulo {
+  margin: 0 0 8px;
+  color: var(--fraco);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ── formulários e botões ──────────────────────────────────────────────── */
 label { display: block; margin-bottom: 12px; color: var(--texto2); font-size: 12.5px; }
-.linha { display: flex; gap: 10px; align-items: flex-end; }
-.linha label { flex: 1; margin-bottom: 0; }
-
 input, select {
   display: block;
   width: 100%;
-  margin-top: 4px;
+  margin-top: 5px;
   padding: 9px 11px;
   background: #0b0d11;
   border: 1px solid var(--linha);
@@ -70,22 +202,41 @@ input, select {
   font: inherit;
   font-size: 13.5px;
 }
+select { cursor: pointer; }
+input::placeholder { color: #566070; }
 input:focus, select:focus { outline: 2px solid var(--acento); outline-offset: 1px; }
 
+.campo-com-botao {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.campo-com-botao > label { flex: 1 1 200px; min-width: 0; margin-bottom: 0; }
+.campo-com-botao > button, .campo-com-botao > .acoes-linha { flex: 0 0 auto; }
+.envio-opcoes { margin-bottom: 10px; }
+.envio-opcoes > label { flex: 0 1 260px; }
+
+.linha { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.linha label { flex: 1 1 160px; min-width: 0; margin-bottom: 0; }
+.acoes-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
 button {
-  padding: 9px 18px;
-  background: var(--card);
-  border: 1px solid var(--acento);
+  padding: 9px 16px;
+  background: var(--acento);
+  border: 1px solid transparent;
   border-radius: 8px;
-  color: var(--texto);
+  color: #06121d;
   font: inherit;
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
 }
-button:hover { background: #2a3b56; }
-button:disabled { opacity: 0.45; cursor: default; }
+button:hover { filter: brightness(1.08); }
+button:focus-visible { outline: 2px solid var(--texto); outline-offset: 2px; }
+button:disabled { opacity: 0.45; cursor: default; filter: none; }
 /* Ação de apoio: mesmo peso visual do "Procurar" seria mentir sobre a ordem —
    procurar é o que se faz sempre, instalar a chave é o conserto de uma vez. */
 button.secundario {
@@ -94,91 +245,128 @@ button.secundario {
   color: var(--texto2);
   font-weight: 500;
 }
-button.secundario:hover:not(:disabled) { border-color: var(--acento); color: var(--texto); }
+button.secundario:hover:not(:disabled) {
+  border-color: var(--acento);
+  color: var(--texto);
+  filter: none;
+}
+/* Ação por linha/pessoa: menor que o botão de seção de propósito. */
+button.mini {
+  padding: 4px 10px;
+  background: var(--superficie2);
+  border: 1px solid var(--linha);
+  border-radius: 6px;
+  color: var(--texto);
+  font-size: 12px;
+  font-weight: 600;
+}
+button.mini:hover:not(:disabled) {
+  border-color: var(--acento);
+  color: var(--acento);
+  filter: none;
+}
+button.mini:disabled { opacity: 0.5; cursor: default; }
 
 details { margin-top: 14px; }
-summary { cursor: pointer; color: var(--texto2); font-size: 13px; margin-bottom: 12px; }
+summary { cursor: pointer; color: var(--texto2); font-size: 13px; }
 summary:hover { color: var(--texto); }
+details[open] > summary { margin-bottom: 10px; color: var(--texto); }
+details.bloco {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--linha);
+}
+details.ajuda {
+  margin-top: 10px;
+  padding: 9px 11px;
+  background: #0b0d11;
+  border: 1px solid var(--linha-suave);
+  border-radius: 8px;
+}
+details.ajuda > summary { font-size: 12px; color: var(--fraco); }
+details.ajuda > summary:hover { color: var(--texto2); }
+details.ajuda .dica:last-child { margin-bottom: 0; }
 
+/* ── saídas, vereditos e código ────────────────────────────────────────── */
 .saida { margin-top: 14px; font-size: 13px; }
 .saida:empty { margin-top: 0; }
+.vazio { margin: 0; color: var(--fraco); font-style: italic; }
 
 .veredito {
   padding: 12px 14px;
-  border-radius: 8px;
+  border-radius: 10px;
   border-left: 3px solid var(--linha);
   background: #0b0d11;
 }
+.veredito + .veredito { margin-top: 10px; }
 .veredito.ok { border-left-color: var(--ok); }
 .veredito.parcial { border-left-color: var(--aviso); }
 .veredito.erro { border-left-color: var(--erro); }
-.veredito strong { font-size: 15px; }
+.veredito strong { font-size: 14.5px; }
+.veredito div.dica { margin: 6px 0 0; }
+.veredito > div.dica:first-of-type { margin-top: 4px; }
 
 ul.problemas { margin: 8px 0 0; padding-left: 18px; color: var(--texto2); }
 ul.problemas li { margin-bottom: 4px; }
 ul.problemas code { color: var(--acento); }
 
-/* A tabela tem sete colunas e não cabe em 480 px. Rolando **dentro** do cartão
-   ela continua legível; sem isto, ela empurra a página e o cartão do itch.io
-   (que vem depois) sai cortado. Medido em 01/12/2026: a 480 px o documento
-   passava a 607 px de largura por causa desta tabela. */
-.tabela { overflow-x: auto; }
-.tabela table { min-width: 560px; }
-
-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--linha); }
-th { color: var(--fraco); font-weight: 500; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.4px; }
-td.mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 11.5px; color: var(--texto2); }
-.ok-min { color: var(--ok); }
-.erro-min { color: var(--erro); }
-/* Pacote sem `.sig`: não é erro, mas não pode ter o verde de "da loja". */
-.aviso-min { color: var(--aviso); }
-
-code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; color: var(--acento); }
-
-footer {
-  display: flex;
-  justify-content: space-between;
-  padding: 10px 24px 24px;
-  color: var(--fraco);
+code {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
   font-size: 12px;
-  max-width: 1200px;
+  color: var(--acento);
 }
-
-.vazio { color: var(--fraco); font-style: italic; }
-
-/* Ação por linha da tabela (Enviar).
-   Menor que o botão de seção de propósito: é ação de item, não da tela. */
-button.mini {
-  padding: 3px 10px;
-  font-size: 12px;
-  border-radius: 5px;
-  background: var(--superficie);
-  color: var(--texto);
-  border: 1px solid var(--linha);
-  cursor: pointer;
-}
-button.mini:hover:not(:disabled) { border-color: var(--acento); color: var(--acento); }
-button.mini:disabled { opacity: 0.5; cursor: default; }
+.mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
 
 /* Saída de comando: rola, não estica a página.
    Um `instalar-pacote` imprime dezenas de linhas; sem o teto a tabela some. */
 .saida-comando {
   margin: 6px 0 0;
   padding: 8px 10px;
-  max-height: 220px;
+  max-height: 240px;
   overflow: auto;
   background: #05070c;
   border: 1px solid var(--linha);
-  border-radius: 6px;
+  border-radius: 8px;
   font-size: 11.5px;
   line-height: 1.45;
   white-space: pre-wrap;
   word-break: break-word;
   color: var(--texto2);
 }
+pre.saida-comando { margin-top: 8px; }
 
-/* Ações da tabela: dois botões pequenos lado a lado. */
+/* ── tabela de pacotes ─────────────────────────────────────────────────── */
+/* A tabela tem sete colunas e não cabe em 480 px. Rolando **dentro** do cartão
+   ela continua legível; sem isto, ela empurra a página e corta os cartões
+   seguintes. Medido em 01/12/2026: a 480 px o documento passava a 607 px. */
+.tabela {
+  overflow-x: auto;
+  border: 1px solid var(--linha);
+  border-radius: 10px;
+}
+.tabela table { min-width: 560px; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th, td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--linha-suave);
+  vertical-align: middle;
+}
+thead th {
+  background: var(--superficie2);
+  color: var(--fraco);
+  font-weight: 600;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: #13161c; }
+td.mono { font-size: 11.5px; color: var(--texto2); }
+.ok-min { color: var(--ok); }
+.erro-min { color: var(--erro); }
+/* Pacote sem `.sig`: não é erro, mas não pode ter o verde de "da loja". */
+.aviso-min { color: var(--aviso); }
 td.acoes { white-space: nowrap; }
 td.acoes button + button { margin-left: 6px; }
 
@@ -194,27 +382,98 @@ ol.membros {
 }
 
 /* ── console conectado ─────────────────────────────────────────────────── */
+.console-grade {
+  display: grid;
+  grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+  gap: 18px;
+  align-items: stretch;
+}
+.console-form { min-width: 0; }
+.console-form .acoes-linha { margin-bottom: 2px; }
+.console-resultado {
+  min-width: 0;
+  padding: 12px;
+  background: #0b0d11;
+  border: 1px solid var(--linha);
+  border-radius: 10px;
+}
+.console-resultado .saida { margin-top: 0; }
+.console-resultado .rotulo { margin-bottom: 8px; }
+
 /* Uma lista, não uma tabela: cada caminho tem identidade, espaço e um botão,
    e as colunas variam de tamanho entre SSH e cartão. */
 ul.consoles { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 ul.consoles li.console {
   padding: 10px 12px;
-  background: #0b0d11;
+  background: var(--superficie);
   border: 1px solid var(--linha);
   border-radius: 8px;
   min-width: 0;
 }
-ul.consoles li.console > div + div { margin-top: 2px; }
+ul.consoles li.console > div + div { margin-top: 3px; }
 .console-nome { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
 .console-nome .dica { margin: 0; }
 ul.consoles code { word-break: break-all; }
+
+/* ── PortMaster e emuladores ───────────────────────────────────────────── */
+.portmaster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-top: 12px;
+  padding: 11px 14px;
+  background: #0b0d11;
+  border: 1px solid var(--linha);
+  border-radius: 10px;
+}
+.portmaster-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.portmaster-info .dica { margin: 0; }
+.portmaster-acao { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.portmaster-acao .dica { margin: 0; }
+
+.grade-emuladores {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.emulador {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 14px;
+  background: #0b0d11;
+  border: 1px solid var(--linha);
+  border-radius: 10px;
+}
+.emulador .console-nome strong { font-size: 14px; }
+.emulador .dica { margin: 0; }
+.emulador-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+.emulador-acoes .dica { margin: 0; }
 
 /* ── itch.io: jogo → arquivos ──────────────────────────────────────────── */
 /* O nome do arquivo é **dado**, não rótulo: fica em `code` com reticências, e
    o botão diz só "importar". Foi assim que a lista parou de empurrar o cartão
    para fora da janela (medido em 1400 px, 01/12/2026). */
+#itch-lista > * + * { margin-top: 10px; }
 ul.jogos { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 2px; }
-li.jogo { padding: 10px 0; border-top: 1px solid var(--linha); min-width: 0; }
+li.jogo { padding: 10px 0; border-top: 1px solid var(--linha-suave); min-width: 0; }
 li.jogo:first-child { border-top: 0; padding-top: 4px; }
 .jogo-titulo { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
 .jogo-titulo strong { font-size: 13.5px; }
@@ -246,3 +505,59 @@ code.arquivo {
 ul.uploads .dica { margin: 0; white-space: nowrap; }
 details.resto { margin-top: 10px; }
 details.resto summary { margin-bottom: 6px; }
+
+/* ── rodapé ────────────────────────────────────────────────────────────── */
+.rodape {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 24px 24px;
+  color: var(--fraco);
+  font-size: 12px;
+}
+
+/* ── telas menores ─────────────────────────────────────────────────────── */
+/* Abaixo de 1240 px o cartão de Pacotes fica estreito para 7 colunas: os
+   cartões passam a se empilhar em uma coluna só. */
+@media (max-width: 1340px) {
+  main { display: flex; flex-direction: column; align-items: stretch; gap: 14px; }
+  #pacotes, #publicar { width: 100%; }
+}
+
+/* Abaixo de 900 px a navegação lateral vira uma faixa de atalhos acima do
+   conteúdo — o mesmo HTML, sem esconder nenhuma seção. */
+@media (max-width: 900px) {
+  .layout { display: block; padding: 14px 14px 20px; }
+  .lateral {
+    position: static;
+    flex-direction: row;
+    align-items: center;
+    overflow-x: auto;
+    gap: 6px;
+    padding: 8px;
+    margin-bottom: 12px;
+  }
+  .lateral-titulo, .lateral-nota { display: none; }
+  .lateral a { padding: 6px 10px; white-space: nowrap; }
+  .lateral a::before { display: none; }
+  .console-grade { grid-template-columns: 1fr; }
+  .topo-conteudo { padding: 10px 14px; }
+  section[id] { scroll-margin-top: 66px; }
+  .rodape { padding: 0 14px 18px; }
+}
+
+@media (max-width: 620px) {
+  .sub { display: none; }
+  header h1 { font-size: 20px; }
+  section.cartao { padding: 14px; }
+  .campo-com-botao { align-items: stretch; }
+  .campo-com-botao > button,
+  .campo-com-botao > .acoes-linha,
+  .acoes-linha > button { flex: 1 1 100%; }
+  button { white-space: normal; }
+  .portmaster-acao, .portmaster-acao > button { width: 100%; }
+  .grade-emuladores { grid-template-columns: 1fr; }
+}

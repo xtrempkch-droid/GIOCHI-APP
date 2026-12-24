@@ -28,6 +28,23 @@ app/pc/painel/bin/giochi-painel --porta 9000 --sem-navegador
 | **instalar emuladores de terceiro** (RetroArch, PPSSPP, cores) no console | catálogo `giochi_store.emuladores.json` + `aparelho.sh emulador <id>` |
 | **estado dos emuladores** em `/user` | `POST /api/console/emuladores` com `apenas_estado` = marcadores lidos por SSH |
 
+## Layout
+
+A página tem **topo fixo** com o estado (`#status`) à direita, **navegação
+lateral** por âncoras e o conteúdo em cartões:
+
+- **Console conectado** abre a página — é o destino de tudo (envio, PortMaster,
+  emuladores) — com o formulário à esquerda e o resultado à direita;
+- **Pacotes (.giochi)** e **Publicar um app** dividem a linha em telas largas;
+- **itch.io** e **Emuladores e PortMaster** ocupam a linha inteira, com os
+  emuladores numa grade de cartões;
+- explicações longas ficam em `<details>` fechados, sem esconder campos nem
+  botões.
+
+Abaixo de 1340 px os cartões viram uma coluna e abaixo de 900 px a navegação
+lateral vira uma faixa de atalhos. O `app.js` só troca o conteúdo dos
+`<div id="...">`; nenhum id ou botão mudou de nome.
+
 ## Enviar: copiar não é instalar
 
 O botão **Enviar** tem dois modos, e a diferença é a que a interface precisa

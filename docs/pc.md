@@ -472,6 +472,18 @@ python3 dist/pc/giochi-painel.pyz       # a versão empacotada, igual
 envelheceria diferente da primeira — e a primeira é a que decide o que o usuário
 pode comprar.
 
+### Layout: topo fixo, seções navegáveis e cartões agrupados
+
+Desde 24/12/2026 a página tem um topo fixo com o estado à direita, uma navegação
+lateral por âncoras (`Console`, `Pacotes`, `Publicar app`, `itch.io`,
+`Emuladores`) e os cartões em grade: **Console conectado** abre a página com o
+formulário à esquerda e o resultado à direita; **Pacotes** e **Publicar app**
+dividem a linha em telas largas; **itch.io** e **Emuladores e PortMaster** ocupam
+a linha inteira (emuladores em grade de cartões). Abaixo de 1340 px os cartões se
+empilham em uma coluna e abaixo de 900 px a navegação lateral vira uma faixa de
+atalhos acima do conteúdo. Explicações longas ficam em `<details>` fechados,
+sem esconder nenhum campo ou botão.
+
 ### Três decisões que vieram de erro real
 
 1. **`importlib.resources`, não `Path(__file__)`.** Dentro de um `.pyz` não
@@ -498,12 +510,12 @@ Desde 01/12/2026 ele **envia** — e diz qual modo instala:
 Copiar sozinho não instala: o launcher procura diretórios em `/user/games` e
 quem extrai é o `extrair-pacote.sh`.
 
-Em **Console conectado** o painel também traz o bloco **Emuladores** (desde
+A seção **Emuladores e PortMaster** também traz o bloco **Emuladores** (desde
 20/12/2026, onze itens desde 22/12/2026): lista o catálogo com estado (`instalado` / `não
 instalado` / `estado não medido`) e instala no clique via
 `POST /api/console/emuladores` — o mesmo `aparelho.sh emulador` da CLI, sem uma
-segunda implementação. O PortMaster continua no bloco ao lado, pelo mesmo
-motivo: conteúdo de terceiro não vira `.giochi` assinado.
+segunda implementação. O PortMaster fica na mesma seção, pelo mesmo motivo:
+conteúdo de terceiro não vira `.giochi` assinado.
 
 **A mensagem antiga mentia, e foi medido em 01/12/2026:** ela dizia "o aparelho
 extrai no próximo boot". Não extrai — o `Giochi System` não tem serviço de init
@@ -555,8 +567,9 @@ remédios diferentes: sem ele, o usuário confere o cabo duas vezes à toa. Ele 
 `ip -4 -o addr` e a faixa `10.55.0.0/24`; sem o comando (Windows/macOS) fica
 `null`, e `null` **não** é "cabo fora".
 
-O botão **usar este console** leva o endereço achado para o campo de envio —
-digitar o IP de novo era o passo em que se errava.
+O botão **usar este console** leva o endereço achado para o campo **Console (IP)**
+da seção **Console conectado** — digitar o IP de novo era o passo em que se
+errava.
 
 ### Imagem recém-gravada: a chave não está lá, e `BatchMode` proíbe pedir senha
 

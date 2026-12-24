@@ -205,8 +205,8 @@ async function listarPacotes() {
             <tbody>${linhas}</tbody>
           </table>
         </div>
-        ${explicacao}
-        <div id="envio" class="saida"></div>`;
+        <div id="envio" class="saida"></div>
+        ${explicacao}`;
       // Os botões nascem com o HTML: delegação no container evita religar o
       // listener a cada "Listar", que era o caminho para um handler duplicado.
       $("lista").querySelectorAll("[data-enviar]").forEach((botao) => {
@@ -583,7 +583,7 @@ function desenharEmuladores(r) {
   const cabeca = r.erro
     ? `<div class="dica aviso-min">${escapar(r.erro)}</div>`
     : `<div class="dica">console: <code>${escapar(r.host)}</code></div>`;
-  alvo.innerHTML = cabeca + itens.map((e) => {
+  const cartoes = itens.map((e) => {
     const estado = e.instalado === true
       ? `<span class="ok-min">instalado</span>`
       : e.instalado === false
@@ -593,7 +593,7 @@ function desenharEmuladores(r) {
       ? ` · precisa de <code>${escapar(e.depende.join(", "))}</code>`
       : "";
     const alvoEstado = `emulador-${escapar(e.id)}-estado`;
-    return `<div class="console" style="margin-top:10px">
+    return `<div class="emulador">
       <div class="console-nome">
         <strong>${escapar(e.titulo)}</strong>
         <span class="dica">${escapar(e.versao)} · ${escapar(e.licenca)} · ${tamanhoLegivel(e.tamanho_bytes)}${deps}</span>
@@ -601,12 +601,13 @@ function desenharEmuladores(r) {
       </div>
       <div class="dica">${escapar(e.descricao)}</div>
       <div class="dica">${escapar(e.aviso)}</div>
-      <div class="linha">
+      <div class="emulador-acoes">
         <button class="mini" data-emulador="${escapar(e.id)}">Instalar no console</button>
         <span class="dica" id="${alvoEstado}"></span>
       </div>
     </div>`;
   }).join("");
+  alvo.innerHTML = cabeca + (cartoes ? `<div class="grade-emuladores">${cartoes}</div>` : "");
   alvo.querySelectorAll("[data-emulador]").forEach((botao) => {
     botao.addEventListener("click", () => instalarEmulador(botao.dataset.emulador, botao));
   });

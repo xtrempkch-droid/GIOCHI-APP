@@ -3,171 +3,208 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>Giochi Painel</title>
 <link rel="stylesheet" href="/estilo.css">
 </head>
 <body>
-<header>
-  <h1>Giochi <span>Painel</span></h1>
-  <p class="sub">Loja e forge no computador. Só esta máquina alcança.</p>
+
+<header class="topo">
+  <div class="topo-conteudo">
+    <div class="topo-marca">
+      <h1>Giochi <span>Painel</span></h1>
+      <p class="sub">Loja e forge no computador · local em 127.0.0.1</p>
+    </div>
+    <span id="status">pronto</span>
+  </div>
 </header>
 
-<main>
-  <!-- Classificar + empacotar: o caminho de quem publica um app. -->
-  <section>
-    <h2>Publicar um app</h2>
-    <p class="dica">Aponta para a pasta do app (a que tem <code>metadata.json</code>).</p>
+<div class="layout">
+  <nav class="lateral" aria-label="Seções do painel">
+    <p class="lateral-titulo">Seções</p>
+    <a href="#console">Console</a>
+    <a href="#pacotes">Pacotes</a>
+    <a href="#publicar">Publicar app</a>
+    <a href="#itch">itch.io</a>
+    <a href="#emuladores">Emuladores</a>
+    <p class="lateral-nota">Só esta máquina alcança. Sem framework e sem dependência externa.</p>
+  </nav>
 
-    <label>Pasta do app
-      <input id="projeto" placeholder="/caminho/para/app/jogos/arcade-volleyball" autocomplete="off">
-    </label>
+  <main>
+    <!-- Console: primeiro porque é o destino de tudo — envio, PortMaster e
+         emuladores. Dois caminhos, e a tela diz qual respondeu: SSH pelo cabo
+         (usb0, 10.55.0.2) não é o mesmo que cartão montado. -->
+    <section id="console" class="cartao">
+      <h2>Console conectado</h2>
+      <p class="dica">Procura pelos dois caminhos: <strong>SSH</strong> (cabo USB ou
+      rede) e <strong>cartão/MTP</strong> montado no PC.</p>
 
-    <div class="linha">
-      <label>Aparelho
-        <select id="aparelho"></select>
-      </label>
-      <button id="btn-classificar">Classificar</button>
-    </div>
-
-    <div id="veredito" class="saida"></div>
-
-    <details>
-      <summary>Empacotar em <code>.giochi</code></summary>
-      <label>Pasta de saída
-        <input id="saida" placeholder="dist/pacotes" autocomplete="off">
-      </label>
-      <label>Chave privada (opcional — sem ela o pacote sai sem assinatura)
-        <input id="chave" placeholder="~/.giochi/chave-privada.pem" autocomplete="off">
-      </label>
-      <button id="btn-empacotar">Empacotar</button>
-      <div id="pacote" class="saida"></div>
-    </details>
-  </section>
-
-  <!-- Catálogo: o caminho de quem compra.
-       `largo` porque a tabela tem sete colunas — em coluna estreita ela rola
-       para fora do cartão. -->
-  <section class="largo">
-    <h2>Pacotes (.giochi)</h2>
-    <p class="dica">Lê os <code>.giochi</code> de uma pasta e diz quais servem.
-    Caminho relativo conta a partir do repositório.</p>
-    <p class="dica">Um <code>.giochi</code> é um <strong>arquivo</strong>: o launcher
-    não o lê. Ele lista <strong>diretórios</strong> em <code>/user/apps</code>, criados
-    quando o pacote é <strong>enviado</strong> ao console. A coluna “no console” diz
-    quais destes já foram instalados.</p>
-    <div class="linha">
-      <input id="origem" placeholder="pasta com .giochi" autocomplete="off">
-      <button id="btn-pacotes">Listar</button>
-    </div>
-
-    <!-- Envio: as duas formas são diferentes, e a interface diz qual instala. -->
-    <div class="linha">
-      <label>Console
-        <input id="host" placeholder="10.55.0.2 — vazio procura sozinho" autocomplete="off">
-      </label>
-      <label>Modo
-        <select id="modo">
-          <option value="ssh">SSH — instala agora</option>
-          <option value="cartao">Cartão — o aparelho extrai no boot</option>
-        </select>
-      </label>
-    </div>
-    <p class="dica">Copiar o <code>.giochi</code> para o cartão <strong>não instala</strong>:
-    o launcher procura <strong>diretórios</strong> em <code>/user/games</code>, e quem
-    extrai é o <code>extrair-pacote.sh</code>. O modo SSH verifica, envia, extrai e
-    republica o catálogo — é o caminho que faz o cartão aparecer no launcher.</p>
-
-    <div id="lista" class="saida"></div>
-  </section>
-
-  <!-- Console: dois caminhos, e a tela diz qual respondeu.
-       SSH pelo cabo (usb0, 10.55.0.2) não é o mesmo que cartão montado, e o
-       antigo "nenhum destino encontrado" cobria os dois com a mesma frase. -->
-  <section>
-    <h2>Console conectado</h2>
-    <p class="dica">Procura pelos dois caminhos: <strong>SSH</strong> (cabo USB ou
-    rede) e <strong>cartão/MTP</strong> montado no PC.</p>
-    <p class="dica">Imagem <strong>recém-gravada</strong> não tem a chave deste PC:
-    entrar por senha e instalá-la uma vez resolve — o cartão é apagado a cada
-    regravação, a chave não volta sozinha.</p>
-    <div class="linha">
-      <label>Senha do console (só se pedir)
-        <input id="senha" type="password" autocomplete="off"
-               placeholder="a senha da imagem — usada e descartada">
-      </label>
-      <button id="btn-consoles">Procurar</button>
-      <button id="btn-preparar" class="secundario">Instalar minha chave</button>
-    </div>
-    <div id="destinos" class="saida"></div>
-
-    <!-- Terceiro, e por isso fora da lista de destinos: o PortMaster nao tem
-         assinatura da Giochi e nao entra em `itens`. `python3` + `bubblewrap`
-         NAO se baixam — sao pacotes do Buildroot (GIOCHI_WITH_PORTMASTER=1), e
-         a tela diz isso em vez de mandar procurar um arquivo que nao existe. -->
-    <div class="terceiro">
-      <div>
-        <strong>PortMaster</strong>
-        <span class="dica">loja de ports da comunidade · 24,6 MB · <em>sem
-        assinatura</em>, roda no sandbox do sistema</span>
+      <div class="console-grade">
+        <div class="console-form">
+          <label>Console (IP)
+            <input id="host" placeholder="10.55.0.2 — vazio procura sozinho" autocomplete="off">
+          </label>
+          <label>Senha do console (só se pedir)
+            <input id="senha" type="password" autocomplete="off"
+                   placeholder="a senha da imagem — usada e descartada">
+          </label>
+          <div class="acoes-linha">
+            <button id="btn-consoles">Procurar consoles</button>
+            <button id="btn-preparar" class="secundario">Instalar minha chave</button>
+          </div>
+          <details class="ajuda">
+            <summary>Imagem recém-gravada não tem a chave deste PC</summary>
+            <p class="dica">Entrar por senha e instalá-la uma vez resolve — o cartão
+            é apagado a cada regravação, a chave não volta sozinha.</p>
+          </details>
+        </div>
+        <div class="console-resultado">
+          <p class="rotulo">Resultado</p>
+          <div id="destinos" class="saida">
+            <p class="vazio">procurando o console…</p>
+          </div>
+        </div>
       </div>
-      <div class="linha">
-        <button id="btn-portmaster" class="secundario">Instalar no console</button>
-        <span id="portmaster-estado" class="dica"></span>
-      </div>
-      <p class="dica">O runtime (<code>python3</code> + <code>bubblewrap</code>)
-      vem na <strong>imagem</strong>, não se baixa: precisa de build com
-      <code>GIOCHI_WITH_PORTMASTER=1</code>. E <code>/roms</code> no console é
-      symlink para <code>/user</code> — não há pasta a povoar no PC.</p>
-    </div>
+    </section>
 
-    <!-- Emuladores: terceiros (GPL/MPL), moram em /user. O PC baixa e confere
-         o sha256; no console quem instala o runtime é a ferramenta do sistema
-         (giochi-retro/giochi-psp --instalar), que também escreve o mapa do
+    <!-- Catálogo: o caminho de quem compra. `largo` (7/12) porque a tabela tem
+         sete colunas; em coluna estreita ela rola dentro do cartão. -->
+    <section id="pacotes" class="cartao">
+      <h2>Pacotes (.giochi)</h2>
+      <p class="dica">Lê os <code>.giochi</code> de uma pasta e diz quais servem.
+      Caminho relativo conta a partir do repositório.</p>
+
+      <div class="campo-com-botao">
+        <label>Pasta com .giochi
+          <input id="origem" placeholder="dist/pacotes" autocomplete="off">
+        </label>
+        <button id="btn-pacotes">Listar</button>
+      </div>
+
+      <div class="campo-com-botao envio-opcoes">
+        <label>Modo de envio
+          <select id="modo">
+            <option value="ssh">SSH — instala agora</option>
+            <option value="cartao">Cartão — só copia o arquivo</option>
+          </select>
+        </label>
+      </div>
+      <p class="dica">O envio usa o console escolhido em
+      <a href="#console">Console conectado</a>. O modo SSH verifica, envia, extrai
+      e republica o catálogo; o cartão só copia o arquivo. Um <code>.giochi</code>
+      é <strong>arquivo</strong>: o launcher lista <strong>diretórios</strong> em
+      <code>/user/apps</code>, criados quando o pacote é <strong>enviado</strong>.</p>
+
+      <div id="lista" class="saida"></div>
+    </section>
+
+    <!-- Publicar: o caminho de quem produz o app. Divide a linha com Pacotes
+         para caberem os dois sem buraco no grid. -->
+    <section id="publicar" class="cartao">
+      <h2>Publicar um app</h2>
+      <p class="dica">Aponta para a pasta do app (a que tem <code>metadata.json</code>).</p>
+
+      <label>Pasta do app
+        <input id="projeto" placeholder="/caminho/para/app/jogos/arcade-volleyball" autocomplete="off">
+      </label>
+
+      <div class="campo-com-botao">
+        <label>Aparelho
+          <select id="aparelho"></select>
+        </label>
+        <button id="btn-classificar">Classificar</button>
+      </div>
+
+      <div id="veredito" class="saida"></div>
+
+      <details class="bloco">
+        <summary>Empacotar em <code>.giochi</code></summary>
+        <label>Pasta de saída
+          <input id="saida" placeholder="dist/pacotes" autocomplete="off">
+        </label>
+        <label>Chave privada (opcional — sem ela o pacote sai sem assinatura)
+          <input id="chave" placeholder="~/.giochi/chave-privada.pem" autocomplete="off">
+        </label>
+        <button id="btn-empacotar">Empacotar</button>
+        <div id="pacote" class="saida"></div>
+      </details>
+    </section>
+
+    <!-- itch.io: a compra acontece lá; aqui o jogo vira `.giochi`. -->
+    <section id="itch" class="cartao">
+      <h2>itch.io</h2>
+      <p class="dica">A compra acontece <strong>lá</strong>, na sua conta. Aqui o
+      jogo que você já tem vira <code>.giochi</code> para o console. A chave é usada
+      na hora e não é guardada.</p>
+
+      <div class="campo-com-botao">
+        <label>API key do itch.io
+          <input id="itch-chave" type="password" placeholder="itch.io/user/settings/api-keys"
+                 autocomplete="off">
+        </label>
+        <div class="acoes-linha">
+          <button id="btn-itch-colecoes">Ler coleções</button>
+          <button id="btn-itch" class="secundario">Meus jogos publicados</button>
+        </div>
+      </div>
+      <p class="dica"><strong>Coleções</strong> é o caminho que funciona: a API do
+      itch.io <em>não lista compras</em>, e “Meus jogos publicados” só devolve o que
+      a conta <strong>publica</strong> (para quem só joga, vazio).</p>
+      <details class="ajuda">
+        <summary>Como a API informa plataforma e onde gerar a chave</summary>
+        <p class="dica">Numa coleção o itch.io informa
+        <code>scanned_platforms</code> — <code>linux-arm64</code> é
+        <strong>medição dele</strong>, não palpite nosso.</p>
+        <p class="dica">Gere a chave em
+        <code>itch.io/user/settings/api-keys</code>. Ela é <strong>sua</strong>, e
+        dá acesso ao que a sua conta vê.</p>
+      </details>
+
+      <div id="itch-lista" class="saida"></div>
+    </section>
+
+    <!-- Emuladores e PortMaster: terceiros (GPL/MPL), moram em /user. O PC baixa
+         e confere o sha256; no console quem instala o runtime é a ferramenta do
+         sistema (giochi-retro/giochi-psp --instalar), que também mapeia o
          controle. Cores vão para /user/retroarch/cores. -->
-    <div class="terceiro">
-      <div>
-        <strong>Emuladores</strong>
-        <span class="dica">RetroArch, PPSSPP e cores libretro · <em>sem
-        assinatura</em>, moram em <code>/user</code></span>
+    <section id="emuladores" class="cartao">
+      <h2>Emuladores e PortMaster</h2>
+      <p class="dica">Conteúdo de terceiros (GPL/MPL), mora em <code>/user</code> e
+      não entra na imagem assinada. O PC baixa e confere tamanho e sha256; o
+      console instala pelo <code>aparelho.sh</code>.</p>
+
+      <div class="portmaster">
+        <div class="portmaster-info">
+          <strong>PortMaster</strong>
+          <span class="dica">loja de ports da comunidade · 24,6 MB ·
+          <em>sem assinatura</em>, roda no sandbox do sistema</span>
+        </div>
+        <div class="portmaster-acao">
+          <button id="btn-portmaster" class="secundario">Instalar no console</button>
+          <span id="portmaster-estado" class="dica"></span>
+        </div>
       </div>
-      <p class="dica">São de terceiros (GPL/MPL) e por isso não entram na imagem
-      assinada. O PC baixa o pacote conferindo tamanho e sha256; o console
-      instala com <code>giochi-retro --instalar</code> ou
-      <code>giochi-psp --instalar</code> (que também mapeiam o controle). Os
-      cores precisam do RetroArch e vão para
+      <details class="ajuda">
+        <summary>Runtime do PortMaster e <code>/roms</code></summary>
+        <p class="dica">O runtime (<code>python3</code> + <code>bubblewrap</code>)
+        vem na <strong>imagem</strong>, não se baixa: precisa de build com
+        <code>GIOCHI_WITH_PORTMASTER=1</code>. E <code>/roms</code> no console é
+        symlink para <code>/user</code> — não há pasta a povoar no PC.</p>
+      </details>
+
+      <h3>Emuladores</h3>
+      <p class="dica">RetroArch, PPSSPP e cores libretro. O PC baixa o pacote
+      conferindo tamanho e sha256; o console instala com
+      <code>giochi-retro --instalar</code> ou <code>giochi-psp --instalar</code>
+      (que também mapeiam o controle). Os cores precisam do RetroArch e vão para
       <code>/user/retroarch/cores</code>.</p>
       <div id="emuladores-lista" class="saida"></div>
-    </div>
-  </section>
+    </section>
+  </main>
+</div>
 
-  <!-- itch.io: a compra acontece lá; aqui o jogo vira `.giochi`.
-       `largo` porque a lista traz nome de jogo, plataformas e um botão por
-       arquivo — três colunas de informação que não cabem em 340 px. -->
-  <section class="largo">
-    <h2>itch.io</h2>
-    <p class="dica">A compra acontece <strong>lá</strong>, na sua conta. Aqui o
-    jogo que você já tem vira <code>.giochi</code> para o console. A chave é usada
-    na hora e não é guardada.</p>
-    <div class="linha">
-      <input id="itch-chave" type="password" placeholder="API key do itch.io"
-             autocomplete="off">
-      <button id="btn-itch-colecoes">Ler coleções</button>
-      <button id="btn-itch" class="secundario">Meus jogos publicados</button>
-    </div>
-    <p class="dica"><strong>Coleções</strong> é o caminho que funciona: a API do
-    itch.io <em>não lista compras</em>, e o endpoint de "meus jogos" só devolve o
-    que a conta <strong>publica</strong> (para quem só joga, vazio). Numa coleção
-    o itch.io informa <code>scanned_platforms</code> — <code>linux-arm64</code> é
-    <strong>medição dele</strong>, não palpite nosso.</p>
-    <p class="dica">Gere a chave em
-      <code>itch.io/user/settings/api-keys</code>. Ela é <strong>sua</strong>, e
-      dá acesso ao que a sua conta vê.</p>
-    <div id="itch-lista" class="saida"></div>
-  </section>
-</main>
-
-<footer>
-  <span id="status">pronto</span>
+<footer class="rodape">
+  <span>Giochi Painel · 127.0.0.1 · só esta máquina alcança</span>
   <span class="versao">localhost · sem dependência externa</span>
 </footer>
 
