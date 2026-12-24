@@ -30,6 +30,7 @@ pub fn overlays(
             Overlay::BtList => bt_list(p, state, layout),
             Overlay::TesteControle => teste_controle(p, state, frame),
             Overlay::BoasVindas => boas_vindas(p, state, layout),
+            Overlay::AvisoReinicio => aviso_reinicio(p, state, layout),
         }
     }
 
@@ -516,6 +517,82 @@ pub(crate) fn boas_vindas(p: &mut Painter, state: &State, layout: &mut Layout) {
         theme::F_TINY,
         theme::faint(),
     );
+}
+
+/// Aviso de que a troca do driver de vídeo exige reiniciar o console.
+///
+/// O driver é gravado em `/user/.config/giochi/render` no momento da troca;
+/// como o hint do SDL é aplicado antes da janela existir, a sessão atual não
+/// muda de backend. O popup informa isso e fecha com `A`/`B`.
+pub(crate) fn aviso_reinicio(p: &mut Painter, state: &State, layout: &mut Layout) {
+    let m = Moldura::de(p);
+    let borda = m.e(24).max(10);
+    let w = m.safe_w.min(m.e(620).max(280));
+    let x = m.centro(w);
+    let h_tit = p.text_size("Ay", theme::F_BODY).1;
+    let h_corpo = p.text_size("Ay", theme::F_SMALL).1;
+    let gap = m.e(10).max(4);
+    let btn_h = m.e(theme::TOUCH).max(30);
+    let r_painel = m.e(theme::RADIUS_PANEL).max(4);
+    let r_btn = m.e(8).max(3);
+
+    let driver = state.settings.driver_video.label(state.settings.idioma);
+    let corpo = idioma::texto_com(state.settings.idioma, Chave::RestartBody, driver);
+    let mut linhas = Vec::new();
+    quebrar_linhas(&corpo, (w - borda * 2).max(60), &mut |s| p.text_size(s, theme::F_SMALL).0, &mut linhas);
+    let h = borda + h_tit + gap + linhas.len() as i32 * h_corpo
+        + gap * 2
+        + btn_h
+        + borda;
+    let y = ((m.h - h) / 2).max(m.top);
+
+    p.fill_round_rect(x, y, w, h, r_painel, theme::panel());
+    p.stroke_round_rect(x, y, w, h, r_painel, theme::accent());
+
+    let cx = x + w / 2;
+    p.text_center(cx, y + borda, t(state, Chave::RestartTitle), theme::F_BODY, theme::accent());
+    let mut ly = y + borda + h_tit + gap;
+    for linha in &linhas {
+        p.text_center(cx, ly, linha, theme::F_SMALL, theme::text());
+        ly += h_corpo;
+    }
+
+    let btn_w = (w - borda * 2).min(m.e(260).max(120));
+    let bx = x + (w - btn_w) / 2;
+    let by = y + h - borda - btn_h;
+    p.fill_round_rect(bx, by, btn_w, btn_h, r_btn, theme::accent());
+    let ty = vcenter(by, btn_h, p.text_size(t(state, Chave::RestartOk), theme::F_SMALL).1);
+    p.text_center(cx, ty, t(state, Chave::RestartOk), theme::F_SMALL, theme::bg());
+    layout.hits.push((
+        Rect::new(bx, by, btn_w as u32, btn_h as u32),
+        Hit::AvisoOk,
+    ));
+}
+
+/// Quebra texto em linhas por largura, palavra a palavra.
+fn quebrar_linhas(
+    texto: &str,
+    max_w: i32,
+    measure: &mut impl FnMut(&str) -> i32,
+    destino: &mut Vec<String>,
+) {
+    let mut linha = String::new();
+    for palavra in texto.split_whitespace() {
+        let candidata = if linha.is_empty() {
+            palavra.to_string()
+        } else {
+            format!("{linha} {palavra}")
+        };
+        if measure(&candidata) <= max_w || linha.is_empty() {
+            linha = candidata;
+        } else {
+            destino.push(std::mem::take(&mut linha));
+            linha = palavra.to_string();
+        }
+    }
+    if !linha.is_empty() {
+        destino.push(linha);
+    }
 }
 
 pub(crate) fn search(p: &mut Painter, state: &State, layout: &mut Layout) {

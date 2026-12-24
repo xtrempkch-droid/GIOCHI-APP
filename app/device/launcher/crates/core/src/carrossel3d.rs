@@ -251,25 +251,49 @@ pub fn cena(camera: &Camera, total: usize, selecionado: usize, vista: Vista, fas
     let selecionado = selecionado.min(total - 1);
     let mut cartoes = Vec::with_capacity(VISIVEIS * 2 + 1);
 
-    // `camera.x` é contínuo: durante a animação ela está **entre** dois itens, e
-    // os dois aparecem. Por isso a janela é calculada a partir do índice
-    // selecionado, e não da posição da câmera — senão o cartão de destino
-    // piscaria para dentro e para fora enquanto a câmera chega.
+    // Ordem de proximidade: o selecionado primeiro, depois +1, -1, +2, -2…
+    // Para lista pequena (≤ 5) os deslocamentos além de `total` repetiriam o
+    // mesmo índice; o `vistos` descarta a repetição, então o carrossel nunca
+    // desenha o mesmo jogo duas vezes na mesma tela.
     let janela = VISIVEIS as i64;
-    for deslocamento in -janela..=janela {
-        let indice = (selecionado as i64 + deslocamento).rem_euclid(total as i64) as usize;
+    let total_f = total as f32;
+    let metade = total_f / 2.0;
+    let mut vistos: Vec<usize> = Vec::with_capacity(VISIVEIS * 2 + 1);
+    let mut offsets: Vec<i64> = Vec::with_capacity(VISIVEIS * 2 + 1);
+    offsets.push(0);
+    for d in 1..=janela {
+        offsets.push(d);
+        offsets.push(-d);
+    }
 
-        // Lista pequena dá a volta e repete o índice: desenhar duas vezes o
-        // mesmo cartão é o certo (o carrossel é circular), mas ele precisa da
-        // posição **daquele** deslocamento, não da primeira ocorrência.
-        let distancia = (indice as f32 - camera.x).abs();
-        if distancia > janela as f32 + 1.5 {
+    for deslocamento in offsets {
+        let indice = (selecionado as i64 + deslocamento).rem_euclid(total as i64) as usize;
+        if vistos.contains(&indice) {
+            continue;
+        }
+        vistos.push(indice);
+
+        // Posição no anel: a cópia mais próxima do índice em relação à câmera,
+        // não o índice cru. O índice cru quebrava na volta (0–7) e fazia o mesmo
+        // cartão aparecer duas vezes espelhado quando `total < 5`.
+        let raw = indice as f32 - camera.x;
+        let mut delta = raw - (raw / total_f).round() * total_f;
+        // Empate exato em `total/2` (ex.: 4 itens, deslocamento +2): mantém o
+        // lado pedido pelo deslocamento em vez de jogar para o lado oposto.
+        if (delta.abs() - metade).abs() < 1e-3 {
+            if deslocamento > 0 && delta < 0.0 {
+                delta += total_f;
+            } else if deslocamento < 0 && delta > 0.0 {
+                delta -= total_f;
+            }
+        }
+        if delta.abs() > janela as f32 + 1.5 {
             continue;
         }
 
         let destaque = deslocamento == 0;
-        let mut centro_x = (indice as f32 - camera.x) * ESPACO;
-        let mut z = RECUO + distancia * PROFUNDIDADE;
+        let mut centro_x = delta * ESPACO;
+        let mut z = RECUO + delta.abs() * PROFUNDIDADE;
         let mut meia_largura = MEIA_LARGURA;
         let mut meia_altura = MEIA_ALTURA;
         let mut giro = 0.0;
@@ -288,7 +312,7 @@ pub fn cena(camera: &Camera, total: usize, selecionado: usize, vista: Vista, fas
             // alta. O da esquerda é o espelho. Com o sinal invertido os dois
             // giram para o mesmo lado e um deles parece estar de costas — foi o
             // que o teste `o_giro_de_cada_lado_aponta_para_o_centro` pegou.
-            giro = if deslocamento > 0 { GIRO } else { -GIRO };
+            giro = if delta > 0.0 { GIRO } else if delta < 0.0 { -GIRO } else { 0.0 };
             // Quanto mais longe do foco, mais escuro no desenho — a decisão de
             // cor fica com as views; aqui só a geometria.
         }
@@ -533,19 +557,31 @@ mod tests {
     }
 
     #[test]
-    fn a_lista_pequena_desenha_o_cartao_repetido_nas_posicoes_certas() {
-        // Com 3 itens e 2 vizinhos de cada lado, o mesmo cartão aparece duas
-        // vezes — é o carrossel circular, e as duas posições têm de ser
-        // diferentes.
-        let cena = cena_parada(0, 3);
-        assert_eq!(cena.len(), 5);
-        let repetidos: Vec<&Cartao> = cena.iter().filter(|c| c.indice == 1).collect();
-        assert_eq!(repetidos.len(), 2);
-        let xs: Vec<f32> = repetidos
-            .iter()
-            .map(|c| (c.cantos[0].x + c.cantos[1].x) / 2.0)
-            .collect();
-        assert!((xs[0] - xs[1]).abs() > 10.0, "as duas cópias no mesmo lugar");
+    fn a_lista_pequena_nao_repete_cartao() {
+        // Com 3 itens e 2 vizinhos de cada lado, o carrossel antigo desenhava
+        // o mesmo jogo duas vezes (uma cópia espelhada da outra). Cada jogo
+        // aparece no máximo uma vez, e o selecionado continua no centro.
+        for total in 1..=5 {
+            let cena = cena_parada(0, total);
+            assert_eq!(cena.len(), total, "total {total}: {cena:?}");
+            let mut indices: Vec<usize> = cena.iter().map(|c| c.indice).collect();
+            indices.sort_unstable();
+            indices.dedup();
+            assert_eq!(indices.len(), total, "total {total}: cartão repetido");
+            assert_eq!(cena.iter().filter(|c| c.destaque).count(), 1);
+        }
+    }
+
+    #[test]
+    fn a_volta_da_lista_aparece_do_lado_contrario_sem_pular() {
+        // No primeiro item de uma lista de 8, o último jogo fica à esquerda
+        // (deslocamento -1), não sete posições à direita nem escondido.
+        let cena = cena_parada(0, 8);
+        let ultimo = cena.iter().find(|c| c.indice == 7).expect("último à esquerda");
+        let centro = VISTA.largura / 2.0;
+        let x = (ultimo.cantos[0].x + ultimo.cantos[1].x) / 2.0;
+        assert!(x < centro, "último item deveria estar à esquerda: x={x}");
+        assert!(!ultimo.destaque);
     }
 
     #[test]

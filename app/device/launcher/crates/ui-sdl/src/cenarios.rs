@@ -26,6 +26,19 @@ pub(crate) fn abrir_tela(state: &mut State, nome: &str) -> Result<(), String> {
         "biblioteca" | "library" => state.tab = Tab::Library,
         "apps" => state.tab = Tab::Apps,
         "ajustes" | "settings" => state.tab = Tab::Settings,
+        "sistema" | "system" => {
+            state.tab = Tab::Settings;
+            state.settings_category = 4;
+            state.focus = giochi_launcher_core::focus::Focus::at(
+                giochi_launcher_core::Zone::SettingsContent,
+                0,
+            );
+        }
+        "aviso-driver" | "reinicio" => {
+            state.tab = Tab::Settings;
+            state.settings_category = 4;
+            state.overlays.push(Overlay::AvisoReinicio);
+        }
         "busca" | "search" => {
             state.tab = Tab::Home;
             state.search_query = "spa".into();
@@ -94,8 +107,8 @@ pub(crate) fn abrir_tela(state: &mut State, nome: &str) -> Result<(), String> {
         outro => {
             return Err(format!(
                 "tela desconhecida: {outro}\n\
-                 use: home, biblioteca, apps, ajustes, busca, rapido, detalhe, \
-                 energia, sono, idiomas, wifi, senha, bluetooth, teste-controle"
+                 use: home, biblioteca, apps, ajustes, sistema, busca, rapido, detalhe, \
+                 energia, sono, idiomas, wifi, senha, bluetooth, teste-controle, aviso-driver"
             ))
         }
     }
@@ -123,6 +136,7 @@ pub(crate) fn zona_com_nome(nome: &str) -> Option<giochi_launcher_core::Zone> {
         "rapido" => Zone::QuickSettings,
         "detalhe" => Zone::GameDetailActions,
         "energia" => Zone::PowerActions,
+        "aviso" | "reinicio" => Zone::AvisoAcao,
         _ => return None,
     })
 }

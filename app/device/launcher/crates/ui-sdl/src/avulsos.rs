@@ -63,7 +63,7 @@ pub(crate) fn catalogo_adicionar(args: &[String]) -> Result<bool, String> {
         .ok()
         .and_then(|v| v.get("apps").and_then(|a| a.as_array()).map(|a| a.len()))
         .unwrap_or(0);
-        eprintln!("catálogo: {caminho_indice:?} agora com {quantos} app(s)");
+        crate::log::registrar!("catálogo: {caminho_indice:?} agora com {quantos} app(s)");
     Ok(true)
 }
 
@@ -102,7 +102,7 @@ pub(crate) fn testar_backlight(args: &[String]) -> Result<bool, String> {
     }
         let mut bl = backlight::Backlight::discover();
         if !bl.disponivel() {
-            eprintln!("nenhum /sys/class/backlight/*/brightness gravável");
+            crate::log::registrar!("nenhum /sys/class/backlight/*/brightness gravável");
             return Err("sem backlight".into());
         }
         println!("apagando o painel por 2 s...");
@@ -381,7 +381,7 @@ pub(crate) fn espiar_input(segundos: u64) -> Result<(), String> {
 
         match std::fs::File::open(&caminho) {
             Ok(f) => dispositivos.push((caminho, nome, f)),
-            Err(e) => eprintln!("nao consegui abrir {}: {e}", caminho.display()),
+            Err(e) => crate::log::registrar!("nao consegui abrir {}: {e}", caminho.display()),
         }
     }
 

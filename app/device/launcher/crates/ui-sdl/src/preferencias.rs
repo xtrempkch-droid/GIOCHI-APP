@@ -34,6 +34,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use giochi_launcher_core::idioma::Idioma;
+use giochi_launcher_core::state::{CarrosselHome, DriverVideo};
 use giochi_launcher_core::tema::Tema;
 
 /// Escolha do idioma da interface.
@@ -42,6 +43,8 @@ pub const ARQUIVO_IDIOMA: &str = "/user/.config/giochi/language";
 pub const ARQUIVO_TEMA: &str = "/user/.config/giochi/theme";
 /// Backend de desenho do SDL. Ver [`Backend`].
 pub const ARQUIVO_BACKEND: &str = "/user/.config/giochi/render";
+/// Fonte do carrossel da Home: últimos abertos × mais jogados.
+pub const ARQUIVO_HOME: &str = "/user/.config/giochi/home_carousel";
 /// Sobrepõe o arquivo do backend — diagnóstico, não escolha.
 pub const VAR_BACKEND: &str = "GIOCHI_RENDER";
 /// Sobrepõe o arquivo — diagnóstico, não escolha do usuário.
@@ -83,11 +86,11 @@ fn gravar(caminho: &str, valor: &str) -> Result<(), String> {
 pub fn carregar_idioma() -> Option<Idioma> {
     if let Ok(v) = std::env::var(VAR_IDIOMA) {
         if let Some(idioma) = Idioma::de_codigo(&v) {
-            eprintln!("idioma: {VAR_IDIOMA}={} (diagnóstico: vence o arquivo)", idioma.codigo());
+            crate::log::registrar!("idioma: {VAR_IDIOMA}={} (diagnóstico: vence o arquivo)", idioma.codigo());
             return Some(idioma);
         }
         if !v.trim().is_empty() {
-            eprintln!(
+            crate::log::registrar!(
                 "aviso: {VAR_IDIOMA}={v:?} não é um dos dez idiomas; ignorado \
                  (aceitos: en, zh, hi, es, fr, ar, bn, pt, ru, ur)"
             );
@@ -100,7 +103,7 @@ pub fn carregar_idioma() -> Option<Idioma> {
             // Arquivo existe e não parseia: isso **não** é primeira abertura (o
             // arquivo foi criado por alguém), então não se pergunta de novo — e
             // o aviso diz o que corrigir.
-            eprintln!(
+            crate::log::registrar!(
                 "aviso: {} tem {conteudo:?}, que não é um idioma; usando o padrão",
                 ARQUIVO_IDIOMA
             );
@@ -119,13 +122,56 @@ pub fn carregar_tema() -> Option<Tema> {
     let codigo = ler_codigo(&conteudo)?;
     let tema = Tema::de_id(codigo);
     if tema.is_none() {
-        eprintln!("aviso: {ARQUIVO_TEMA} tem {codigo:?}, que não é um tema; usando o padrão");
+        crate::log::registrar!("aviso: {ARQUIVO_TEMA} tem {codigo:?}, que não é um tema; usando o padrão");
     }
     tema
 }
 
 pub fn salvar_tema(tema: Tema) -> Result<(), String> {
     gravar(ARQUIVO_TEMA, tema.id())
+}
+
+/// Fonte do carrossel da Home gravada; ausente/inválida cai em "recentes".
+pub fn carregar_home_carrossel() -> CarrosselHome {
+    carregar_home_carrossel_de(Path::new(ARQUIVO_HOME))
+}
+
+fn carregar_home_carrossel_de(caminho: &Path) -> CarrosselHome {
+    let Some(conteudo) = fs::read_to_string(caminho).ok() else {
+        return CarrosselHome::default();
+    };
+    match ler_codigo(&conteudo).and_then(CarrosselHome::de_id) {
+        Some(modo) => modo,
+        None => {
+            crate::log::registrar!(
+                "aviso: {} tem {conteudo:?}, que não é uma fonte de carrossel; usando recentes",
+                caminho.display()
+            );
+            CarrosselHome::default()
+        }
+    }
+}
+
+pub fn salvar_home_carrossel(modo: CarrosselHome) -> Result<(), String> {
+    gravar(ARQUIVO_HOME, modo.id())
+}
+
+/// Converte o backend efetivo para o valor exibido em Config › Sistema.
+pub fn driver_de_backend(backend: Backend) -> DriverVideo {
+    match backend {
+        Backend::Auto => DriverVideo::Auto,
+        Backend::Software => DriverVideo::Software,
+        Backend::Acelerado => DriverVideo::Acelerado,
+    }
+}
+
+/// Converte a escolha da UI para o backend gravado em `render`.
+pub fn backend_de_driver(driver: DriverVideo) -> Backend {
+    match driver {
+        DriverVideo::Auto => Backend::Auto,
+        DriverVideo::Software => Backend::Software,
+        DriverVideo::Acelerado => Backend::Acelerado,
+    }
 }
 
 /// Backend de desenho pedido ao SDL.
@@ -188,10 +234,10 @@ pub fn carregar_backend(forcado: Option<Backend>) -> Backend {
     if let Ok(v) = std::env::var(VAR_BACKEND) {
         match Backend::de_id(&v) {
             Some(b) => {
-                eprintln!("render: {VAR_BACKEND}={} (diagnóstico: vence o arquivo)", b.id());
+                crate::log::registrar!("render: {VAR_BACKEND}={} (diagnóstico: vence o arquivo)", b.id());
                 return b;
             }
-            None => eprintln!(
+            None => crate::log::registrar!(
                 "aviso: {VAR_BACKEND}={v:?} não é um backend; aceitos: auto, software, opengles2"
             ),
         }
@@ -205,12 +251,12 @@ pub fn carregar_backend(forcado: Option<Backend>) -> Backend {
     match ler_codigo(&conteudo).and_then(Backend::de_id) {
         Some(b) => {
             if b != Backend::Auto {
-                eprintln!("render: {} (de {ARQUIVO_BACKEND})", b.id());
+                crate::log::registrar!("render: {} (de {ARQUIVO_BACKEND})", b.id());
             }
             b
         }
         None => {
-            eprintln!(
+            crate::log::registrar!(
                 "aviso: {ARQUIVO_BACKEND} tem {conteudo:?}, que não é um backend; usando auto"
             );
             Backend::Auto
@@ -267,6 +313,34 @@ mod tests {
         assert_eq!(Backend::Auto.hint(), None, "auto não mexe no SDL");
         assert_eq!(Backend::Software.hint(), Some("software"));
         assert_eq!(Backend::Acelerado.hint(), Some("opengles2"));
+    }
+
+    #[test]
+    fn backend_e_driver_vao_e_voltam() {
+        for d in DriverVideo::TODOS {
+            assert_eq!(driver_de_backend(backend_de_driver(d)), d);
+        }
+        assert_eq!(driver_de_backend(Backend::Auto), DriverVideo::Auto);
+        assert_eq!(backend_de_driver(DriverVideo::Acelerado), Backend::Acelerado);
+    }
+
+    #[test]
+    fn carrossel_da_home_grava_e_volta() {
+        let dir = std::env::temp_dir().join(format!(
+            "giochi-pref-home-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let arquivo = dir.join("home_carousel");
+        let caminho = arquivo.to_str().unwrap();
+        gravar(caminho, CarrosselHome::MaisJogados.id()).expect("grava");
+        assert_eq!(
+            carregar_home_carrossel_de(&arquivo),
+            CarrosselHome::MaisJogados
+        );
+        gravar(caminho, "qualquer").expect("grava inválido");
+        assert_eq!(carregar_home_carrossel_de(&arquivo), CarrosselHome::Recentes);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

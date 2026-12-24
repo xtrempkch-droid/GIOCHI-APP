@@ -68,12 +68,27 @@ pub(super) fn nav(state: State, dir: Dir) -> State {
                 let alvo = state.settings.volume as i16 + (passo * 5) as i16;
                 set_volume(state, alvo)
             }
-            "system" => State {
-                settings: Settings {
-                    perf: state.settings.perf.step(passo),
-                    ..state.settings
+            // Sistema: linha 1 é desempenho, linha 2 é driver de vídeo.
+            // Antes o ramo aplicava `perf` a qualquer linha; com a linha
+            // nova, ← → no driver também mexeria no desempenho.
+            "system" => match state.focus.index {
+                1 => State {
+                    settings: Settings {
+                        perf: state.settings.perf.step(passo),
+                        ..state.settings
+                    },
+                    ..state
                 },
-                ..state
+                2 => {
+                    let atual = state.settings.driver_video;
+                    let novo = if passo > 0 {
+                        atual.step(1)
+                    } else {
+                        atual.step(-1)
+                    };
+                    trocar_driver_video(state, novo)
+                }
+                _ => state,
             },
             // Aparência: linha 0 é o tema, linha 1 é o idioma. As duas já
             // existiam na tela como texto ("Giochi Dark (único)"); agora a seta
@@ -97,6 +112,16 @@ pub(super) fn nav(state: State, dir: Dir) -> State {
                         atual.anterior()
                     };
                     trocar_idioma(state, novo)
+                }
+                // Linha 3: fonte do carrossel da Home.
+                3 => {
+                    let atual = state.settings.home_carrossel;
+                    let novo = if passo > 0 {
+                        atual.step(1)
+                    } else {
+                        atual.step(-1)
+                    };
+                    trocar_carrossel_home(state, novo)
                 }
                 _ => state,
             },

@@ -246,6 +246,17 @@ chaves! {
     WelcomeLede => "welcome.lede",
     WelcomeConfirm => "welcome.confirm",
     WelcomeEnglishDefault => "welcome.english_default",
+
+    SetCarousel => "set.carousel",
+    CarrosselRecentes => "carousel.recent",
+    CarrosselMaisJogados => "carousel.most_played",
+    SetVideoDriver => "set.video_driver",
+    DriverAuto => "driver.auto",
+    DriverSoftware => "driver.software",
+    DriverAcelerado => "driver.opengles2",
+    RestartTitle => "restart.title",
+    RestartBody => "restart.body",
+    RestartOk => "restart.ok",
 }
 
 /// Direção de escrita.

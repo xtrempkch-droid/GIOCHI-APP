@@ -19,7 +19,7 @@
 #   bash scripts/aparelho.sh subir
 #   bash scripts/aparelho.sh parar
 #   bash scripts/aparelho.sh verificar
-#   bash scripts/aparelho.sh log
+#   bash scripts/aparelho.sh log        (launcher.log, init.log e log manual)
 #   bash scripts/aparelho.sh input [segundos]
 #   bash scripts/aparelho.sh capacidades [filtro]
 #   bash scripts/aparelho.sh opcoes
@@ -679,6 +679,7 @@ gerar_referencia() {
     GIOCHI_HORA_FIXA=12:00
     GIOCHI_BATERIA_FIXA=50
     GIOCHI_TEMPERATURA_FIXA=40
+    GIOCHI_SEM_HISTORICO=1
     "LD_LIBRARY_PATH=${libs}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
   )
   if [ -n "$catalogo_pc" ] && [ -s "$catalogo_pc" ]; then
@@ -875,7 +876,9 @@ iniciar_launcher() {
 
   no_aparelho "$TRECHO_MATAR_LAUNCHER""
     rm -f $LOG
-    setsid nohup env SDL_VIDEODRIVER=kmsdrm SDL_RENDER_DRIVER=software \
+    # Sem `SDL_RENDER_DRIVER` aqui: o launcher escolhe pelo arquivo
+    # /user/.config/giochi/render (Config › Sistema) e pelo ambiente do sistema.
+    setsid nohup env SDL_VIDEODRIVER=kmsdrm \
       $DESTINO_BIN > $LOG 2>&1 < /dev/null &
     sleep 5
     pid=\$(pids_launcher)
@@ -1126,8 +1129,20 @@ cmd_parar() {
 
 cmd_log() {
   exigir_aparelho
-  titulo "log do launcher ($LOG)"
-  no_aparelho "if [ -f $LOG ]; then tail -40 $LOG; else echo '(sem log — o app nunca subiu nesta sessão)'; fi"
+  # `launcher.log` é escrito pelo próprio app (inclusive quando iniciado pelo
+  # giochi-init, cujo stderr ia só para a serial). `init.log` é do supervisor:
+  # mostra o status de cada saída e a cota de reinício. `/tmp/giochi.log` só
+  # existe quando `subir` iniciou o launcher sem giochi-init.
+  titulo "log do launcher (/user/.giochi/launcher.log)"
+  no_aparelho 'if [ -f /user/.giochi/launcher.log ]; then tail -80 /user/.giochi/launcher.log; else echo "(sem /user/.giochi/launcher.log — o launcher ainda não gravou log neste /user)"; fi'
+
+  titulo "log do supervisor (/user/.giochi/init.log)"
+  no_aparelho 'if [ -f /user/.giochi/init.log ]; then tail -40 /user/.giochi/init.log; else echo "(sem /user/.giochi/init.log)"; fi'
+
+  no_aparelho 'if [ -f /run/giochi/launcher-parado ]; then echo "supervisor desistiu:"; cat /run/giochi/launcher-parado; fi'
+
+  titulo "log manual ($LOG)"
+  no_aparelho "if [ -f $LOG ]; then tail -40 $LOG; else echo '(sem log manual — só existe quando subir iniciou o launcher sem giochi-init)'; fi"
 }
 
 # Gera o catálogo do aparelho a partir dos metadados e envia.
@@ -2581,7 +2596,7 @@ cmd_verificar() {
       mkdir -p /run/giochi; touch /run/giochi/dev-free-console
       matar_launcher || true
       rm -f /tmp/verif.bmp
-      env SDL_VIDEODRIVER=kmsdrm SDL_RENDER_DRIVER=software GIOCHI_HORA_FIXA=12:00 GIOCHI_BATERIA_FIXA=50 GIOCHI_TEMPERATURA_FIXA=40 $DESTINO_BIN --idioma en --dump-frame /tmp/verif.bmp >/dev/null 2>&1
+      env SDL_VIDEODRIVER=kmsdrm SDL_RENDER_DRIVER=software GIOCHI_HORA_FIXA=12:00 GIOCHI_BATERIA_FIXA=50 GIOCHI_TEMPERATURA_FIXA=40 GIOCHI_SEM_HISTORICO=1 $DESTINO_BIN --idioma en --dump-frame /tmp/verif.bmp >/dev/null 2>&1
       [ -s /tmp/verif.bmp ] && echo GERADO
     " | grep -q GERADO; then
     if "${SCP_BIN[@]}" "${SCP_OPTS[@]}" -q "root@$HOST:/tmp/verif.bmp" "$tmp_captura/frame.bmp" 2>/dev/null; then

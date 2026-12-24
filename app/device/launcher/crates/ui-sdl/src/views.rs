@@ -135,6 +135,7 @@ pub enum Hit {
     QsButton(u8),
     DetailButton(usize),
     PowerButton(usize),
+    AvisoOk,
     Key(usize),
     Result(usize),
     PowerTap,
@@ -350,7 +351,7 @@ mod tests {
         };
 
         let pt = linha(Idioma::Pt);
-        assert_eq!(pt.len(), 3, "tema, idioma e escala");
+        assert_eq!(pt.len(), 4, "tema, idioma, escala e carrossel");
         assert_eq!(pt[0].0, "Tema");
         assert_eq!(pt[0].1, "Giochi Dark", "nome do tema não se traduz");
         assert_eq!(pt[1].0, "Idioma");
@@ -365,6 +366,26 @@ mod tests {
         let en = linha(Idioma::En);
         assert_eq!(en[1].0, "Language");
         assert_eq!(en[1].1, "English");
+    }
+
+    /// As linhas novas mostram o valor escolhido no idioma da interface.
+    #[test]
+    fn linha_do_carrossel_e_do_driver_mostram_a_escolha() {
+        use giochi_launcher_core::state::{CarrosselHome, DriverVideo};
+        use giochi_launcher_core::{Idioma, State};
+
+        let mut s = State::new(Vec::new(), Vec::new());
+        s.settings.idioma = Idioma::Pt;
+        s.settings.home_carrossel = CarrosselHome::MaisJogados;
+        s.settings.driver_video = DriverVideo::Software;
+
+        let ap = super::linhas_da_categoria("appearance", &s);
+        assert_eq!(ap[3].0, "Carrossel");
+        assert_eq!(ap[3].1, "Mais jogados");
+
+        let sis = super::linhas_da_categoria("system", &s);
+        assert_eq!(sis[2].0, "Driver de vídeo");
+        assert_eq!(sis[2].1, "Software");
     }
 
     /// A linha da escala continua sendo informativa, e não um ajuste.

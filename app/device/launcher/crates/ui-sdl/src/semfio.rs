@@ -77,7 +77,7 @@ impl SemFio {
         // diferentes, e só a linha de log separa as duas.
         // A frase muda quando **não há** rádio: num aparelho sem nenhum (R35S)
         // dizer "interface ausente" soa a defeito, e não é — é o hardware.
-        eprintln!(
+        crate::log::registrar!(
             "sem fio: wi-fi {}, bluetooth {}",
             iface.as_deref().unwrap_or("ausente"),
             if tem_bluetooth() { "disponível" } else { "não disponível" }
@@ -112,7 +112,7 @@ impl SemFio {
         // "procurando…" antes, então o usuário vê que nada voltou em vez de
         // ver uma lista vazia que parece "nenhuma rede".
         if self.pedidos.send(pedido).is_err() {
-            eprintln!("aviso: thread de wi-fi/bluetooth não está viva");
+            crate::log::registrar!("aviso: thread de wi-fi/bluetooth não está viva");
         }
     }
 
@@ -236,12 +236,12 @@ fn ligar_interface(iface: &str) {
         return;
     }
     match Command::new(programa("ip")).args(["link", "set", iface, "up"]).output() {
-        Ok(s) if s.status.success() => eprintln!("wi-fi: interface {iface} levantada"),
-        Ok(s) => eprintln!(
+        Ok(s) if s.status.success() => crate::log::registrar!("wi-fi: interface {iface} levantada"),
+        Ok(s) => crate::log::registrar!(
             "aviso: ip link set {iface} up falhou ({})",
             String::from_utf8_lossy(&s.stderr).trim()
         ),
-        Err(e) => eprintln!("aviso: ip indisponível ({e})"),
+        Err(e) => crate::log::registrar!("aviso: ip indisponível ({e})"),
     }
 }
 
@@ -311,7 +311,7 @@ fn alcanca_internet() -> Option<bool> {
         Err(_) => false,
     };
     if !rota {
-        eprintln!("internet: NÃO alcança (sem rota default — veja `giochi-net`)");
+        crate::log::registrar!("internet: NÃO alcança (sem rota default — veja `giochi-net`)");
         return Some(false);
     }
     // A rota sozinha não basta: sem DNS o PortMaster não acha o GitHub, e o
@@ -322,7 +322,7 @@ fn alcanca_internet() -> Option<bool> {
         .unwrap_or(false);
     // O log nomeia **qual** das duas falhou: sem isso, "sem internet" manda
     // olhar a rede, e o problema pode ser só DNS.
-    eprintln!(
+    crate::log::registrar!(
         "internet: {}",
         if dns {
             "alcança (rota e DNS ok)"
@@ -378,7 +378,7 @@ fn escanear_wifi(iface: Option<&str>) -> Cmd {
     let conectado = ssid_conectado(&wpa(iface, &["status"]).unwrap_or_default());
 
     let redes = juntar_redes(&brutos, &salvas, conectado.as_deref());
-    eprintln!(
+    crate::log::registrar!(
         "wi-fi: {} rede(s) em {iface}{}",
         redes.len(),
         match &conectado {
@@ -477,7 +477,7 @@ fn conectar(iface: Option<&str>, ssid: &str, senha: &str) -> Cmd {
     //
     // A senha não aparece: o comprimento basta para saber que o campo não veio
     // vazio, e log de senha é vazamento.
-    eprintln!(
+    crate::log::registrar!(
         "wi-fi: conectando a {ssid} em {iface} (senha: {} caractere(s))",
         senha.chars().count()
     );
@@ -504,7 +504,7 @@ fn conectar(iface: Option<&str>, ssid: &str, senha: &str) -> Cmd {
             Ok(t) => return Cmd::ResultadoWifi(Some(limpar(&t))),
             Err(e) => return Cmd::ResultadoWifi(Some(e)),
         }
-        eprintln!("wi-fi: selecionada a rede salva {ssid} (id {id})");
+        crate::log::registrar!("wi-fi: selecionada a rede salva {ssid} (id {id})");
 
         // Aqui estava o defeito: `select_network` responde `OK` e a função
         // devolvia **sucesso na hora**, sem esperar a associação. Como rede
@@ -524,7 +524,7 @@ fn conectar(iface: Option<&str>, ssid: &str, senha: &str) -> Cmd {
         // e nada muda.
         let _ = wpa(iface, &["remove_network", &id]);
         let _ = wpa(iface, &["save_config"]);
-        eprintln!("wi-fi: a rede salva {ssid} não autenticou ({estado}) — entrada removida");
+        crate::log::registrar!("wi-fi: a rede salva {ssid} não autenticou ({estado}) — entrada removida");
 
         let motivo = descrever_falha(&estado);
         return if precisa_da_senha(&estado) {
@@ -602,14 +602,14 @@ fn conectar(iface: Option<&str>, ssid: &str, senha: &str) -> Cmd {
     // causa. Silêncio no fracasso é o defeito que este repositório combate.
     let salvou = match wpa(iface, &["save_config"]) {
         Ok(t) if t.contains("OK") => {
-            eprintln!("wi-fi: configuração salva para {ssid}");
+            crate::log::registrar!("wi-fi: configuração salva para {ssid}");
             Ok(())
         }
         Ok(t) => Err(limpar(&t)),
         Err(e) => Err(e),
     };
     if let Err(motivo) = &salvou {
-        eprintln!("aviso: save_config respondeu {} — a rede vale só até o próximo boot", limpar(motivo));
+        crate::log::registrar!("aviso: save_config respondeu {} — a rede vale só até o próximo boot", limpar(motivo));
     }
     resultado_da_conexao(salvou.is_ok(), ssid)
 }
@@ -780,7 +780,7 @@ fn escanear_bt() -> Cmd {
         .output();
 
     let dispositivos = listar_bt();
-    eprintln!("bluetooth: {} aparelho(s) conhecido(s)", dispositivos.len());
+    crate::log::registrar!("bluetooth: {} aparelho(s) conhecido(s)", dispositivos.len());
     Cmd::DispositivosBt(dispositivos, None)
 }
 
@@ -845,7 +845,7 @@ fn parear(mac: &str) -> Cmd {
         if !info.contains("Connected: yes") {
             let _ = bt(&["connect", mac]);
         }
-        eprintln!("bluetooth: {mac} pareado e confiado");
+        crate::log::registrar!("bluetooth: {mac} pareado e confiado");
         return Cmd::ResultadoBt(None);
     }
 
@@ -893,7 +893,7 @@ trait ComErro {
 
 impl ComErro for Cmd {
     fn com_erro(self, motivo: &str) -> Cmd {
-        eprintln!("aviso: {motivo}");
+        crate::log::registrar!("aviso: {motivo}");
         match self {
             Cmd::RedesWifi { redes, conectado, internet, .. } => Cmd::RedesWifi {
                 redes,

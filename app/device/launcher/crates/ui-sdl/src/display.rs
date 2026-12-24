@@ -120,7 +120,7 @@ pub fn rotacao_do_sistema_com_fonte() -> Option<(Rotation, Fonte)> {
         if let Some(pedido) = rotacao_pedida_no_cmdline() {
             if pedido != 0 {
                 if let Ok(rot) = rotacao_do_valor_fbcon(pedido) {
-                    eprintln!(
+                    crate::log::registrar!(
                         "aviso: fbcon/rotate diz 0 mas o cmdline pede fbcon=rotate:{pedido} — usando o cmdline"
                     );
                     return Some((rot, Fonte::SistemaCmdline));
@@ -169,7 +169,7 @@ pub fn rotacao_do_sistema_em(caminho: &str) -> Option<Rotation> {
         Ok(rot) => Some(rot),
         Err(aviso) => {
             // Avisa uma vez, na abertura: o sistema pediu algo que não fazemos.
-            eprintln!("aviso: {aviso} — configure /user/.config/giochi/rotation");
+            crate::log::registrar!("aviso: {aviso} — configure /user/.config/giochi/rotation");
             None
         }
     }

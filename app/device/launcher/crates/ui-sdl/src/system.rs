@@ -96,7 +96,7 @@ fn declaracao_de_energia_em(raiz: &str) -> bool {
 /// retornou erro — o chamador mostra isso na tela, em vez de fingir que
 /// desligou.
 pub fn executar(acao: Acao) -> String {
-    eprintln!(
+    crate::log::registrar!(
         "sistema: executando `{}` ({acao:?})",
         acao.comando()
     );
@@ -689,7 +689,7 @@ pub fn lancar_com_saida(
     mapa: Option<&crate::input_evdev::ButtonsMap>,
 ) -> Result<Lancamento, String> {
     let executavel = alvo.executavel();
-    eprintln!("sistema: iniciando {} ({})", alvo.slug, executavel);
+    crate::log::registrar!("sistema: iniciando {} ({})", alvo.slug, executavel);
 
     let mut filho = Command::new(&executavel)
         // `cwd` = diretório do app, para ele achar os próprios `assets/`
@@ -704,7 +704,7 @@ pub fn lancar_com_saida(
 
     let vigia = mapa.and_then(|mapa| Vigia::novo(mapa, &diretorio_de_entrada()));
     if vigia.is_none() {
-        eprintln!(
+        crate::log::registrar!(
             "sistema: sem mapa de botões para START+B — saída de emergência indisponível"
         );
     }
@@ -732,7 +732,7 @@ pub fn lancar_com_saida(
         #[cfg(unix)]
         if sigterm::pedido() {
             let fds = fds_do_drm_detalhe();
-            eprintln!(
+            crate::log::registrar!(
                 "sistema: SIGTERM durante {} — saindo para quem pediu devolver a interface \
                  ({} descritor(es) de /dev/dri neste processo: {})",
                 alvo.slug,
@@ -747,7 +747,7 @@ pub fn lancar_com_saida(
             // segue vivo segurando o KMSDRM. Já aconteceu com um app da engine.
             let _ = filho.kill();
             let _ = filho.wait();
-            eprintln!(
+            crate::log::registrar!(
                 "sistema: saída de emergência — {} encerrado à mão (START+B por {:.1} s)",
                 alvo.slug,
                 SAIDA_SEGURADA.as_secs_f32()
@@ -763,7 +763,7 @@ pub fn lancar_com_saida(
     #[cfg(unix)]
     sigterm::restaurar(handler_anterior);
 
-    eprintln!(
+    crate::log::registrar!(
         "sistema: {} terminou ({})",
         alvo.slug,
         codigo.map_or("sinal".to_string(), |c| format!("código {c}"))

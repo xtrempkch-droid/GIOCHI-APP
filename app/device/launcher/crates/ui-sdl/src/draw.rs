@@ -461,7 +461,7 @@ impl Painter {
             .output_size()
             .unwrap_or((DESIGN_W as u32, DESIGN_H as u32));
         let (rot, fonte) = rotacao_configurada(oh > ow);
-        eprintln!(
+        crate::log::registrar!(
             "rotação: {rot:?} (fonte: {}) [output {ow}x{oh}]",
             fonte.descricao()
         );
@@ -482,7 +482,7 @@ impl Painter {
         // diferença é entre o backend acelerado e o software, que é o plano B:
         // sem este registro, "GLES2 funciona" seria suposição.
         let info = canvas.info();
-        eprintln!(
+        crate::log::registrar!(
             "renderer: {} ({}{}; textura máx {}x{})",
             info.name,
             if info.flags & 0x0000_0002 != 0 {
@@ -511,7 +511,7 @@ impl Painter {
             IMAGEM.call_once(|| {
                 match sdl2::image::init(sdl2::image::InitFlag::PNG | sdl2::image::InitFlag::JPG) {
                     Ok(ctx) => std::mem::forget(ctx),
-                    Err(e) => eprintln!(
+                    Err(e) => crate::log::registrar!(
                         "aviso: SDL2_image indisponível ({e}); as capas não serão desenhadas"
                     ),
                 }
@@ -545,7 +545,7 @@ impl Painter {
                         // fontes, e o programa termina antes disso importar.
                         Ok(contexto) => *guardado = Some(Box::leak(Box::new(contexto))),
                         Err(e) => {
-                            eprintln!(
+                            crate::log::registrar!(
                                 "aviso: TTF indisponível ({e}); o texto não será desenhado"
                             );
                             return None;
@@ -566,7 +566,7 @@ impl Painter {
             } else {
                 fontes
             };
-            eprintln!(
+            crate::log::registrar!(
                 "fontes: {} candidata(s) — {}",
                 fontes.len(),
                 fontes.join(", ")
@@ -591,7 +591,7 @@ impl Painter {
 
         #[cfg(not(feature = "texto"))]
         {
-            eprintln!("aviso: compilado sem a feature `texto`; nenhum texto será desenhado");
+            crate::log::registrar!("aviso: compilado sem a feature `texto`; nenhum texto será desenhado");
             Ok(Self {
                 canvas,
                 chamadas: 0,
@@ -624,9 +624,9 @@ impl Painter {
                 // Uma vez por par (fonte, tamanho): `take_font` é chamado a cada
                 // texto, a cada quadro, e o aviso repetido soterra o log.
                 if self.fontes_reclamadas.insert((indice, size)) {
-                    eprintln!("aviso: fonte não carregada ({e}) em {caminho}");
-                    eprintln!("  procurei em: {}", CANDIDATOS_FONTE.join(", "));
-                    eprintln!("  passe --font <caminho> ou ponha o .ttf em assets/fonts/");
+                    crate::log::registrar!("aviso: fonte não carregada ({e}) em {caminho}");
+                    crate::log::registrar!("  procurei em: {}", CANDIDATOS_FONTE.join(", "));
+                    crate::log::registrar!("  passe --font <caminho> ou ponha o .ttf em assets/fonts/");
                 }
                 None
             }
@@ -679,7 +679,7 @@ impl Painter {
         // saber que aquele idioma não tem fonte no aparelho.
         if self.fontes_reclamadas.insert((indice, size)) {
             let amostra: String = texto.chars().take(24).collect();
-            eprintln!(
+            crate::log::registrar!(
                 "aviso: nenhuma das {} fonte(s) cobre \"{amostra}\" — o texto sai \
                  com glifo faltando (instale a fonte do idioma; ver docs/idiomas.md)",
                 total
@@ -800,7 +800,7 @@ impl Painter {
         // Quem for comparar posição de faixa a partir de BMP precisa saber
         // disto. O percentual de preto continua válido; a **posição** não.
         if std::env::var("GIOCHI_DEBUG_FRAME").is_ok() {
-            eprintln!(
+            crate::log::registrar!(
                 "frame: output {w}x{h}  logical_size {:?}  viewport {:?} (em unidades lógicas)  scale {:?}",
                 self.canvas.logical_size(),
                 self.canvas.viewport(),
@@ -1107,7 +1107,7 @@ impl Painter {
                 Some(textura)
             }
             Err(e) => {
-                eprintln!("aviso: capa não carregada ({e}) em {caminho}");
+                crate::log::registrar!("aviso: capa não carregada ({e}) em {caminho}");
                 None
             }
         };

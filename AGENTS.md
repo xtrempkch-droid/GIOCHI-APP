@@ -24,8 +24,8 @@
 | apps em `app/apps.json` | **7**: `launcher` (imagem, tema — com 2 temas internos) , `launcher-star-dust` (imagem, tema, prova byte a byte) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
 | `validate-app.mjs --all` | **7 válidos** (nenhum em scaffold) |
 | `tests/run-all.mjs` | **291/291** JS |
-| `compilar-launcher.sh --testes` | **429** Rust (227 ui-sdl + 202 core) |
-| Star Dust | **222** Rust |
+| `compilar-launcher.sh --testes` | **441** Rust (235 ui-sdl + 206 core) |
+| Star Dust | **230** Rust |
 | `compilar-musica.sh --testes` | **196** Rust (142 núcleo sem SDL + 54 binário) |
 | `compilar-loja.sh --testes` | **147** Rust (100 núcleo + 47 interface) |
 | `testar-apps-pc.sh` | **228** Python (58 forge + 54 store + **116 painel**) |
@@ -63,6 +63,7 @@ nenhum passo manual.
 | pyglet e arcade — medido no console | [`docs/pyglet.md`](docs/pyglet.md) |
 | idiomas | [`docs/idiomas.md`](docs/idiomas.md) |
 | emuladores (instalar, cartões/ícones, tutorial para o OS) | §9 e [`docs/tutorial-emuladores.md`](docs/tutorial-emuladores.md) |
+| Home: carrossel de cinco, driver de vídeo e log do launcher (24/12/2026) | §6.13 e [`docs/carrossel-driver-log.md`](docs/carrossel-driver-log.md) |
 
 ## 1.0 O Giochi é um sistema de **console portátil** — regra do dono, 01/12/2026
 
@@ -217,7 +218,7 @@ schemas/                   # metadata.schema.json + forge.schema.json
 # `aparelho.sh diagnostico` diz na linha `user/dados:` qual dos dois mundos é.
 
 scripts/                   # validador, empacotadores, ferramentas do aparelho e de issue
-tests/                     # 281 testes JS + suites Python de forge, store e painel
+tests/                     # 291 testes JS + suites Python de forge, store e painel
 docs/                      # 28+ páginas (inclui idiomas.md, portmaster.md, historico/)
 .github/workflows/         # validate.yml, pc-apps.yml, loja.yml
 ```
@@ -345,11 +346,11 @@ Detalhe de cada campo e o motivo:
 ```bash
 node scripts/validate-app.mjs --all         # valida todos
 node scripts/validate-app.mjs app/pc/loja      # valida um
-node tests/run-all.mjs                      # 281 testes JS (lista vem de readdir)
-bash scripts/testar-apps-pc.sh              # 226 testes Python (forge + store + painel)
+node tests/run-all.mjs                      # 291 testes JS (lista vem de readdir)
+bash scripts/testar-apps-pc.sh              # 228 testes Python (forge + store + painel)
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
-bash scripts/compilar-launcher.sh --testes  # 428 testes
+bash scripts/compilar-launcher.sh --testes  # 441 testes
 bash scripts/compilar-loja.sh --testes      # 147 testes
 bash scripts/compilar-musica.sh --testes    # 196 testes (142 núcleo + 54 binário)
 bash scripts/compilar-musica.sh --clippy    # -D warnings nos dois crates
@@ -641,7 +642,7 @@ continua inteiro por `--carrossel 2d`, e é o que a comparação 2D×3D do CI us
 com `--carrossel 2d` **explícito**, senão os dois lados desenhariam o 3D e o
 teste compararia o 3D consigo mesmo.
 
-O CI cobre: as 13 telas em 3D, determinismo (`cmp` entre duas execuções — a
+O CI cobre: as 15 telas em 3D, determinismo (`cmp` entre duas execuções — a
 câmera anima e `--dump-frame` congela), a diferença contra o modo de cartões e
 a rodada girada (`GIOCHI_ROTATE=270`, 720×1280, **99,3 %** contra o quadro
 paisagem). O bump do `sdl2` 0.37 → **0.38** está no `Cargo.lock` e não exigiu
@@ -1151,6 +1152,52 @@ que são diagnóstico, porque conserto que some no reboot é o defeito de novo.
 `GIOCHI_GLES` e `GIOCHI_RENDER` continuam vencendo, para medir sem mexer na
 escolha de quem usa o aparelho. Hoje o X55 está em `auto` e desenha acelerado.
 
+### 6.13 Home: carrossel sem duplicata, últimos 5/mais jogados, driver de vídeo e log — 24/12/2026
+
+> Detalhe e verificações desta rodada: [`docs/carrossel-driver-log.md`](docs/carrossel-driver-log.md).
+> Medido no PC (`--dump-frame`, `verificar-telas`, `verificar-capas` e testes);
+> **não medido no X55** (aparelho fora de alcance nesta rodada).
+
+**O carrossel duplicado era o anel com índice cru.** Com menos de cinco jogos,
+`carrossel3d::cena` repetia o índice (`rem_euclid`) e posicionava pelo índice
+absoluto em vez do deslocamento; o mesmo cartão saía duas vezes espelhado (e o
+2D desenhava o mesmo vizinho dos dois lados com `n == 2`). Agora `cena` usa os
+deslocamentos por proximidade sem repetir índice e posiciona pela cópia mais
+próxima no anel relativa à câmera; o 2D só desenha um vizinho quando há dois
+jogos (nenhum quando há um).
+
+**A Home mostra no máximo cinco jogos**, escolhidos em **Config › Aparência ›
+Carrossel**: *Recentes* (os últimos abertos, `last_played_at`) ou *Mais jogados*
+(`play_count`, depois horas). `State::home_games()` deriva a lista; sem
+histórico nenhum cai nos primeiros cinco do catálogo. O histórico vive em
+`/user/.config/giochi/played` (`historico.rs`, uma linha por slug; abertura
+gravada antes de lançar, duração somada no retorno) e alimenta também a data/horas
+do detalhe e o filtro Recentes. `GIOCHI_SEM_HISTORICO=1` zera o histórico para a
+verificação de quadro aparelho × PC não divergir.
+
+**Driver de vídeo em Config › Sistema** (`auto`/`software`/`opengles2`): a seta
+grava `/user/.config/giochi/render` via `App::sync_driver_video` e empilha
+`Overlay::AvisoReinicio`, um modal traduzido nos dez idiomas avisando que é
+preciso reiniciar; `A`/`B` fecham e devolvem o foco para a linha. O valor é
+aplicado antes da janela no próximo `main` (hint do SDL).
+
+**Log persistente**: `ui-sdl/src/log.rs` grava `stderr` também em
+`/user/.giochi/launcher.log` (64 KiB, rotação `.1`; `GIOCHI_LOG` sobrepõe no PC),
+com banner de pid/args, hook de pânico, revisão de catálogo ("sem reiniciar o
+launcher"), lançamento/duração/retorno de sessão, troca de driver/carrossel e
+encerramento. `aparelho.sh log` mostra `launcher.log`, o `init.log` do
+supervisor, `/run/giochi/launcher-parado` e o `/tmp/giochi.log` manual — é o que
+separa "voltou de um jogo", "estava revisando o catálogo" e "o processo caiu e
+o supervisor subiu outro".
+
+**Verificado:** 441 testes Rust do launcher (235 ui-sdl + 206 core), 230 do Star
+Dust, clippy `-D warnings` nos dois, `verificar-telas` 15 telas × 3 tamanhos,
+`verificar-capas` (Home 2D/3D, Biblioteca, Apps, 11 emuladores), log e rotação
+com `GIOCHI_LOG`, lançamento de jogo falso com retorno e `--teclas` no driver.
+Persistência em `/user/.config/giochi` coberta por testes unitários (o `/user` do
+PC de desenvolvimento não é gravável). **Falta medir no X55:** KMSDRM com os três
+drivers, popup por toque físico e histórico sobrevivendo a reboot real.
+
 ## 7. Apps sobre a engine: Star Dust e Música
 
 | App | Estado | O que é |
@@ -1238,7 +1285,7 @@ três sistemas, ~14 KB, determinístico (`zip.mjs` escreve o ZIP à mão para n�
 gravar `mtime` de origem).
 
 ```bash
-bash scripts/testar-apps-pc.sh            # 226 testes
+bash scripts/testar-apps-pc.sh            # 228 testes
 node scripts/empacotar-pc.mjs             # .pyz + .sh + .cmd + SHA256SUMS
 app/pc/painel/bin/giochi-painel              # http://127.0.0.1:8710
 ```
@@ -1430,7 +1477,7 @@ Quatro consequências que mudam o que se pode afirmar:
 
 **O caso 640×480 continua coberto, e não por hardware:** `--tamanho 640x480` com
 `SDL_VIDEODRIVER=dummy` exercita o layout do X35H/R35S no PC, e
-`verificar-telas.mjs` roda 13 telas × 3 tamanhos no CI. O que **não** há é
+`verificar-telas.mjs` roda 15 telas × 3 tamanhos no CI. O que **não** há é
 medição de driver, rotação real, `KEY_POWER` ou rádio nesses painéis.
 
 **A prova do 3D é no X55** (decisão do dono, 02/12/2026): quadro e **RSS
@@ -1639,6 +1686,7 @@ armadilha aqui; o caso completo em
 | número de fps contaminado pela GPU quebrada | "42 quadros em 12,1 s" saiu igual em 2D, em 3D, com e sem efeitos — a igualdade era a pista, não o número. Era a GPU falhando a cada apresentação, não custo de desenho: `--desempenho` mede **submissão**; para fps é preciso tempo de parede no backend certo |
 | medição que deixa o aparelho sem tela | para medir fps eu criei `/run/giochi/dev-free-console`, que é a bandeira que manda o `giochi-init` **não** subir o launcher, e matei o processo. O `stop_bash` matou o `ssh` do PC e **não** o `python3` que já rodava no aparelho: um launcher órfão ficou segurando `/dev/dri/card0` em `--teclas`, o supervisor subiu, achou o DRM ocupado e morreu com `No available video device`. Resultado: tela preta, sem uma palavra. Quem experimenta no aparelho usa `aparelho.sh verificar` (que limpa as duas flags e reinicia o supervisor) ou **limpa o que criou** — flag e processo. Processo remoto não morre junto com o `ssh` |
 | teste hermético que lê o `/sys` de quem roda | o teste do `event*` novo criava `event0`/`event1` vazios num diretório temporário e a classificação lia `/sys/class/input` da **máquina**: aqui o `event1` do host declarava botão de controle e o teste passava; no runner o `event1` é um `Sleep Button`, foi classificado `Ignorado`, e o `musica-build` reprovou. O fixture estava hermético e a **decisão** não: a raiz do sysfs virou parâmetro (`open_com_sysfs`), e há um teste que injeta um sysfs vazio e exige que o nó seja ignorado — o negativo é o que prova que a decisão vem do fixture |
+| log com prefixo novo quebra parser ancorado | em 24/12/2026 o `log::registrar!` passou a prefixar toda linha com `[segundos]`; o `verificar-star-dust.sh` casava `^efeitos: N chamada` e disse "não consegui ler a contagem" com a camada desenhando 29 chamadas. O script agora tira o prefixo `[...] ` antes de casar — parser de log de ferramenta não pode depender do começo exato da linha |
 
 ## 14. O que está provado e o que é afirmação
 
@@ -1783,7 +1831,7 @@ raiz, então o registro não viaja para a imagem (conferido com a função deles
 | analógico | **lido** (01/12/2026): virtual na faixa `-32767..32767`, físico pela calibragem do mapa; o `Mapper`/`dominant_dir` do núcleo é o consumidor. Falta **medir no aparelho** (§6.3) |
 | controle virtual `Giochi Gamepad` | **implementado** (27/11/2026): o virtual é a fonte, o físico fica para volume/energia, e as fontes não se somam. **Eixos lidos** desde 01/12/2026 (§6.3) |
 | tema em tempo de execução | **feito** (13/12/2026, issue #11): `Giochi Dark` e `Star Dust`, com a camada de efeitos dentro do launcher (§6.10) |
-| launcher 3D sobre `giochi-engine-3d` (issue #10) | **carrossel 3D entregue e medido no X55 em 13/12/2026**: geometria própria + `SDL_RenderGeometry` (`core::carrossel3d`, 16 testes; `--carrossel 3d`; 13 telas no CI), porque o `RenderContext3D` não pode compartilhar a janela do pintor (§6.2b). No aparelho, com o acelerado corrigido: **25,4 fps** em 3D contra 23,6 em 2D com efeitos, e **20,5 ms** por quadro contra 22,3. **Virou padrão em 13/12/2026** por decisão do dono, com a medição acima; `--carrossel 2d` continua disponível e o quadro no aparelho deu **99,9 %** contra a referência do PC. O seam continua pedido em [`GIOCHI-ENGINE-3D#29`](https://github.com/xtrempkch-droid/GIOCHI-ENGINE-3D/issues/29) |
+| launcher 3D sobre `giochi-engine-3d` (issue #10) | **carrossel 3D entregue e medido no X55 em 13/12/2026**: geometria própria + `SDL_RenderGeometry` (`core::carrossel3d`, 16 testes; `--carrossel 3d`; 15 telas no CI), porque o `RenderContext3D` não pode compartilhar a janela do pintor (§6.2b). No aparelho, com o acelerado corrigido: **25,4 fps** em 3D contra 23,6 em 2D com efeitos, e **20,5 ms** por quadro contra 22,3. **Virou padrão em 13/12/2026** por decisão do dono, com a medição acima; `--carrossel 2d` continua disponível e o quadro no aparelho deu **99,9 %** contra a referência do PC. O seam continua pedido em [`GIOCHI-ENGINE-3D#29`](https://github.com/xtrempkch-droid/GIOCHI-ENGINE-3D/issues/29) |
 | idioma | **feito**: os dez do site, padrão inglês (§6.10) |
 | fonte para `zh`/`hi`/`bn` | **falta na imagem** — pedido nº 5 de `docs/issues-para-outros-repos.md` |
 | shaping de `ar`/`ur` | **funciona**; bidi de parágrafo e layout espelhado **não existem** |

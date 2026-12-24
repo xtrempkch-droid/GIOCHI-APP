@@ -48,8 +48,10 @@ launcher/
             ├── views.rs        # telas + áreas tocáveis
             ├── backlight.rs    # brilho do painel: dormir, acordar, persistir
             ├── display.rs      # orientação declarada pelo sistema
+            ├── historico.rs    # últimos abertos/mais jogados em /user/.config/giochi/played
+            ├── log.rs          # log persistente em /user/.giochi/launcher.log
             ├── power.rs        # botão de energia: toque dorme, segurar abre menu
-            ├── preferencias.rs # idioma e tema em /user/.config/giochi
+            ├── preferencias.rs # idioma, tema, carrossel e driver em /user/.config/giochi
             ├── portmaster.rs   # /user/ports → cartões na aba Apps
             ├── emuladores.rs   # /user/retroarch + /user/ppsspp → cartões com ícone
             ├── system.rs       # poweroff/reboot de verdade, e diagnóstico
@@ -85,6 +87,18 @@ durante o desenho; o toque consulta essa lista. Quem desenha sabe onde o
 elemento está, então é quem registra — separar os dois garante que fiquem
 dessincronizados.
 
+## Home, driver de vídeo e log
+
+O carrossel da Home mostra até cinco jogos — os últimos abertos ou os mais
+jogados, escolhido em **Config › Aparência › Carrossel** — com o histórico em
+`/user/.config/giochi/played`. **Config › Sistema › Driver de vídeo** alterna
+`auto`/`software`/`opengles2` e grava `/user/.config/giochi/render`; a troca
+abre um popup avisando que é preciso reiniciar (o hint do SDL só é aplicado na
+próxima abertura). O launcher grava log em `/user/.giochi/launcher.log`
+(rotação em 64 KiB; `GIOCHI_LOG` sobrepõe no PC), que `aparelho.sh log` mostra
+junto com o `init.log` do supervisor. Detalhes:
+[`docs/carrossel-driver-log.md`](../../../docs/carrossel-driver-log.md).
+
 ## Idiomas e tema
 
 Dez idiomas (os mesmos do site), com **inglês** como padrão: a escolha acontece
@@ -119,7 +133,7 @@ cd app/device/launcher
 cargo run                     # janela 1280x720
 cargo run -- --fullscreen     # tela cheia
 cargo run -- --font caminho/para/fonte.ttf
-cargo test --workspace        # 121 testes, sem tela e sem placa
+bash scripts/compilar-launcher.sh --testes   # 441 testes, sem tela e sem placa
 ```
 
 Fonte: **DejaVu Sans**. O código procura nesta ordem:

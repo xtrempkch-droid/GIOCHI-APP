@@ -70,6 +70,7 @@ function ambiente() {
     GIOCHI_HORA_FIXA: "12:00",
     GIOCHI_BATERIA_FIXA: "50",
     GIOCHI_TEMPERATURA_FIXA: "40",
+    GIOCHI_SEM_HISTORICO: "1",
     LD_LIBRARY_PATH: [...prefixos, atual].filter(Boolean).join(":"),
   };
 }

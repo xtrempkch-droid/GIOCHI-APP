@@ -267,6 +267,10 @@ pub fn dicas(state: &State) -> Vec<(&'static str, &'static str)> {
         ],
         // O testador é passivo: não há o que confirmar, só o que observar.
         Some(Overlay::TesteControle) => vec![("B", t(Chave::HintBack))],
+        Some(Overlay::AvisoReinicio) => vec![
+            ("A", t(Chave::HintConfirm)),
+            ("B", t(Chave::HintBack)),
+        ],
         // Configurações: as dicas mudam com a coluna em foco.
         //
         // Antes havia uma dica só para a aba inteira, e ela não dizia que ← →

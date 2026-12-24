@@ -133,10 +133,14 @@ pub(super) fn desempilhar(state: State) -> State {
         return state;
     }
     let mut overlays = state.overlays.clone();
+    let era_aviso_driver = state.top_overlay() == Some(Overlay::AvisoReinicio);
     overlays.pop();
 
     let zone = match overlays.last() {
         Some(overlay) => overlay.zone(),
+        // O popup do driver é aberto de dentro do painel de Configurações;
+        // fechar deve devolver o foco à linha do driver, não à coluna lateral.
+        None if era_aviso_driver => Zone::SettingsContent,
         None => state.tab.zone(),
     };
     let index = state.saved_focus.get(&zone).copied().unwrap_or(0);
@@ -147,15 +151,15 @@ pub(super) fn desempilhar(state: State) -> State {
 
 pub(super) fn open_detail(state: State) -> State {
     match state.focus.zone {
-        Zone::HomeCarousel => match state.carousel {
-            index if index < state.games.len() => {
+        Zone::HomeCarousel => match state.home_games().get(state.carousel).copied() {
+            Some(index) => {
                 let state = State {
                     selected_game: Some(index),
                     ..state
                 };
                 push(state, Overlay::GameDetail)
             }
-            _ => state,
+            None => state,
         },
         Zone::LibraryGrid => {
             let filtered = state.filtered_games();

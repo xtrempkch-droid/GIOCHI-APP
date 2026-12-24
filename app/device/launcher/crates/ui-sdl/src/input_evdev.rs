@@ -113,7 +113,7 @@ impl ButtonsMap {
             Ok(text) => {
                 let map = Self::parse(&text);
                 if !map.desconhecidos.is_empty() {
-                    eprintln!(
+                    crate::log::registrar!(
                         "aviso: {} símbolo(s) do mapa não reconhecido(s): {}",
                         map.desconhecidos.len(),
                         map.desconhecidos.join(", ")
@@ -511,7 +511,7 @@ impl EvdevInput {
             match papel {
                 Papel::Virtual => {
                     if !self.avisou_virtual {
-                        eprintln!(
+                        crate::log::registrar!(
                             "entrada: usando o controle virtual `{NOME_VIRTUAL}` — \
                              os nós físicos ficam só para volume e energia"
                         );
@@ -520,7 +520,7 @@ impl EvdevInput {
                 }
                 Papel::Gamepad if tem_virtual => {
                     if !self.avisou_fisico {
-                        eprintln!(
+                        crate::log::registrar!(
                             "entrada: `{nome}` ignorado como controle — o `{NOME_VIRTUAL}` é a \
                              fonte; ler os dois contaria o mesmo botão duas vezes"
                         );
@@ -533,7 +533,7 @@ impl EvdevInput {
                         // Imagem anterior ao contrato (o virtual não existe):
                         // ler o físico é o comportamento certo, e o log tem de
                         // dizer qual dos dois caminhos foi usado.
-                        eprintln!(
+                        crate::log::registrar!(
                             "entrada: sem `{NOME_VIRTUAL}` neste aparelho — lendo o controle \
                              físico `{nome}` (imagem anterior ao contrato?)"
                         );
@@ -543,7 +543,7 @@ impl EvdevInput {
                 Papel::Teclado => {}
                 Papel::Ignorado => {
                     if !self.avisou_ignorado {
-                        eprintln!(
+                        crate::log::registrar!(
                             "entrada: `{nome}` ignorado — não declara botão nem eixo de \
                              controle (é o caso do jack de fone)"
                         );
@@ -588,7 +588,7 @@ impl EvdevInput {
                     for outro in fisicos {
                         if let Some((_, ativo)) = self.papeis.get(&outro) {
                             ativo.store(false, Ordering::SeqCst);
-                            eprintln!(
+                            crate::log::registrar!(
                                 "entrada: {} desligado — o `{NOME_VIRTUAL}` passou a ser a fonte",
                                 outro.display()
                             );
@@ -614,7 +614,7 @@ impl EvdevInput {
         if novos > 0 {
             // O log importa: sem ele, "o controle conectou" e "o controle foi
             // lido" continuam indistinguíveis de fora.
-            eprintln!(
+            crate::log::registrar!(
                 "entrada: {novos} dispositivo(s) novo(s) — {} no total",
                 self.devices
             );

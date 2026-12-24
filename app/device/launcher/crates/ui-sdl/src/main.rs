@@ -53,8 +53,10 @@ mod draw;
 mod efeitos;
 mod emuladores;
 mod energia;
+mod historico;
 mod icons;
 mod input_evdev;
+mod log;
 mod portmaster;
 mod power;
 mod preferencias;
@@ -72,6 +74,7 @@ use apoio::*;
 use cenarios::*;
 
 fn main() -> Result<(), String> {
+    log::iniciar("giochi-launcher");
     let args: Vec<String> = std::env::args().skip(1).collect();
     let fullscreen = args.iter().any(|a| a == "--fullscreen");
     // Diagnóstico: desenha um quadro e sai. Serve para conferir a UI com
@@ -207,11 +210,11 @@ fn main() -> Result<(), String> {
     };
     let backend = match std::env::var("GIOCHI_GLES").as_deref() {
         Ok("0") | Ok("false") | Ok("nao") | Ok("não") => {
-            eprintln!("GIOCHI_GLES=0: pedindo o backend por software");
+            crate::log::registrar!("GIOCHI_GLES=0: pedindo o backend por software");
             preferencias::Backend::Software
         }
         Ok(_) => {
-            eprintln!("GIOCHI_GLES: pedindo opengles2");
+            crate::log::registrar!("GIOCHI_GLES: pedindo opengles2");
             preferencias::Backend::Acelerado
         }
         Err(_) => preferencias::carregar_backend(render_forcado),
@@ -227,8 +230,8 @@ fn main() -> Result<(), String> {
     // pessoa achando que não funcionou. `--render auto` desfaz.
     if let Some(b) = render_forcado {
         match preferencias::salvar_backend(b) {
-            Ok(()) => eprintln!("render: {} gravado em {}", b.id(), preferencias::ARQUIVO_BACKEND),
-            Err(e) => eprintln!("aviso: não gravei o backend — {e}"),
+            Ok(()) => crate::log::registrar!("render: {} gravado em {}", b.id(), preferencias::ARQUIVO_BACKEND),
+            Err(e) => crate::log::registrar!("aviso: não gravei o backend — {e}"),
         }
     }
 
@@ -363,10 +366,10 @@ fn main() -> Result<(), String> {
     {
         let relatorio = portmaster::sincronizar(&portmaster::raiz_ports(), &portmaster::raiz_apps());
         if let Some(linha) = relatorio.resumo() {
-            eprintln!("{linha}");
+            crate::log::registrar!("{linha}");
         }
         for aviso in &relatorio.avisos {
-            eprintln!("ports: {aviso}");
+            crate::log::registrar!("ports: {aviso}");
         }
     }
 
@@ -384,14 +387,15 @@ fn main() -> Result<(), String> {
             &portmaster::raiz_apps(),
         );
         if let Some(linha) = relatorio.resumo() {
-            eprintln!("{linha}");
+            crate::log::registrar!("{linha}");
         }
         for aviso in &relatorio.avisos {
-            eprintln!("emuladores: {aviso}");
+            crate::log::registrar!("emuladores: {aviso}");
         }
     }
 
     let demo_explicito = args.iter().any(|a| a == "--demo");
+    let mut historico = historico::Historico::carregar();
 
     let (mut state, mut catalogo) = {
         // `--demo` **força** a demonstração, e não "só se não houver nada".
@@ -407,16 +411,17 @@ fn main() -> Result<(), String> {
         // A flag diz o que faz: com ela, o conteúdo é o de demonstração; sem
         // ela, o real. `--sem-demo` continua sendo o nome explícito do padrão.
         if demo_explicito {
-            eprintln!("--demo: catálogo de demonstração (forçado)");
+            crate::log::registrar!("--demo: catálogo de demonstração (forçado)");
             (State::new(demo_games(), demo_apps()), None)
         } else {
         match catalogo::Catalogo::detectar_podado() {
-            Ok(c) => {
+            Ok(mut c) => {
                 // A poda (tema e entrypoint ausente) mora em `detectar_podado`,
                 // porque os três momentos que detectam — abertura, volta de um
                 // app e revisão periódica — precisam da mesma.
                 // Apps vazio é um resultado legítimo: a aba diz "nenhum app
                 // instalado" em vez de inventar oito.
+                historico.aplicar_em_catalogo(&mut c);
                 let (games, apps) = (c.games.clone(), c.apps.clone());
                 (State::new(games, apps), Some(c))
             }
@@ -435,12 +440,22 @@ fn main() -> Result<(), String> {
                 // A resposta certa não é o System embarcar o arquivo; é o app
                 // **não inventar conteúdo**. A demonstração continua existindo
                 // para foto e protótipo, mas agora só com `--demo`.
-                eprintln!("catálogo: {e}");
+                crate::log::registrar!("catálogo: {e}");
                 (State::new(Vec::new(), Vec::new()), None)
             }
         }
         }
     };
+
+    // Driver efetivo deste processo: o `main` já decidiu o hint do SDL antes de
+    // criar a janela. A tela de Config › Sistema mostra este valor; trocar lá
+    // grava o arquivo para o próximo boot.
+    state.settings.driver_video = preferencias::driver_de_backend(backend);
+    crate::log::registrar!(
+        "driver de vídeo: {} (efetivo neste processo: {})",
+        state.settings.driver_video.id(),
+        backend.id()
+    );
 
     // Idioma forçado pela linha de comando: muda a interface desta sessão e
     // **não** grava. `idioma_definido` fica `true` porque a pergunta "primeira
@@ -450,7 +465,7 @@ fn main() -> Result<(), String> {
         state.settings.idioma = idioma;
         state.idioma_definido = true;
         state.overlays.retain(|o| *o != giochi_launcher_core::Overlay::BoasVindas);
-        eprintln!("--idioma: {} ({}) — não grava", idioma.nome(), idioma.codigo());
+        crate::log::registrar!("--idioma: {} ({}) — não grava", idioma.nome(), idioma.codigo());
     }
 
     // `--boas-vindas`: força a tela, mesmo com idioma já escolhido ou forçado.
@@ -464,7 +479,7 @@ fn main() -> Result<(), String> {
             giochi_launcher_core::Zone::IdiomaLista,
             state.settings.idioma.indice(),
         );
-        eprintln!("--boas-vindas: tela de escolha de idioma forçada");
+        crate::log::registrar!("--boas-vindas: tela de escolha de idioma forçada");
     }
 
     if let Some(tela) = tela_inicial.as_deref() {
@@ -497,7 +512,7 @@ fn main() -> Result<(), String> {
             };
             state.focus = giochi_launcher_core::focus::Focus::at(zona, indice);
         }
-        eprintln!("tela forcada por --tela: {tela}");
+        crate::log::registrar!("tela forcada por --tela: {tela}");
     }
 
     // `--sem-radio`: finge um aparelho sem Wi-Fi nem Bluetooth.
@@ -514,7 +529,7 @@ fn main() -> Result<(), String> {
                 bluetooth: false,
             },
         );
-        eprintln!("--sem-radio: aparelho simulado sem rádio (perfil R35S)");
+        crate::log::registrar!("--sem-radio: aparelho simulado sem rádio (perfil R35S)");
     }
 
     // `--rede-real`: descarta o exemplo e pede uma varredura de verdade.
@@ -530,7 +545,7 @@ fn main() -> Result<(), String> {
         state.sem_fio.erro = None;
         state.sem_fio.escaneando = true;
         state.sem_fio.bt_escaneando = true;
-        eprintln!("--rede-real: varredura de verdade pedida");
+        crate::log::registrar!("--rede-real: varredura de verdade pedida");
     }
 
     // `--foco zona:indice`: coloca o destaque onde o teste precisa vê-lo.
@@ -557,7 +572,7 @@ fn main() -> Result<(), String> {
         {
             state.settings_category = indice;
         }
-        eprintln!(
+        crate::log::registrar!(
             "foco forcado por --foco: {zona:?} {indice} (categoria {})",
             state.settings_category
         );
@@ -589,7 +604,7 @@ fn main() -> Result<(), String> {
             })?;
         state.settings_category = indice;
         state.tab = giochi_launcher_core::Tab::Settings;
-        eprintln!("--categoria: {pedido} (indice {indice})");
+        crate::log::registrar!("--categoria: {pedido} (indice {indice})");
     }
 
     // `--teclas "left,left,up"`: despacha uma sequência de comandos.
@@ -661,7 +676,7 @@ fn main() -> Result<(), String> {
     if let Some(i) = args.iter().position(|a| a == "--lancar") {
         let pedido = args.get(i + 1).ok_or("--lancar precisa de id ou slug")?;
         state.lancar = Some(interpretar_pedido(pedido, &state, catalogo.as_ref())?);
-        eprintln!("--lancar: pedido de lançamento para {pedido}");
+        crate::log::registrar!("--lancar: pedido de lançamento para {pedido}");
     }
 
     // Entrada por evdev: o SDL fica só com a janela e o desenho.
@@ -669,13 +684,13 @@ fn main() -> Result<(), String> {
         input_evdev::DEFAULT_MAP_PATH,
     ));
     if !map.is_complete() {
-        eprintln!(
+        crate::log::registrar!(
             "aviso: mapa de botões incompleto; usando o padrão embutido onde faltar"
         );
     }
     let evdev = input_evdev::EvdevInput::open(std::path::Path::new("/dev/input"), map.clone());
     if evdev.device_count() == 0 {
-        eprintln!(
+        crate::log::registrar!(
             "aviso: nenhum dispositivo em /dev/input — o controle não responderá.\n\
              No PC, isso é esperado se você não tem controle conectado."
         );
@@ -683,7 +698,7 @@ fn main() -> Result<(), String> {
 
     if let Some(modo) = carrossel_forcado {
         state.settings.carrossel = modo;
-        eprintln!("--carrossel: {} — não grava", modo.id());
+        crate::log::registrar!("--carrossel: {} — não grava", modo.id());
     }
 
     let mut app = app::App::new(painter, state, evdev, idioma_forcado, tema_forcado);
@@ -728,7 +743,7 @@ fn main() -> Result<(), String> {
     // nada: antes, esse launcher abria como se nada tivesse acontecido.
     if let Some(d) = system::Desistencia::ler(std::path::Path::new(system::ARQUIVO_PARADO)) {
         let frase = d.explicacao();
-        eprintln!("sistema: o supervisor desistiu de reiniciar — {frase}");
+        crate::log::registrar!("sistema: o supervisor desistiu de reiniciar — {frase}");
         app.avisar(&frase);
     }
 
@@ -750,7 +765,7 @@ fn main() -> Result<(), String> {
         // sub-aba" é exatamente o que se quer provar — e o foco sozinho não
         // mostra isso (ele fica na grade de propósito).
         let estado = app.estado();
-        eprintln!(
+        crate::log::registrar!(
             "--teclas: {} -> foco {:?} {} | filtro {} | categoria {} | grade {}x{}",
             lista,
             estado.focus.zone,
@@ -786,7 +801,7 @@ fn main() -> Result<(), String> {
     if let Some(i) = args.iter().position(|a| a == "--conectar") {
         let pedido = args.get(i + 1).ok_or("--conectar precisa de ssid[:senha]")?;
         let (ssid, senha) = pedido.split_once(':').unwrap_or((pedido, ""));
-        eprintln!("--conectar: {ssid} (senha de {} caractere(s))", senha.chars().count());
+        crate::log::registrar!("--conectar: {ssid} (senha de {} caractere(s))", senha.chars().count());
         app.pedir_sem_fio(semfio::Pedido::Conectar {
             ssid: ssid.to_string(),
             senha: senha.to_string(),
@@ -794,7 +809,7 @@ fn main() -> Result<(), String> {
     }
     if let Some(i) = args.iter().position(|a| a == "--parear") {
         let mac = args.get(i + 1).ok_or("--parear precisa de um MAC")?;
-        eprintln!("--parear: {mac}");
+        crate::log::registrar!("--parear: {mac}");
         app.pedir_sem_fio(semfio::Pedido::Parear {
             mac: mac.to_string(),
         });
@@ -833,10 +848,36 @@ fn main() -> Result<(), String> {
                     giochi_launcher_core::deteccao::Tipo::App => c.alvo_app(pedido.indice),
                 })
                 .cloned();
+            let slug_jogo = match pedido.tipo {
+                giochi_launcher_core::deteccao::Tipo::Jogo => catalogo
+                    .as_ref()
+                    .and_then(|c| c.alvos.get(pedido.indice as usize))
+                    .map(|a| a.slug.clone()),
+                giochi_launcher_core::deteccao::Tipo::App => None,
+            };
+            crate::log::registrar!(
+                "lançamento: tipo={:?} indice={} alvo={}",
+                pedido.tipo,
+                pedido.indice,
+                alvo.as_ref()
+                    .map(|a| a.slug.as_str())
+                    .unwrap_or("(sem alvo no catálogo)")
+            );
 
             // Consome o `App`: o `Painter` morre aqui e o DRM master é liberado.
             // Sem isso o filho recebe `kmsdrm not available` — medido no X35H.
             let estado = app.encerrar();
+            let inicio_sessao = Instant::now();
+            let agora_unix = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            if let Some(slug) = slug_jogo.as_deref() {
+                historico.registrar_abertura(slug, agora_unix);
+                if let Err(e) = historico.salvar() {
+                    crate::log::registrar!("aviso: histórico de jogos não salvo ({e})");
+                }
+            }
 
             let mut recado: Option<String> = None;
             match alvo {
@@ -846,8 +887,17 @@ fn main() -> Result<(), String> {
                             "jogo encerrado à mão (START+B por 1,5 s)".to_string(),
                         );
                     }
-                    Ok(system::Lancamento::Terminou(_)) => {}
-                    Err(e) => recado = Some(e),
+                    Ok(system::Lancamento::Terminou(codigo)) => {
+                        crate::log::registrar!(
+                            "sessão: {} terminou (status {})",
+                            alvo.slug,
+                            codigo.map(|c| c.to_string()).unwrap_or_else(|| "sinal".into())
+                        );
+                    }
+                    Err(e) => {
+                        crate::log::registrar!("sessão: {} não iniciou — {e}", alvo.slug);
+                        recado = Some(e);
+                    }
                 },
                 None => {
                     recado = Some(
@@ -856,12 +906,39 @@ fn main() -> Result<(), String> {
                     );
                 }
             }
+            let decorrido = inicio_sessao.elapsed().as_secs();
+            if let Some(slug) = slug_jogo.as_deref() {
+                historico.registrar_duracao(slug, decorrido);
+                if let Err(e) = historico.salvar() {
+                    crate::log::registrar!("aviso: histórico de jogos não salvo ({e})");
+                }
+                crate::log::registrar!(
+                    "sessão: {slug} durou {decorrido}s — voltando à interface"
+                );
+            }
 
             // Reabre a tela — o jogo pode ter deixado o conector em qualquer
             // modo, então a janela é criada do zero, não "reaproveitada".
             // A cadeia segue o idioma **atual**: o usuário pode ter trocado de
             // idioma enquanto o jogo rodava, e a tela que volta tem de abrir na
             // escrita nova.
+            let mut estado = estado;
+            // O catálogo pode ter mudado enquanto o app rodava — o usuário
+            // instala pelo painel do PC com o jogo aberto no console. Voltar
+            // para uma lista velha é o mesmo defeito de "não detecta", só que
+            // com uma janela de tempo maior.
+            let novo_catalogo = catalogo::Catalogo::detectar_podado()
+                .ok()
+                .map(|mut c| {
+                    historico.aplicar_em_catalogo(&mut c);
+                    c
+                });
+            if novo_catalogo.is_none() {
+                if let Some(c) = catalogo.as_ref() {
+                    historico.aplicar_em(&mut estado.games, &c.alvos);
+                }
+            }
+
             let cadeia = draw::cadeia_de_fontes(estado.settings.idioma, &font_path);
             let painter = criar_painter(&video, largura, altura, fullscreen, &cadeia)?;
             informar_projecao(&painter);
@@ -870,12 +947,7 @@ fn main() -> Result<(), String> {
                 map.clone(),
             );
             app = app::App::new(painter, estado, evdev, idioma_forcado, tema_forcado);
-
-            // O catálogo pode ter mudado enquanto o app rodava — o usuário
-            // instala pelo painel do PC com o jogo aberto no console. Voltar
-            // para uma lista velha é o mesmo defeito de "não detecta", só que
-            // com uma janela de tempo maior.
-            if let Ok(c) = catalogo::Catalogo::detectar_podado() {
+            if let Some(c) = novo_catalogo {
                 let (games, apps) = (c.games.clone(), c.apps.clone());
                 app.repor_catalogo(games, apps);
                 catalogo = Some(c);
@@ -907,11 +979,11 @@ fn main() -> Result<(), String> {
         // aparecer (ou desiste) e encerra com o texto no stderr.
         if diagnosticando {
             if let Some(msg) = app.ultimo_aviso() {
-                eprintln!("rede: {msg}");
+                crate::log::registrar!("rede: {msg}");
                 return Ok(());
             }
             if inicio.elapsed().as_secs() > 40 {
-                eprintln!("rede: sem resposta em 40 s");
+                crate::log::registrar!("rede: sem resposta em 40 s");
                 return Ok(());
             }
         }
@@ -972,5 +1044,6 @@ fn main() -> Result<(), String> {
         }
     }
 
+    crate::log::registrar!("=== launcher encerrando (fim do laço) ===");
     Ok(())
 }

@@ -104,6 +104,7 @@ trap 'rm -rf "$TMP"' EXIT
 export GIOCHI_HORA_FIXA="12:00"
 export GIOCHI_BATERIA_FIXA="77"
 export GIOCHI_TEMPERATURA_FIXA="40"
+export GIOCHI_SEM_HISTORICO="1"
 
 desenhar() { # <destino> [flags extras...]
   local destino="$1"; shift
@@ -152,7 +153,9 @@ diferentes() { # <a> <b> [limiar]
   ' "$1" "$2" "${3-}"
 }
 
-chamadas() { sed -n 's/^efeitos: \([0-9]*\) chamada.*/\1/p' "$TMP/log" | tail -1; }
+# O log do launcher ganhou prefixo `[segundos]` em 24/12/2026; tirar antes de
+# casar a linha mantém a régua funcionando nos dois formatos.
+chamadas() { sed 's/^\[[^]]*\] //' "$TMP/log" | sed -n 's/^efeitos: \([0-9]*\) chamada.*/\1/p' | tail -1; }
 
 titulo "star dust — camada de efeitos ($TAMANHO${ROTACAO:+, rotação $ROTACAO})"
 

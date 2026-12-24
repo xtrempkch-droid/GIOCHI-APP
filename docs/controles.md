@@ -330,7 +330,7 @@ passivo: os 13 botões que o `GamepadFrame` carrega e as barras de X/Y, com o
 `B` fecha; `A` e as setas não fazem nada dentro dele.
 
 ```bash
-# fotografa a tela sem hardware; o verificar-telas a inclui nas 13 telas
+# fotografa a tela sem hardware; o verificar-telas a inclui nas 15 telas
 app/device/launcher/target/debug/giochi-launcher \
   --tela teste-controle --dump-frame /tmp/teste.bmp --tamanho 640x480
 ```

@@ -49,7 +49,8 @@ pub fn home(p: &mut Painter, state: &State, layout: &mut Layout) -> bool {
         return false;
     }
     let m = Moldura::de(p);
-    let n = state.games.len();
+    let home = state.home_games();
+    let n = home.len();
     if n == 0 {
         // Catálogo vazio tem a mesma tela do modo 2D, e por um motivo: a
         // mensagem é a mesma. Duplicar o texto aqui criaria duas frases para o
@@ -72,7 +73,7 @@ pub fn home(p: &mut Painter, state: &State, layout: &mut Layout) -> bool {
     // ── os cartões, do mais longe para o mais perto ──
     let mut alvo: Option<Rect> = None;
     for cartao in &cena {
-        let game = &state.games[cartao.indice];
+        let game = &state.games[home[cartao.indice]];
         let base = theme::game_base(game.id);
         let accent = theme::game_accent(game.id);
 
@@ -130,7 +131,7 @@ pub fn home(p: &mut Painter, state: &State, layout: &mut Layout) -> bool {
     // tela, e um título paralelo a uma borda inclinada exigiria rasterizar cada
     // glifo (o defeito que o `launcher-teste` pagou caro para descobrir). Abaixo
     // da faixa ele fica reto e legível, que é o que o olho procura.
-    let game = &state.games[selecionado];
+    let game = &state.games[home[selecionado]];
     let accent = theme::game_accent(game.id);
     let faixa_base = cena
         .iter()
@@ -265,7 +266,7 @@ pub fn animar(state: &mut State, dt: f32, congelado: bool) -> bool {
     if state.settings.carrossel != Modo::Tridimensional || congelado {
         return false;
     }
-    let total = state.games.len();
+    let total = state.home_games().len();
     if total == 0 {
         return false;
     }

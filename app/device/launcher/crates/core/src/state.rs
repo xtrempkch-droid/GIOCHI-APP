@@ -99,6 +99,10 @@ pub enum Overlay {
     /// overlay é desenhado já no idioma que está em foco na lista, então quem
     /// está escolhendo vê o próprio idioma antes de confirmar.
     BoasVindas,
+    /// Aviso de que a troca do driver de vídeo só vale após reiniciar o
+    /// launcher/console. O `ui-sdl` grava o arquivo de backend quando o valor
+    /// muda; o núcleo só mostra o aviso e fecha com `A`/`B`.
+    AvisoReinicio,
 }
 
 impl Overlay {
@@ -115,6 +119,7 @@ impl Overlay {
             // Reusar `SettingsContent` mantém o foco de onde o usuário veio.
             Overlay::TesteControle => Zone::SettingsContent,
             Overlay::BoasVindas => Zone::IdiomaLista,
+            Overlay::AvisoReinicio => Zone::AvisoAcao,
         }
     }
 }
@@ -147,6 +152,118 @@ impl Perf {
         crate::idioma::texto(idioma, chave)
     }
 }
+
+/// O que a Home mostra no carrossel: os últimos abertos ou os mais jogados.
+///
+/// A lista é derivada de `Game.last_played_at`, `Game.play_count` e
+/// `Game.hours`, preenchidos pelo `ui-sdl` a partir de
+/// `/user/.config/giochi/played`. O padrão é "recentes".
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum CarrosselHome {
+    #[default]
+    Recentes,
+    MaisJogados,
+}
+
+impl CarrosselHome {
+    pub const TODOS: [CarrosselHome; 2] = [CarrosselHome::Recentes, CarrosselHome::MaisJogados];
+
+    pub const fn id(self) -> &'static str {
+        match self {
+            CarrosselHome::Recentes => "recentes",
+            CarrosselHome::MaisJogados => "mais-jogados",
+        }
+    }
+
+    pub fn de_id(id: &str) -> Option<Self> {
+        match id.trim().to_ascii_lowercase().as_str() {
+            "recentes" | "recente" | "recent" => Some(CarrosselHome::Recentes),
+            "mais-jogados" | "mais_jogados" | "maisjogados" | "mais jogados" => {
+                Some(CarrosselHome::MaisJogados)
+            }
+            _ => None,
+        }
+    }
+
+    pub fn step(self, delta: isize) -> Self {
+        let atual = self as isize;
+        let novo = (atual + delta).rem_euclid(Self::TODOS.len() as isize) as usize;
+        Self::TODOS[novo]
+    }
+
+    pub fn label(self, idioma: Idioma) -> &'static str {
+        use crate::idioma::Chave;
+        crate::idioma::texto(
+            idioma,
+            match self {
+                CarrosselHome::Recentes => Chave::CarrosselRecentes,
+                CarrosselHome::MaisJogados => Chave::CarrosselMaisJogados,
+            },
+        )
+    }
+}
+
+/// Driver de vídeo escolhido em Config › Sistema.
+///
+/// O `preferencias::Backend` do `ui-sdl` é o mesmo trio (`auto`,
+/// `software`, `opengles2`), mas o núcleo não pode depender da camada SDL.
+/// Este enum carrega o valor na tela; quem grava o arquivo é o `ui-sdl`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum DriverVideo {
+    /// Deixa o SDL escolher (no X55, `opengles2`).
+    #[default]
+    Auto,
+    /// Renderizador por software.
+    Software,
+    /// OpenGL ES / `opengles2`.
+    Acelerado,
+}
+
+impl DriverVideo {
+    pub const TODOS: [DriverVideo; 3] = [
+        DriverVideo::Auto,
+        DriverVideo::Software,
+        DriverVideo::Acelerado,
+    ];
+
+    pub const fn id(self) -> &'static str {
+        match self {
+            DriverVideo::Auto => "auto",
+            DriverVideo::Software => "software",
+            DriverVideo::Acelerado => "opengles2",
+        }
+    }
+
+    pub fn de_id(id: &str) -> Option<Self> {
+        match id.trim().to_ascii_lowercase().as_str() {
+            "auto" | "" => Some(DriverVideo::Auto),
+            "software" | "sw" => Some(DriverVideo::Software),
+            "opengles2" | "gles" | "acelerado" => Some(DriverVideo::Acelerado),
+            _ => None,
+        }
+    }
+
+    pub fn step(self, delta: isize) -> Self {
+        let atual = Self::TODOS.iter().position(|d| *d == self).unwrap_or(0) as isize;
+        let novo = (atual + delta).rem_euclid(Self::TODOS.len() as isize) as usize;
+        Self::TODOS[novo]
+    }
+
+    pub fn label(self, idioma: Idioma) -> &'static str {
+        use crate::idioma::Chave;
+        crate::idioma::texto(
+            idioma,
+            match self {
+                DriverVideo::Auto => Chave::DriverAuto,
+                DriverVideo::Software => Chave::DriverSoftware,
+                DriverVideo::Acelerado => Chave::DriverAcelerado,
+            },
+        )
+    }
+}
+
+/// Teto de itens no carrossel da Home.
+pub const HOME_CARROSSEL_MAX: usize = 5;
 
 /// Filtro da biblioteca.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -188,7 +305,12 @@ pub struct Game {
     /// dizer que não se sabe.
     pub year: u16,
     pub hours: f32,
+    /// Data (ou texto legado de demonstração) da última vez que foi aberto.
     pub last_played: String,
+    /// Segundos desde a época da última abertura. `0` = nunca jogado.
+    pub last_played_at: u64,
+    /// Quantas vezes o jogo foi aberto pelo launcher.
+    pub play_count: u32,
     pub favorite: bool,
     /// Caminho absoluto do `capa.png` do pacote, quando existe.
     ///
@@ -214,6 +336,8 @@ impl Game {
             year: 0,
             hours,
             last_played: last_played.to_string(),
+            last_played_at: 0,
+            play_count: 0,
             favorite,
             capa: None,
         }
@@ -408,6 +532,10 @@ pub struct Settings {
     pub tema: Tema,
     /// Como a Home desenha o carrossel. Ver [`crate::carrossel3d::Modo`].
     pub carrossel: crate::carrossel3d::Modo,
+    /// Quais jogos entram no carrossel da Home: últimos abertos ou mais jogados.
+    pub home_carrossel: CarrosselHome,
+    /// Driver de vídeo escolhido em Config › Sistema.
+    pub driver_video: DriverVideo,
 }
 
 impl Default for Settings {
@@ -422,6 +550,8 @@ impl Default for Settings {
             idioma: Idioma::PADRAO,
             tema: Tema::PADRAO,
             carrossel: crate::carrossel3d::Modo::default(),
+            home_carrossel: CarrosselHome::default(),
+            driver_video: DriverVideo::default(),
         }
     }
 }
@@ -590,9 +720,66 @@ impl State {
         }
     }
 
+    /// Índices do catálogo que aparecem no carrossel da Home, na ordem.
+    ///
+    /// O carrossel mostra no máximo [`HOME_CARROSSEL_MAX`] jogos: os últimos
+    /// abertos ou os mais jogados, conforme `settings.home_carrossel`. Enquanto
+    /// nenhum jogo tem histórico, cai nos primeiros do catálogo para a Home não
+    /// nascer vazia num aparelho que já tem jogos instalados.
+    pub fn home_games(&self) -> Vec<usize> {
+        let total = self.games.len();
+        if total == 0 {
+            return Vec::new();
+        }
+        let mut todos: Vec<usize> = (0..total).collect();
+        let mut com_historico: Vec<usize> = todos
+            .iter()
+            .copied()
+            .filter(|i| {
+                let g = &self.games[*i];
+                match self.settings.home_carrossel {
+                    CarrosselHome::Recentes => g.last_played_at > 0,
+                    CarrosselHome::MaisJogados => g.play_count > 0 || g.hours > 0.0,
+                }
+            })
+            .collect();
+        if com_historico.is_empty() {
+            todos.truncate(HOME_CARROSSEL_MAX);
+            return todos;
+        }
+        match self.settings.home_carrossel {
+            CarrosselHome::Recentes => com_historico.sort_by(|a, b| {
+                let (ga, gb) = (&self.games[*a], &self.games[*b]);
+                gb.last_played_at
+                    .cmp(&ga.last_played_at)
+                    .then_with(|| ga.title.to_lowercase().cmp(&gb.title.to_lowercase()))
+            }),
+            CarrosselHome::MaisJogados => com_historico.sort_by(|a, b| {
+                let (ga, gb) = (&self.games[*a], &self.games[*b]);
+                gb.play_count
+                    .cmp(&ga.play_count)
+                    .then_with(|| {
+                        gb.hours
+                            .partial_cmp(&ga.hours)
+                            .unwrap_or(std::cmp::Ordering::Equal)
+                    })
+                    .then_with(|| gb.last_played_at.cmp(&ga.last_played_at))
+                    .then_with(|| ga.title.to_lowercase().cmp(&gb.title.to_lowercase()))
+            }),
+        }
+        com_historico.truncate(HOME_CARROSSEL_MAX);
+        com_historico
+    }
+
+    /// Jogo numa posição do carrossel da Home.
+    pub fn home_game(&self, pos: usize) -> Option<&Game> {
+        let indice = *self.home_games().get(pos)?;
+        self.games.get(indice)
+    }
+
     /// Jogo em destaque no carrossel.
     pub fn focused_game(&self) -> Option<&Game> {
-        self.games.get(self.carousel)
+        self.home_game(self.carousel)
     }
 
     /// Índices dos jogos visíveis, conforme o filtro.
@@ -602,10 +789,21 @@ impl State {
             Filter::Favorites => (0..self.games.len())
                 .filter(|i| self.games[*i].favorite)
                 .collect(),
-            // O protótipo ordenava pela posição no vetor original, o que não é
-            // "recente" — era a ordem de cadastro. Aqui a ordem é a de
-            // `last_played_at`, e o vetor já é mantido ordenado por ela.
-            Filter::Recent => (0..self.games.len()).collect(),
+            // Ordena por `last_played_at` decrescente. Sem histórico nenhum
+            // mantém a ordem do catálogo (os quadros de demonstração e de
+            // verificação não mudam por causa de um empate de zeros).
+            Filter::Recent => {
+                let mut indices: Vec<usize> = (0..self.games.len()).collect();
+                if self.games.iter().any(|g| g.last_played_at > 0) {
+                    indices.sort_by(|a, b| {
+                        let (ga, gb) = (&self.games[*a], &self.games[*b]);
+                        gb.last_played_at
+                            .cmp(&ga.last_played_at)
+                            .then_with(|| ga.title.to_lowercase().cmp(&gb.title.to_lowercase()))
+                    });
+                }
+                indices
+            }
         }
     }
 
@@ -623,7 +821,7 @@ impl State {
     /// Quantidade de itens focáveis na zona.
     pub fn zone_len(&self, zone: Zone) -> usize {
         match zone {
-            Zone::HomeCarousel => self.games.len(),
+            Zone::HomeCarousel => self.home_games().len(),
             Zone::LibraryFilters => Filter::ALL.len(),
             Zone::LibraryGrid => self.filtered_games().len(),
             Zone::AppsGrid => self.apps.len(),
@@ -644,6 +842,7 @@ impl State {
             // há número escrito à mão para envelhecer quando o décimo primeiro
             // idioma entrar.
             Zone::IdiomaLista => Idioma::TODOS.len(),
+            Zone::AvisoAcao => 1,
         }
     }
 }
@@ -658,12 +857,12 @@ pub fn settings_rows(category: usize) -> usize {
         // Tema, Idioma e Escala. O idioma entrou aqui junto com o tema porque é
         // onde a pessoa procura: a linha de aparência é a mesma que se abre
         // para trocar o visual.
-        "appearance" => 3,
+        "appearance" => 4,
         "sound" => 2,
         "network" => 2,
         // Sete linhas de legenda + a linha que abre o testador ao vivo.
         "controller" => 8,
-        "system" => 2,
+        "system" => 3,
         _ => 0,
     }
 }
@@ -691,10 +890,14 @@ pub fn settings_ajustavel(category: usize, index: usize) -> bool {
         ("appearance", 0)
         // Idioma: ← → percorre os dez e o efeito é imediato na tela inteira.
         | ("appearance", 1)
+        // Carrossel da Home: Recentes ↔ Mais jogados.
+        | ("appearance", 3)
         // Volume geral: ±5 por passo.
         | ("sound", 0)
         // Desempenho: Eco ↔ Balanceado ↔ Boost.
         | ("system", 1)
+        // Driver de vídeo: auto ↔ software ↔ opengles2 (exige reiniciar).
+        | ("system", 2)
     )
 }
 

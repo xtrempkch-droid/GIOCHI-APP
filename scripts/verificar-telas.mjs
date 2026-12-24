@@ -50,6 +50,7 @@ const TELAS = [
   "biblioteca",
   "apps",
   "ajustes",
+  "sistema",
   "busca",
   "rapido",
   "detalhe",
@@ -62,6 +63,7 @@ const TELAS = [
   "senha",
   "bluetooth",
   "teste-controle",
+  "aviso-driver",
 ];
 
 function argumentos(argv) {
@@ -272,6 +274,7 @@ function ambiente(bin) {
     ...process.env,
     SDL_VIDEODRIVER: "dummy",
     SDL_RENDER_DRIVER: "software",
+    GIOCHI_SEM_HISTORICO: "1",
     LD_LIBRARY_PATH: [...prefixos, atual].filter(Boolean).join(":"),
   };
 }

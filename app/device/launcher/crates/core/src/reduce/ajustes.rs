@@ -63,6 +63,52 @@ pub(super) fn trocar_tema(state: State, tema: crate::tema::Tema) -> State {
     toast(s, tema.rotulo())
 }
 
+/// Troca a fonte do carrossel da Home e reancora a posição nele.
+///
+/// A quantidade de itens no carrossel pode mudar (por exemplo, de cinco para
+/// dois ao alternar "recentes" com apenas dois jogos abertos). Sem reancorar,
+/// `carousel`/`focus.index` apontariam para fora da lista derivada.
+pub(super) fn trocar_carrossel_home(
+    state: State,
+    modo: crate::state::CarrosselHome,
+) -> State {
+    let mut s = State {
+        settings: Settings {
+            home_carrossel: modo,
+            ..state.settings
+        },
+        ..state
+    };
+    let len = s.home_games().len();
+    s.carousel = s.carousel.min(len.saturating_sub(1));
+    if s.focus.zone == Zone::HomeCarousel {
+        s.focus.index = s.focus.index.min(len.saturating_sub(1));
+    }
+    s
+}
+
+/// Troca o driver de vídeo e empilha o aviso de reinício.
+///
+/// A gravação do arquivo `/user/.config/giochi/render` é feita pela camada
+/// `ui-sdl` (o núcleo não toca em disco); aqui só a decisão de estado e o
+/// popup que o usuário pediu.
+pub(super) fn trocar_driver_video(
+    state: State,
+    driver: crate::state::DriverVideo,
+) -> State {
+    if driver == state.settings.driver_video {
+        return state;
+    }
+    let s = State {
+        settings: Settings {
+            driver_video: driver,
+            ..state.settings
+        },
+        ..state
+    };
+    push(s, Overlay::AvisoReinicio)
+}
+
 pub(super) fn toast(state: State, message: &str) -> State {
     State {
         toast: Toast::show(message),

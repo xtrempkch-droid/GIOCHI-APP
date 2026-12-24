@@ -10,7 +10,7 @@ nenhum foi escrito "por completude".
 | --- | --- | --- |
 | `scripts/aparelho.sh` | PC | operação e diagnóstico do aparelho por SSH (inclui `emulador <id>`) |
 | `scripts/verificar-frame.mjs` | PC | decide se o quadro renderizado é a UI ou lixo |
-| `scripts/verificar-telas.mjs` | PC | as 12 telas em 3 tamanhos: cabe? ocupa quanto? |
+| `scripts/verificar-telas.mjs` | PC | as 15 telas em 3 tamanhos: cabe? ocupa quanto? |
 | `scripts/verificar-capas.mjs` | PC | o `capa.png` do pacote aparece no carrossel e nos ícones? E os emuladores instalados viram cartões com a capa embutida na aba Apps? |
 | `scripts/verificar-mapa.mjs` | PC | um `buttons.map` contra os símbolos que o launcher entende |
 | `scripts/empacotar.mjs` | PC | pasta de app → `.giochi` assinado |
@@ -35,7 +35,7 @@ bash scripts/aparelho.sh instalar        # cross-compila e instala, conferindo s
 bash scripts/aparelho.sh subir           # inicia o launcher e mostra pid + log
 bash scripts/aparelho.sh parar           # encerra pelo pid
 bash scripts/aparelho.sh verificar       # processo + DRM + entrada + frame comparado
-bash scripts/aparelho.sh log             # últimas 40 linhas de /tmp/giochi.log
+bash scripts/aparelho.sh log             # launcher.log, init.log do supervisor e log manual
 bash scripts/aparelho.sh input 15        # eventos crus de /dev/input por 15 s
 bash scripts/aparelho.sh capacidades     # códigos que cada dispositivo declara
 bash scripts/aparelho.sh opcoes          # qual rota e autenticação seriam usadas
@@ -425,7 +425,7 @@ sempre desenha o estado inicial. `--tela <nome>` escolhe outra:
 #        wifi, senha, bluetooth
 ```
 
-`verificar-telas.mjs` percorre as doze nos tamanhos que existem de fato e mede
+`verificar-telas.mjs` percorre as quinze nos tamanhos que existem de fato e mede
 margem e ocupação de cada uma, reprovando quem toca a borda:
 
 ```bash

@@ -106,7 +106,7 @@ impl Backlight {
             None => valor,
         };
         if self.escrever(valor) {
-            eprintln!("aviso: backlight estava em 0; reacendido para {valor}");
+            crate::log::registrar!("aviso: backlight estava em 0; reacendido para {valor}");
         }
     }
 
@@ -126,7 +126,7 @@ impl Backlight {
             return;
         }
         self.definir_fracao(BRILHO_MIN);
-        eprintln!("aviso: backlight estava em {atual}% (abaixo do piso) — ajustado para {BRILHO_MIN}%");
+        crate::log::registrar!("aviso: backlight estava em {atual}% (abaixo do piso) — ajustado para {BRILHO_MIN}%");
     }
 
     fn metade(&self) -> u32 {

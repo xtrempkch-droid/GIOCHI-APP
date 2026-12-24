@@ -16,7 +16,8 @@ use super::*;
 /// `pontos_e_legenda`, para a contagem e o destaque não divergirem.
 pub fn home_cartoes(p: &mut Painter, state: &State, layout: &mut Layout) {
     let m = Moldura::de(p);
-    let n = state.games.len();
+    let home = state.home_games();
+    let n = home.len();
     if n == 0 {
         // Duas linhas em vez de uma: "Catálogo vazio" descreve o sintoma, e
         // quem está com o aparelho na mão precisa saber a causa. Aconteceu
@@ -69,13 +70,17 @@ pub fn home_cartoes(p: &mut Painter, state: &State, layout: &mut Layout) {
 
     // Vizinhos só quando sobra tela. Em 640×480 o cartão já ocupa a largura
     // útil; desenhar os laterais colocaria um por cima do outro.
-    if !m.compacto {
+    if !m.compacto && n > 1 {
         // Espaçamento derivado da largura do cartão: 0,81 é a distância em que
         // os cartões laterais encostam no central sem invadi-lo.
         let spacing = (card_w as f32 * 0.81).round() as i32;
         let cx = m.safe_x + m.safe_w / 2;
-        for offset in [-1i32, 1] {
-            let idx = ((state.carousel as i32 + offset).rem_euclid(n as i32)) as usize;
+        // Com dois jogos, desenhar os dois vizinhos repetiria o mesmo cartão
+        // dos lados. Só desenha um vizinho quando a lista tem dois itens.
+        let offset_lados: &[i32] = if n == 2 { &[1] } else { &[-1, 1] };
+        for offset in offset_lados {
+            let pos = ((state.carousel as i32 + offset).rem_euclid(n as i32)) as usize;
+            let idx = home[pos];
             let game = &state.games[idx];
             let w = (card_w as f32 * 0.62) as i32;
             let h = (card_h as f32 * 0.62) as i32;
@@ -99,7 +104,7 @@ pub fn home_cartoes(p: &mut Painter, state: &State, layout: &mut Layout) {
         }
     }
 
-    let game = &state.games[state.carousel.min(n - 1)];
+    let game = &state.games[home[state.carousel.min(n - 1)]];
     let accent = theme::game_accent(game.id);
     let base = theme::game_base(game.id);
 
@@ -239,7 +244,8 @@ pub fn home_cartoes(p: &mut Painter, state: &State, layout: &mut Layout) {
 /// de cartões a faixa de pontos fica no espaço reservado abaixo do cartão; no
 /// 3D ela ancora no rodapé, porque o título ocupa o lugar onde ela ficava.
 pub fn pontos_e_legenda(p: &mut Painter, state: &State, m: &Moldura, dot_y: i32, h_meta: i32) {
-    let n = state.games.len();
+    let home = state.home_games();
+    let n = home.len();
     if n == 0 {
         return;
     }
@@ -261,7 +267,7 @@ pub fn pontos_e_legenda(p: &mut Painter, state: &State, m: &Moldura, dot_y: i32,
     // A legenda só entra se o rodapé não for atropelada por ela.
     let legenda_y = dot_y + m.e(14).max(8);
     if legenda_y + h_meta <= m.foot_y - m.e(4).max(2) {
-        let game = &state.games[state.carousel.min(n - 1)];
+        let game = &state.games[home[state.carousel.min(n - 1)]];
         let line = format!("{} • {} • {}", game.title, game.category, game.year_label());
         let line = truncate(&line, m.safe_w, &mut |s| p.text_size(s, theme::F_SMALL).0);
         p.text_center(m.safe_x + m.safe_w / 2, legenda_y, &line, theme::F_SMALL, theme::dim());
@@ -729,6 +735,10 @@ pub(crate) fn linhas_da_categoria(category: &str, state: &State) -> Vec<(String,
                 t(state, Chave::SetScale).into(),
                 t(state, Chave::SetScaleValue).into(),
             ),
+            (
+                t(state, Chave::SetCarousel).into(),
+                state.settings.home_carrossel.label(state.settings.idioma).into(),
+            ),
         ],
         "sound" => vec![
             (
@@ -798,6 +808,10 @@ pub(crate) fn linhas_da_categoria(category: &str, state: &State) -> Vec<(String,
             (
                 t(state, Chave::SetPerformance).into(),
                 state.settings.perf.label(state.settings.idioma).into(),
+            ),
+            (
+                t(state, Chave::SetVideoDriver).into(),
+                state.settings.driver_video.label(state.settings.idioma).into(),
             ),
         ],
         _ => Vec::new(),

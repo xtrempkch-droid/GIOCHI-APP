@@ -138,6 +138,12 @@ pub(super) fn confirm(state: State) -> State {
                 ("appearance", 1) => {
                     toast_chave(state, crate::idioma::Chave::ToastUseArrows)
                 }
+                ("appearance", 2) => {
+                    toast_chave(state, crate::idioma::Chave::ToastScaleFollows)
+                }
+                ("appearance", 3) => {
+                    toast_chave(state, crate::idioma::Chave::ToastUseArrows)
+                }
                 ("appearance", _) => {
                     toast_chave(state, crate::idioma::Chave::ToastScaleFollows)
                 }
@@ -145,6 +151,11 @@ pub(super) fn confirm(state: State) -> State {
                 // anteriores são a legenda do mapa.
                 ("controller", 7) => push(state, Overlay::TesteControle),
                 ("system", 0) => toast(state, "launcher 0.1.0"),
+                // Linhas ajustáveis de Sistema (desempenho e driver) não abrem
+                // tela: ← → já muda o valor, e o driver ainda mostra o popup.
+                ("system", 1) | ("system", 2) => {
+                    toast_chave(state, crate::idioma::Chave::ToastUseArrows)
+                }
                 _ => toast_chave(state, crate::idioma::Chave::ToastUseArrows),
             }
         }
@@ -326,6 +337,8 @@ pub(super) fn confirm(state: State) -> State {
             3 => go_back(state),
             _ => state,
         },
+        // Aviso de reinício: A (e B, pelo `go_back`) fecham o popup.
+        Zone::AvisoAcao => go_back(state),
     }
 }
 

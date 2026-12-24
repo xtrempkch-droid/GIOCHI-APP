@@ -674,6 +674,7 @@ fn alvo_em_foco(zone: Zone, indice: usize) -> views::Hit {
         // impede a camada de efeitos de envelhecer sem ninguém notar — o mesmo
         // motivo pelo qual a zona nova não pode ser acrescentada em silêncio.
         Zone::IdiomaLista => views::Hit::Idioma(indice),
+        Zone::AvisoAcao => views::Hit::AvisoOk,
     }
 }
 

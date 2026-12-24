@@ -132,12 +132,12 @@ impl Catalogo {
     pub fn detectar_podado() -> Result<Self, String> {
         let c = Self::detectar()?;
         let c = c.podar_temas(|slug, _| {
-            eprintln!("catálogo: {slug} fora — é tema do launcher, não um app");
+            crate::log::registrar!("catálogo: {slug} fora — é tema do launcher, não um app");
         });
         let c = c.podar_sem_binario(|slug, caminho| {
-            eprintln!("catálogo: {slug} fora — {caminho} não existe (cartão removido?)");
+            crate::log::registrar!("catálogo: {slug} fora — {caminho} não existe (cartão removido?)");
         });
-        eprintln!(
+        crate::log::registrar!(
             "catálogo: {} jogo(s) e {} app(s) detectado(s) em {}",
             c.games.len(),
             c.apps.len(),
@@ -172,7 +172,7 @@ impl Catalogo {
             Ok(texto) => match ler_indice(&texto) {
                 Ok(lista) => lista,
                 Err(e) => {
-                    eprintln!("catálogo: índice inválido ({e}); usando só a varredura do disco");
+                    crate::log::registrar!("catálogo: índice inválido ({e}); usando só a varredura do disco");
                     Vec::new()
                 }
             },
@@ -224,6 +224,8 @@ impl Catalogo {
                         year: item.ano,
                         hours: 0.0,
                         last_played: "nunca".to_string(),
+                        last_played_at: 0,
+                        play_count: 0,
                         favorite: false,
                         capa,
                     });
@@ -388,7 +390,7 @@ fn ler_indice(texto: &str) -> Result<Vec<Detectado>, String> {
                 .get("id")
                 .and_then(|v| v.as_str())
                 .unwrap_or("<sem id>");
-            eprintln!("catálogo: entrada ignorada ({slug})");
+            crate::log::registrar!("catálogo: entrada ignorada ({slug})");
             continue;
         };
         // O índice é fato do sistema instalado, não um pacote em disco: quem
@@ -579,7 +581,7 @@ fn varrer(raizes: &[String]) -> Vec<Detectado> {
                 // `Ok(None)`: pasta sem `metadata.json` (ex.: `bin/`) ou com
                 // JSON ilegível que já foi avisado. Não é erro do catálogo.
                 Ok(None) => {}
-                Err(aviso) => eprintln!("catálogo: {aviso}"),
+                Err(aviso) => crate::log::registrar!("catálogo: {aviso}"),
             }
         }
     }
@@ -635,7 +637,7 @@ fn ler_pacote(dir: &str) -> Result<Option<Detectado>, String> {
         // Grafia desconhecida cai no padrão (jogo), e isso é o comportamento
         // certo — mas dizer é o que impede `"kind": "jogo"` de virar campo
         // decorativo.
-        eprintln!(
+        crate::log::registrar!(
             "catálogo: {dir}: kind `{}` não é conhecido (use \"game\" ou \"app\"); tratando como jogo",
             kind.unwrap_or_default()
         );
@@ -653,7 +655,7 @@ fn ler_pacote(dir: &str) -> Result<Option<Detectado>, String> {
     if let Some(aviso) = avisar_lugar(&slug, tipo, dir, kind) {
         // O pacote diz o que é; o lugar está errado para ele. Aparecer na aba
         // certa com uma linha de log é melhor que sumir em silêncio.
-        eprintln!("catálogo: {slug} ({dir}) {aviso}");
+        crate::log::registrar!("catálogo: {slug} ({dir}) {aviso}");
     }
     Ok(Some(Detectado {
         titulo: meta
@@ -713,7 +715,7 @@ fn slug_de(dir: &str, meta: &serde_json::Value) -> String {
 
 /// Pacote que existe e está errado: aparece no log e **não** vira cartão.
 fn erro_de_pacote(dir: &str, motivo: &str, detalhe: &str) -> Detectado {
-    eprintln!("catálogo: {dir}: {motivo} ({detalhe}) — fora do catálogo");
+    crate::log::registrar!("catálogo: {dir}: {motivo} ({detalhe}) — fora do catálogo");
     Detectado {
         slug: dir.to_string(),
         titulo: String::new(),

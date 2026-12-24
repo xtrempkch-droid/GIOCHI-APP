@@ -1,0 +1,146 @@
+# Home: carrossel, driver de vídeo e log do launcher
+
+> Entregue em 24/12/2026. Verificado no PC com `--dump-frame`,
+> `verificar-telas.mjs`, `verificar-capas.mjs` e testes Rust; **não medido no
+> X55** (o aparelho não estava acessível nesta rodada).
+
+## 1. O carrossel duplicado
+
+O sintoma era o mesmo jogo aparecer duas vezes na Home (uma cópia com capa e
+outra sem, ou duas cópias espelhadas quando o catálogo tinha menos de cinco
+jogos).
+
+A causa estava em `core/src/carrossel3d.rs::cena` e em
+`views/telas.rs::home_cartoes`: para catálogo pequeno, a janela circular
+(`selecionado ± 2`) repetia o índice com `rem_euclid` e o desenho colocava a
+posição pelo **índice cru** (`(indice - camera.x) * ESPACO`), não pelo
+deslocamento no anel. Com 3 ou 4 jogos o mesmo cartão era projetado duas vezes,
+em posições ligeiramente diferentes; o 2D desenhava os dois vizinhos mesmo
+quando `n == 2` (o mesmo jogo dos dois lados).
+
+Correção:
+
+- a cena 3D percorre os deslocamentos por proximidade (`0, +1, -1, +2, -2`),
+  descarta índice já visto e posiciona cada cartão pela **cópia mais próxima no
+  anel** em relação à câmera (`delta`), com empate exato (`total/2`) mantido no
+  lado pedido pelo deslocamento;
+- no 2D, com dois jogos só há um vizinho desenhado (com um jogo, nenhum).
+
+Testes novos em `core/src/carrossel3d.rs`: lista de 1..5 sem repetição e o
+último item aparecendo à esquerda do primeiro (volta do anel), em vez de sumir.
+
+## 2. Carrossel: últimos abertos × mais jogados
+
+`State::home_games()` deriva a lista da Home a partir do catálogo:
+
+- **Recentes** (`CarrosselHome::Recentes`, padrão): até cinco jogos com
+  `last_played_at > 0`, ordenados do mais recente para o mais antigo;
+- **Mais jogados** (`CarrosselHome::MaisJogados`): até cinco jogos com
+  `play_count > 0` (ou `hours > 0`), ordenados por aberturas, depois horas,
+  depois última abertura;
+- sem nenhum jogo com histórico, cai nos primeiros cinco do catálogo para a
+  Home não nascer vazia num aparelho que já tem jogos.
+
+A escolha fica em **Config › Aparência › Carrossel**, com `← →`, e persiste em
+`/user/.config/giochi/home_carousel` (`recentes`/`mais-jogados`) via
+`App::sync_home_carrossel`. Trocar a fonte reancora `carousel`/`focus.index`.
+
+O histórico fica em `/user/.config/giochi/played`, texto por linha (um arquivo
+JSON truncado por queda de energia invalidaria todos os jogos; uma linha
+corrompida aqui é ignorada):
+
+```text
+slug<TAB>ultima_abertura_unix<TAB>aberturas<TAB>segundos
+```
+
+`historico.rs` grava a abertura antes de lançar e soma a duração quando o filho
+termina (`main.rs`, nos dois launchers). O detalhe do jogo passa a mostrar
+horas e a data UTC (`YYYY-MM-DD`). O filtro **Recentes** da Biblioteca também
+ordena por `last_played_at` quando há histórico, mantendo a ordem do catálogo
+quando todos são zero.
+
+Para a verificação de quadro, `GIOCHI_SEM_HISTORICO=1` faz `Historico::carregar`
+devolver vazio nos dois lados (aparelho e referência do PC); sem isso o
+histórico real do console mudaria a Home e reprovaria um desenho correto. Os
+scripts `aparelho.sh verificar`, `verificar-capas.mjs`, `verificar-telas.mjs` e
+`verificar-star-dust.sh` passam a variável.
+
+## 3. Driver de vídeo em Config › Sistema
+
+A linha nova (`Config › Sistema › Driver de vídeo`) alterna, com `← →`:
+
+| valor | id gravado | comportamento |
+| --- | --- | --- |
+| Automático | `auto` | deixa o SDL escolher |
+| Software | `software` | hint `SDL_RENDER_DRIVER=software` |
+| Acelerado (OpenGL ES) | `opengles2` | hint `SDL_RENDER_DRIVER=opengles2` |
+
+`App::sync_driver_video` grava `/user/.config/giochi/render` pelo mesmo caminho
+de `preferencias::salvar_backend` (o `--render` já usado no diagnóstico). O
+valor lido no próximo `main` é aplicado **antes** de criar a janela — por isso a
+troca não vale na sessão atual. Ao mudar, o reducer empilha
+`Overlay::AvisoReinicio`, um modal com:
+
+- título e corpo traduzidos nos dez idiomas (`RestartTitle`, `RestartBody` com o
+  nome do driver escolhido);
+- botão `AvisoOk` tocável e fechamento por `A` ou `B`.
+
+Fechar devolve o foco para a própria linha do driver
+(`desempilhar` em `reduce/telas.rs`). Se a gravação falhar (por exemplo, `/user`
+não montado), o log avisa e a escolha vale até o próximo boot, como já acontece
+com idioma e tema.
+
+## 4. Log persistente do launcher
+
+O `giochi-init` inicia o launcher direto; o `stderr` dele ia para a serial, que
+ninguém vê com o aparelho na mão. "O launcher reinicia sozinho" podia ser:
+
+- retorno normal de um jogo/app (o `main` reabre a janela);
+- revisão do catálogo a cada 2 s (não reinicia o processo);
+- queda do processo, com o `giochi-init` subindo outro;
+- `SIGTERM` do `giochi-ports` para devolver a interface.
+
+Agora `ui-sdl/src/log.rs` (compartilhado com o Star Dust por `#[path]`) grava:
+
+- `/user/.giochi/launcher.log` (ou `GIOCHI_LOG=<caminho>`), com rotação em
+  64 KiB para `.1`, igual ao `init.log` do sistema;
+- todas as linhas que antes iam para `eprintln!` passam por
+  `log::registrar!` (o `stderr` continua recebendo a mesma linha, com
+  `[segundos desde o início]`);
+- banner de início com pid, args e caminho do log; hook de pânico grava
+  `PANICO: ...`; linha de encerramento no fim do laço;
+- eventos explícitos: driver efetivo, `driver de vídeo: antigo -> novo`, fonte
+  do carrossel, `catálogo: assinatura mudou — revisando (sem reiniciar o
+  launcher)`, `lançamento: ...`, `sessão: <slug> terminou (status ...)`,
+  `sessão: <slug> durou Ns — voltando à interface`.
+
+`bash scripts/aparelho.sh log` mostra, em seções:
+
+1. `/user/.giochi/launcher.log` (últimas 80 linhas);
+2. `/user/.giochi/init.log` do supervisor (status de cada saída e cota);
+3. `/run/giochi/launcher-parado`, se o supervisor desistiu;
+4. `/tmp/giochi.log`, só quando `subir` iniciou manualmente sem `giochi-init`.
+
+Assim a pergunta "reiniciou ou estava procurando programas?" vira leitura
+direta: revisão de catálogo registra "sem reiniciar o launcher"; retorno de jogo
+registra a sessão e a reabertura; processo novo aparece como outro banner com
+pid diferente, e o motivo da queda está no `init.log`/`PANICO`.
+
+## 5. Verificação desta rodada (PC)
+
+- `bash scripts/compilar-launcher.sh --testes`: 441 testes (235 ui-sdl + 206
+  core);
+- `cargo test --workspace` no Star Dust: 230 testes;
+- `cargo clippy --all-targets -- -D warnings` nos dois apps: sem avisos;
+- `node scripts/verificar-telas.mjs`: 15 telas (inclui `sistema` e
+  `aviso-driver`) × 3 tamanhos, todas cabendo;
+- `node scripts/verificar-capas.mjs`: Home 2D/3D, Biblioteca, Apps e 11
+  emuladores;
+- log com `GIOCHI_LOG=/tmp/...`: banner, backend, catálogo, driver, histórico,
+  lançamento de jogo falso e retorno registrados; rotação para `.1` conferida;
+- persistência de `/user/.config/giochi/*` exercitada por testes unitários
+  (o `/user` do PC de desenvolvimento não é gravável).
+
+**Não medido no X55** (sem acesso nesta rodada): o comportamento em KMSDRM com
+driver acelerado/software, o popup em toque físico e o histórico sobrevivendo a
+um reboot real.

@@ -47,6 +47,8 @@ pub enum Zone {
     /// amarrá-la ao índice de uma linha de configuração faria a boas-vindas
     /// depender de uma categoria que o usuário ainda nem viu.
     IdiomaLista,
+    /// Botão único do aviso de que a troca de driver exige reiniciar.
+    AvisoAcao,
 }
 
 impl Zone {
@@ -69,6 +71,7 @@ impl Zone {
             Zone::GameDetailActions => 4,
             Zone::PowerActions => 1,
             Zone::IdiomaLista => 1,
+            Zone::AvisoAcao => 1,
         }
     }
 
@@ -326,13 +329,16 @@ mod tests {
 
     #[test]
     fn carrossel_da_a_volta_nos_dois_sentidos() {
+        // A Home mostra no máximo cinco jogos, mesmo com oito no catálogo; o
+        // carrossel circula dentro dessa lista derivada.
         let mut s = state_with(8, 0);
+        assert_eq!(s.home_games().len(), 5);
         s.focus = Focus::at(Zone::HomeCarousel, 0);
 
         let left = navigate(&s, Dir::Left).unwrap();
-        assert_eq!(left.index, 7, "esquerda a partir de 0 deve ir para o último");
+        assert_eq!(left.index, 4, "esquerda a partir de 0 vai ao último dos cinco");
 
-        s.focus = Focus::at(Zone::HomeCarousel, 7);
+        s.focus = Focus::at(Zone::HomeCarousel, 4);
         let right = navigate(&s, Dir::Right).unwrap();
         assert_eq!(right.index, 0, "direita a partir do último deve voltar a 0");
     }

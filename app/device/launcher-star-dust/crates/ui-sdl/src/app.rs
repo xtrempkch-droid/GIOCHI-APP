@@ -177,7 +177,7 @@ impl App {
         // ao apertar é outra pergunta (`aparelho.sh input`).
         if let Some(codigos) = capacidades_do_kernel() {
             if !giochi_launcher_core::capacidades::tem_power(&codigos) {
-                eprintln!(
+                crate::log::registrar!(
                     "aviso: nenhum /dev/input declara KEY_POWER ({} código(s) no total); \
                      toque curto para dormir indisponível neste aparelho — \
                      o menu de energia continua no START",
@@ -200,7 +200,7 @@ impl App {
             volume.restaurar_salvo();
         }
         state.settings.volume = volume.atual();
-        eprintln!(
+        crate::log::registrar!(
             "volume: {}% ({})",
             volume.atual(),
             if volume.disponivel() {
@@ -245,7 +245,8 @@ impl App {
             }
         }
         state.settings.tema = crate::preferencias::carregar_tema().unwrap_or(Tema::PADRAO);
-        eprintln!(
+        state.settings.home_carrossel = crate::preferencias::carregar_home_carrossel();
+        crate::log::registrar!(
             "idioma: {} ({}){}",
             state.settings.idioma.nome(),
             state.settings.idioma.codigo(),
@@ -259,14 +260,19 @@ impl App {
         // aplica bidi. Dizer isso no log evita que "o árabe aparece com letras
         // soltas" seja tratado como regressão de desenho — ver `docs/idiomas.md`.
         if state.settings.idioma.dir() == giochi_launcher_core::idioma::Dir::Rtl {
-            eprintln!(
+            crate::log::registrar!(
                 "aviso: {} é escrita da direita para a esquerda e o SDL2_ttf sem \
                  HarfBuzz não faz shaping; as letras aparecem isoladas e na ordem \
                  do código (limitação declarada, não regressão)",
                 state.settings.idioma.nome()
             );
         }
-        eprintln!("tema: {}", state.settings.tema.rotulo());
+        crate::log::registrar!("tema: {}", state.settings.tema.rotulo());
+        crate::log::registrar!(
+            "carrossel da home: {} (máx. {} jogos)",
+            state.settings.home_carrossel.id(),
+            giochi_launcher_core::state::HOME_CARROSSEL_MAX
+        );
 
         let mut state = state;
         state = giochi_launcher_core::update(state, capacidades);
@@ -346,7 +352,7 @@ impl App {
         app.efeitos = Efeitos::novo(efeitos);
         if efeitos {
             let (l, a) = app.painter.logical_size();
-            eprintln!("efeitos: {} — {l}x{a}", Efeitos::lista());
+            crate::log::registrar!("efeitos: {} — {l}x{a}", Efeitos::lista());
         }
         app
     }
@@ -441,7 +447,7 @@ impl App {
         // aparece, o app reagiu e o problema é de desenho; se não aparece, o
         // problema é antes do app (mapa, código, driver).
         if std::env::var("GIOCHI_DEBUG_CMDS").is_ok() {
-            eprintln!("cmd: {cmd:?}  tela={:?}", self.state.screen);
+            crate::log::registrar!("cmd: {cmd:?}  tela={:?}", self.state.screen);
         }
 
         let tela_antes = self.state.screen;
@@ -449,6 +455,8 @@ impl App {
         let volume_antes = self.state.settings.volume;
         let idioma_antes = self.state.settings.idioma;
         let tema_antes = self.state.settings.tema;
+        let home_antes = self.state.settings.home_carrossel;
+        let driver_antes = self.state.settings.driver_video;
         let before = self.state.clone();
 
         // O pedido que só a UI sabe executar é lido **antes** do reducer: são
@@ -482,6 +490,8 @@ impl App {
         self.sync_volume(volume_antes, self.state.settings.volume);
         self.sync_idioma(idioma_antes, self.state.settings.idioma);
         self.sync_tema(tema_antes, self.state.settings.tema);
+        self.sync_home_carrossel(home_antes, self.state.settings.home_carrossel);
+        self.sync_driver_video(driver_antes, self.state.settings.driver_video);
         self.sync_sistema(tela_antes, self.state.screen);
     }
 
@@ -554,7 +564,7 @@ impl App {
         self.painter.clear(theme::bg());
         views::mensagem_central(&mut self.painter, mensagem);
         self.painter.present();
-        eprintln!("sistema: {mensagem}");
+        crate::log::registrar!("sistema: {mensagem}");
     }
 
     /// Executa o desligar/reiniciar de verdade.
@@ -613,13 +623,13 @@ impl App {
             return;
         }
         match crate::preferencias::salvar_idioma(agora) {
-            Ok(()) => eprintln!(
+            Ok(()) => crate::log::registrar!(
                 "idioma: {} -> {} ({})",
                 antes.codigo(),
                 agora.codigo(),
                 agora.nome()
             ),
-            Err(e) => eprintln!(
+            Err(e) => crate::log::registrar!(
                 "aviso: idioma não salvo ({e}) — a escolha vale até o próximo boot"
             ),
         }
@@ -631,8 +641,50 @@ impl App {
             return;
         }
         match crate::preferencias::salvar_tema(agora) {
-            Ok(()) => eprintln!("tema: {} -> {}", antes.id(), agora.id()),
-            Err(e) => eprintln!("aviso: tema não salvo ({e}) — a escolha vale até o próximo boot"),
+            Ok(()) => crate::log::registrar!("tema: {} -> {}", antes.id(), agora.id()),
+            Err(e) => crate::log::registrar!("aviso: tema não salvo ({e}) — a escolha vale até o próximo boot"),
+        }
+    }
+
+    fn sync_home_carrossel(
+        &mut self,
+        antes: giochi_launcher_core::state::CarrosselHome,
+        agora: giochi_launcher_core::state::CarrosselHome,
+    ) {
+        if antes == agora {
+            return;
+        }
+        match crate::preferencias::salvar_home_carrossel(agora) {
+            Ok(()) => crate::log::registrar!(
+                "carrossel da home: {} -> {}",
+                antes.id(),
+                agora.id()
+            ),
+            Err(e) => crate::log::registrar!(
+                "aviso: carrossel da home não salvo ({e}) — a escolha vale até o próximo boot"
+            ),
+        }
+    }
+
+    fn sync_driver_video(
+        &mut self,
+        antes: giochi_launcher_core::state::DriverVideo,
+        agora: giochi_launcher_core::state::DriverVideo,
+    ) {
+        if antes == agora {
+            return;
+        }
+        let backend = crate::preferencias::backend_de_driver(agora);
+        match crate::preferencias::salvar_backend(backend) {
+            Ok(()) => crate::log::registrar!(
+                "driver de vídeo: {} -> {} (gravado em {}; reinício necessário)",
+                antes.id(),
+                agora.id(),
+                crate::preferencias::ARQUIVO_BACKEND
+            ),
+            Err(e) => crate::log::registrar!(
+                "aviso: driver de vídeo não salvo ({e}) — a escolha vale até o próximo boot"
+            ),
         }
     }
 
@@ -644,7 +696,7 @@ impl App {
             return;
         }
         let aplicado = self.volume.definir(agora);
-        eprintln!("volume: {antes}% -> {aplicado}%");
+        crate::log::registrar!("volume: {antes}% -> {aplicado}%");
     }
 
     /// Leva o slider de brilho ao hardware.
@@ -671,14 +723,14 @@ impl App {
         match agora {
             Screen::Sleeping => {
                 self.backlight.apagar();
-                eprintln!("sono: backlight apagado");
+                crate::log::registrar!("sono: backlight apagado");
             }
             // Só restaura quando sai do sono de fato. Ir para `Shutdown` ou
             // `Boot` deixa a tela como está, senão a mensagem de desligado
             // ficaria invisível.
             Screen::Running if antes == Screen::Sleeping => {
                 self.backlight.restaurar();
-                eprintln!("acordado: backlight restaurado");
+                crate::log::registrar!("acordado: backlight restaurado");
             }
             _ => {}
         }
@@ -756,9 +808,12 @@ impl App {
             Hit::Filter(filter) => self.dispatch(Cmd::SetFilter(filter)),
             Hit::Carousel(index) => {
                 // Igual ao protótipo: o cartão lateral entra no centro, e só o
-                // cartão central abre o detalhe.
+                // cartão central abre o detalhe. `index` é posição na lista
+                // derivada da Home; `OpenGame` espera índice do catálogo.
                 if self.state.carousel == index {
-                    self.dispatch(Cmd::OpenGame(index));
+                    if let Some(game_index) = self.state.home_games().get(index).copied() {
+                        self.dispatch(Cmd::OpenGame(game_index));
+                    }
                 } else {
                     self.dispatch(Cmd::FocusAt(Zone::HomeCarousel, index));
                 }
@@ -822,6 +877,7 @@ impl App {
                 self.dispatch(Cmd::FocusAt(Zone::SearchResults, index));
                 self.dispatch(Cmd::Confirm);
             }
+            Hit::AvisoOk => self.dispatch(Cmd::Confirm),
             Hit::PowerTap => self.dispatch(Cmd::PowerShort),
         }
     }
@@ -940,6 +996,9 @@ impl App {
         if self.catalogo_visto.as_ref() == Some(&agora) {
             return None;
         }
+        crate::log::registrar!(
+            "catálogo: assinatura mudou — revisando (sem reiniciar o launcher)"
+        );
 
         // Ports **antes** de detectar: um port instalado pela GUI do PortMaster
         // fica em `/user/ports` e só vira cartão em `/user/apps` por este
@@ -950,7 +1009,7 @@ impl App {
             &crate::portmaster::raiz_apps(),
         );
         if let Some(linha) = relatorio.resumo() {
-            eprintln!("ports: {linha}");
+            crate::log::registrar!("ports: {linha}");
         }
 
         let relatorio = crate::emuladores::sincronizar(
@@ -959,15 +1018,19 @@ impl App {
             &crate::portmaster::raiz_apps(),
         );
         if let Some(linha) = relatorio.resumo() {
-            eprintln!("emuladores: {linha}");
+            crate::log::registrar!("emuladores: {linha}");
         }
 
         let c = match crate::catalogo::Catalogo::detectar_podado() {
-            Ok(c) => c,
+            Ok(mut c) => {
+                let historico = crate::historico::Historico::carregar();
+                historico.aplicar_em_catalogo(&mut c);
+                c
+            }
             Err(e) => {
                 // Disco ilegível por um instante (cartão em I/O) não pode
                 // esvaziar a tela: fica o catálogo que já estava lá.
-                eprintln!("catálogo: revisão falhou ({e}); mantendo o anterior");
+                crate::log::registrar!("catálogo: revisão falhou ({e}); mantendo o anterior");
                 self.catalogo_visto = Some(crate::catalogo::impressao());
                 return None;
             }
@@ -987,22 +1050,22 @@ impl App {
         let apps_antes: Vec<String> = self.state.apps.iter().map(|a| a.id.clone()).collect();
         for g in &c.games {
             if !jogos_antes.contains(&g.title) {
-                eprintln!("catálogo: entrou o jogo «{}»", g.title);
+                crate::log::registrar!("catálogo: entrou o jogo «{}»", g.title);
             }
         }
         for g in &jogos_antes {
             if !c.games.iter().any(|n| &n.title == g) {
-                eprintln!("catálogo: saiu o jogo «{g}»");
+                crate::log::registrar!("catálogo: saiu o jogo «{g}»");
             }
         }
         for a in &c.apps {
             if !apps_antes.contains(&a.id) {
-                eprintln!("catálogo: entrou o app «{}»", a.id);
+                crate::log::registrar!("catálogo: entrou o app «{}»", a.id);
             }
         }
         for a in &apps_antes {
             if !c.apps.iter().any(|n| &n.id == a) {
-                eprintln!("catálogo: saiu o app «{a}»");
+                crate::log::registrar!("catálogo: saiu o app «{a}»");
             }
         }
 
@@ -1097,7 +1160,7 @@ impl App {
             self.energia_registrada,
         ) {
             self.energia_registrada = true;
-            eprintln!(
+            crate::log::registrar!(
                 "energia: bateria {} · temperatura {}",
                 match (&bateria, nivel) {
                     (Some(b), Some(n)) => format!("{n}% ({})", b.status),
@@ -1138,7 +1201,7 @@ impl App {
         if rot != declarada {
             if self.rotation_ignorada != Some(declarada) {
                 self.rotation_ignorada = Some(declarada);
-                eprintln!(
+                crate::log::registrar!(
                     "rotação: {declarada:?} ignorada — a janela já veio paisagem (o toolkit girou)"
                 );
             }
@@ -1150,10 +1213,10 @@ impl App {
         }
         match self.painter.set_rotation(rot) {
             Ok(()) => {
-                eprintln!("rotação alterada em tempo real: {rot:?}");
+                crate::log::registrar!("rotação alterada em tempo real: {rot:?}");
                 self.dirty = true;
             }
-            Err(e) => eprintln!("aviso: não foi possível girar a tela ({e})"),
+            Err(e) => crate::log::registrar!("aviso: não foi possível girar a tela ({e})"),
         }
     }
 
@@ -1216,7 +1279,7 @@ impl App {
                     } else {
                         Cmd::Reboot
                     };
-                    eprintln!("acordando: entrada com a tela travada");
+                    crate::log::registrar!("acordando: entrada com a tela travada");
                     // O gesto serviu para acordar: consumir evita que soltar o
                     // botão emita `Curto` e durma de novo em seguida.
                     self.power.consumir();
@@ -1247,14 +1310,14 @@ impl App {
 
         match power_acao {
             Some(PowerAction::Longo) => {
-                eprintln!(
+                crate::log::registrar!(
                     "botão de energia: segurado {:.1}s, abrindo menu de energia",
                     self.power.segurado()
                 );
                 self.dispatch(Cmd::PowerHold);
             }
             Some(PowerAction::Curto) => {
-                eprintln!("botão de energia: toque curto, dormindo");
+                crate::log::registrar!("botão de energia: toque curto, dormindo");
                 self.dispatch(Cmd::PowerShort);
             }
             None => {}
@@ -1369,7 +1432,7 @@ impl App {
         }
 
         if !self.font_warned && self.painter.text_size("x", 12).0 == 0 {
-            eprintln!(
+            crate::log::registrar!(
                 "aviso: nenhuma fonte carregada — o texto não será desenhado.\n\
                  Coloque um TTF em assets/fonts/ ou passe --font <caminho>."
             );

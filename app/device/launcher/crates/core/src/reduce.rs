@@ -398,9 +398,10 @@ pub fn reduce(state: State, cmd: Cmd) -> State {
         Cmd::Catalogo { jogos, apps } => {
             let mut novo = State { games: jogos, apps, ..state };
 
-            // O destaque do carrossel e o "carrossel" do foco são o mesmo
-            // número em abas diferentes; sem o `min` ele aponta para fora.
-            novo.carousel = novo.carousel.min(novo.games.len().saturating_sub(1));
+            // O destaque do carrossel é uma posição na lista derivada da Home
+            // (no máximo cinco jogos), não um índice do catálogo inteiro.
+            let total_home = novo.home_games().len();
+            novo.carousel = novo.carousel.min(total_home.saturating_sub(1));
 
             // O jogo aberto na tela de detalhe foi removido? A tela fica no
             // último item em vez de fechar: fechar sozinha uma tela que o
@@ -715,14 +716,14 @@ mod tests {
     #[test]
     fn troca_de_aba_preserva_foco_por_aba() {
         let mut s = demo();
-        s.focus = Focus::at(Zone::HomeCarousel, 5);
+        s.focus = Focus::at(Zone::HomeCarousel, 4);
 
         let s = reduce(s, Cmd::TabNext);
         assert_eq!(s.tab, Tab::Library);
 
         let s = reduce(s, Cmd::TabPrev);
         assert_eq!(s.tab, Tab::Home);
-        assert_eq!(s.carousel, 5, "carrossel volta na posição anterior");
+        assert_eq!(s.carousel, 4, "carrossel volta na posição anterior");
     }
 
     #[test]
@@ -747,7 +748,7 @@ mod tests {
         let s = reduce(s, Cmd::TabPrev);
 
         assert_eq!(s.tab, Tab::Home);
-        assert_eq!(s.carousel, 6, "voltar para a Home não perde a seleção");
+        assert_eq!(s.carousel, 4, "o índice é limitado aos cinco da Home");
     }
 
     #[test]
@@ -766,8 +767,8 @@ mod tests {
         let s = demo();
         let s = reduce(s, Cmd::FocusAt(Zone::HomeCarousel, 99));
 
-        assert_eq!(s.carousel, 7, "índice fora da lista cai no último jogo");
-        assert_eq!(s.focus, Focus::at(Zone::HomeCarousel, 7));
+        assert_eq!(s.carousel, 4, "índice fora da lista cai no último dos cinco");
+        assert_eq!(s.focus, Focus::at(Zone::HomeCarousel, 4));
     }
 
     #[test]
@@ -1451,6 +1452,14 @@ mod tests {
                 // Com `settings_ajustavel` devolvendo `true` para tudo, ela
                 // continuava passando: um teste que se desculpa não testa nada.
                 if crate::state::settings_ajustavel(cat, linha) {
+                    // O driver de vídeo abre o popup de reinício ao mudar; a
+                    // linha foi ajustada e o modal assume o foco (A/B fecham e
+                    // devolvem para a mesma linha).
+                    if s.top_overlay() == Some(Overlay::AvisoReinicio) {
+                        assert_eq!(s.focus.zone, Zone::AvisoAcao);
+                        assert!(s.settings != antes.settings, "o driver devia ter mudado");
+                        continue;
+                    }
                     assert_eq!(
                         s.focus.zone,
                         Zone::SettingsContent,
@@ -1609,6 +1618,82 @@ mod tests {
     }
 
     #[test]
+    fn home_mostra_cinco_por_recentes_ou_mais_jogados() {
+        let jogos: Vec<Game> = (0..8)
+            .map(|i| {
+                let mut g = Game::new(i as u32, &format!("Jogo {i}"), "Cat", 0.0, "nunca", false);
+                if i < 6 {
+                    g.last_played_at = 1_000 + i as u64;
+                    g.play_count = i as u32;
+                    g.hours = i as f32;
+                }
+                g
+            })
+            .collect();
+        let mut s = State::new(jogos, Vec::new());
+        s.screen = Screen::Running;
+
+        // Recentes: últimos timestamps primeiro, cortado em 5.
+        s.settings.home_carrossel = crate::state::CarrosselHome::Recentes;
+        assert_eq!(s.home_games(), vec![5, 4, 3, 2, 1]);
+        assert_eq!(s.focused_game().map(|g| g.title.as_str()), Some("Jogo 5"));
+
+        // Mais jogados: maior contagem primeiro.
+        s.settings.home_carrossel = crate::state::CarrosselHome::MaisJogados;
+        assert_eq!(s.home_games(), vec![5, 4, 3, 2, 1]);
+
+        // Sem histórico nenhum, cai nos primeiros cinco do catálogo.
+        s.games.iter_mut().for_each(|g| {
+            g.last_played_at = 0;
+            g.play_count = 0;
+            g.hours = 0.0;
+        });
+        assert_eq!(s.home_games(), vec![0, 1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn trocar_carrossel_da_home_pela_config_reancora() {
+        let mut s = demo();
+        s.tab = Tab::Settings;
+        s.settings_category = 0; // aparência
+        s.focus = Focus::at(Zone::SettingsContent, 3);
+        s.carousel = 4;
+        for g in &mut s.games {
+            g.hours = 0.0;
+        }
+        s.games[0].last_played_at = 10;
+        s.games[0].play_count = 1;
+        s.games[1].last_played_at = 20;
+        s.games[1].play_count = 2;
+
+        // Aparência linha 3: recentes -> mais jogados.
+        s = reduce(s, Cmd::Nav(Dir::Right));
+        assert_eq!(s.settings.home_carrossel, crate::state::CarrosselHome::MaisJogados);
+        // Só dois jogos têm histórico; o carrossel não pode apontar para fora.
+        assert_eq!(s.zone_len(Zone::HomeCarousel), 2);
+        assert!(s.carousel < 2);
+    }
+
+    #[test]
+    fn trocar_driver_de_video_avisa_e_sobrevive_ao_popup() {
+        let mut s = demo();
+        s.tab = Tab::Settings;
+        s.settings_category = 4; // sistema
+        s.focus = Focus::at(Zone::SettingsContent, 2);
+
+        s = reduce(s, Cmd::Nav(Dir::Right));
+        assert_eq!(s.settings.driver_video, crate::state::DriverVideo::Software);
+        assert_eq!(s.top_overlay(), Some(Overlay::AvisoReinicio));
+        assert_eq!(s.focus.zone, Zone::AvisoAcao);
+
+        // A fecha o popup e devolve o foco para a linha do driver.
+        s = reduce(s, Cmd::Confirm);
+        assert_eq!(s.top_overlay(), None);
+        assert_eq!(s.focus, Focus::at(Zone::SettingsContent, 2));
+        assert_eq!(s.settings.driver_video, crate::state::DriverVideo::Software);
+    }
+
+    #[test]
     fn linha_nao_ajustavel_nao_tem_rodape_de_ajuste() {
         // `settings_ajustavel` é consultada pelo rodapé; se ela dissesse "sim"
         // numa linha que não ajusta nada, a tela voltaria a prometer um ajuste
@@ -1628,6 +1713,17 @@ mod tests {
             !crate::state::settings_ajustavel(aparência, 2),
             "escala acompanha o painel: anunciar ajuste nela seria promessa vazia"
         );
+        assert!(
+            crate::state::settings_ajustavel(aparência, 3),
+            "a fonte do carrossel é escolhida com ← →"
+        );
+        let sistema = crate::state::SETTINGS_CATEGORIES
+            .iter()
+            .position(|c| *c == "system")
+            .expect("a categoria sistema existe");
+        assert!(crate::state::settings_ajustavel(sistema, 1), "desempenho ajusta");
+        assert!(crate::state::settings_ajustavel(sistema, 2), "driver de vídeo ajusta");
+        assert!(!crate::state::settings_ajustavel(sistema, 0), "versão é informativa");
     }
 
     #[test]

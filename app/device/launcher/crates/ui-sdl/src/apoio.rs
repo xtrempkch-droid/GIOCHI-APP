@@ -46,7 +46,7 @@ pub(crate) fn informar_projecao(painter: &draw::Painter) {
     }
     let m = views::Moldura::de(painter);
     let (ow, oh) = painter.painel();
-    eprintln!(
+    crate::log::registrar!(
         "output {ow}x{oh} desenha em projeto {dw}x{dh} \
          (escala 1,0; densidade {:.2}{})",
         m.k,
@@ -89,10 +89,10 @@ pub(crate) fn garantir_pastas_do_usuario() {
     }
     let relatorio = garantir_pastas_em(std::path::Path::new(RAIZ_DADOS));
     for caminho in &relatorio.criadas {
-        eprintln!("pastas: {caminho} criada (imagem anterior à partição de dados)");
+        crate::log::registrar!("pastas: {caminho} criada (imagem anterior à partição de dados)");
     }
     for (caminho, erro) in &relatorio.falhas {
-        eprintln!("pastas: {caminho}: {erro}");
+        crate::log::registrar!("pastas: {caminho}: {erro}");
     }
 }
 
