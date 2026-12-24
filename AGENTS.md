@@ -1197,9 +1197,15 @@ o supervisor subiu outro".
 Dust, clippy `-D warnings` nos dois, `verificar-telas` 15 telas × 3 tamanhos,
 `verificar-capas` (Home 2D/3D, Biblioteca, Apps, 11 emuladores), log e rotação
 com `GIOCHI_LOG`, lançamento de jogo falso com retorno e `--teclas` no driver.
-Persistência em `/user/.config/giochi` coberta por testes unitários (o `/user` do
-PC de desenvolvimento não é gravável). **Falta medir no X55:** popup por toque
-físico, gravação num cartão real e histórico sobrevivendo a reboot; o
+**Medido no X55 em 24/12/2026** (`main-d78628bf`): `aparelho.sh verificar` =
+99,9 % contra o PC com 4 jogos sem cartão repetido e 0 falha de GPU; o driver
+gravou e releu `/user/.config/giochi/video_driver` no cartão (`panfrost ↔
+panfrost-experimental`) com popup capturado pela tela `aviso-driver`; o jogo
+temporário em `/user/games` foi detectado ao vivo (`assinatura mudou — revisando
+(sem reiniciar o launcher)` / `entrou o jogo`), lançado com registro em
+`/user/.config/giochi/played` (`sessão: ... terminou` / `durou 0s — voltando à
+interface`) e ao ser removido logou `saiu o jogo`. **Não medido:** toque físico
+no popup (usado `--teclas`) e persistência depois de um reboot real; o
 `panfrost-experimental` ainda não existe (só a escolha persistida).
 
 ## 7. Apps sobre a engine: Star Dust e Música

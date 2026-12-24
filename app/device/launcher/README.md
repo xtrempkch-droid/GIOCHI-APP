@@ -100,7 +100,9 @@ preciso reiniciar. O experimental é a opção reservada à implementação futu
 por `--render`/`GIOCHI_RENDER`/`GIOCHI_GLES`), separado desta linha. O launcher
 grava log em `/user/.giochi/launcher.log` (rotação em 64 KiB; `GIOCHI_LOG`
 sobrepõe no PC), que `aparelho.sh log` mostra junto com o `init.log` do
-supervisor. Detalhes:
+supervisor. Medido no X55 em 24/12/2026 (ver `docs/carrossel-driver-log.md`
+§5): Home sem duplicata com 4 jogos, driver gravado/reledo do cartão, histórico
+de lançamento e revisão de catálogo que não reinicia o launcher. Detalhes:
 [`docs/carrossel-driver-log.md`](../../../docs/carrossel-driver-log.md).
 
 ## Idiomas e tema

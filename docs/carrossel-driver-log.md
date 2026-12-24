@@ -138,7 +138,9 @@ direta: revisão de catálogo registra "sem reiniciar o launcher"; retorno de jo
 registra a sessão e a reabertura; processo novo aparece como outro banner com
 pid diferente, e o motivo da queda está no `init.log`/`PANICO`.
 
-## 5. Verificação desta rodada (PC)
+## 5. Verificação (PC e X55)
+
+PC:
 
 - `bash scripts/compilar-launcher.sh --testes`: 441 testes (235 ui-sdl + 206
   core);
@@ -149,11 +151,32 @@ pid diferente, e o motivo da queda está no `init.log`/`PANICO`.
 - `node scripts/verificar-capas.mjs`: Home 2D/3D, Biblioteca, Apps e 11
   emuladores;
 - log com `GIOCHI_LOG=/tmp/...`: banner, backend, catálogo, driver, histórico,
-  lançamento de jogo falso e retorno registrados; rotação para `.1` conferida;
-- persistência de `/user/.config/giochi/*` exercitada por testes unitários
-  (o `/user` do PC de desenvolvimento não é gravável).
+  lançamento de jogo falso e retorno registrados; rotação para `.1` conferida.
 
-**Não medido no X55** (sem acesso nesta rodada): o popup em toque físico, a
-gravação de `/user/.config/giochi/video_driver` num cartão real e o histórico
-sobrevivendo a um reboot. O driver `panfrost-experimental` não existe ainda —
-só a escolha persistida está pronta.
+**X55 (`main-d78628bf`, 24/12/2026):** binários arm64 do launcher e do Star Dust
+instalados por `aparelho.sh instalar` / `compilar-launcher-arm64.sh --instalar`
+com sha256 conferido; `aparelho.sh verificar` no launcher em execução deu
+**99,9 %** contra a referência do PC (4 jogos na Home, sem cartão repetido),
+0 falha de página da GPU e `opengles2` em 20 quadros.
+
+- **driver de vídeo**: `--tela sistema --foco conteudo:2 --teclas right` no
+  X55 escreveu `/user/.config/giochi/video_driver` = `panfrost-experimental`,
+  logou `driver de vídeo: panfrost -> panfrost-experimental (... reinício
+  necessário ...)` e levou o foco a `AvisoAcao`; a execução seguinte leu
+  `panfrost-experimental` do cartão, e o toque inverso gravou `panfrost`. O
+  popup (`--tela aviso-driver`) foi fotografado no aparelho e fecha em `A`/`B`.
+- **histórico**: jogo temporário em `/user/games` foi detectado com o launcher
+  aberto (`catálogo: assinatura mudou — revisando (sem reiniciar o launcher)` /
+  `entrou o jogo`), o lançamento gravou `/user/.config/giochi/played` e logou
+  `sessão: teste-historico terminou (status 0)` e `durou 0s — voltando à
+  interface`; a remoção logou `saiu o jogo`. Os arquivos de teste foram
+  apagados depois.
+- **log**: `/user/.giochi/launcher.log` é escrito pelo launcher em execução, com
+  banner, driver, ports, emuladores, catálogo, revisão e sessão; a revisão
+  duplicava `ports: ports:` / `emuladores: emuladores:` (o resumo já traz o
+  prefixo) e foi corrigida.
+
+**Não medido:** toque físico no popup (usado `--teclas` e `--tela`) e um ciclo
+de reboot real (driver e histórico foram escritos e relidos do cartão, não
+depois de desligar). O driver `panfrost-experimental` não existe ainda — só a
+escolha persistida está pronta.

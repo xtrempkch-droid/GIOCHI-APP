@@ -1013,7 +1013,7 @@ impl App {
             &crate::portmaster::raiz_apps(),
         );
         if let Some(linha) = relatorio.resumo() {
-            crate::log::registrar!("ports: {linha}");
+            crate::log::registrar!("{linha}");
         }
 
         let relatorio = crate::emuladores::sincronizar(
@@ -1022,7 +1022,7 @@ impl App {
             &crate::portmaster::raiz_apps(),
         );
         if let Some(linha) = relatorio.resumo() {
-            crate::log::registrar!("emuladores: {linha}");
+            crate::log::registrar!("{linha}");
         }
 
         let c = match crate::catalogo::Catalogo::detectar_podado() {
