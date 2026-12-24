@@ -377,7 +377,7 @@ mod tests {
         let mut s = State::new(Vec::new(), Vec::new());
         s.settings.idioma = Idioma::Pt;
         s.settings.home_carrossel = CarrosselHome::MaisJogados;
-        s.settings.driver_video = DriverVideo::Software;
+        s.settings.driver_video = DriverVideo::PanfrostExperimental;
 
         let ap = super::linhas_da_categoria("appearance", &s);
         assert_eq!(ap[3].0, "Carrossel");
@@ -385,7 +385,7 @@ mod tests {
 
         let sis = super::linhas_da_categoria("system", &s);
         assert_eq!(sis[2].0, "Driver de vídeo");
-        assert_eq!(sis[2].1, "Software");
+        assert_eq!(sis[2].1, "Panfrost (experimental)");
     }
 
     /// A linha da escala continua sendo informativa, e não um ajuste.

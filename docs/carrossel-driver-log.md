@@ -65,21 +65,33 @@ histórico real do console mudaria a Home e reprovaria um desenho correto. Os
 scripts `aparelho.sh verificar`, `verificar-capas.mjs`, `verificar-telas.mjs` e
 `verificar-star-dust.sh` passam a variável.
 
-## 3. Driver de vídeo em Config › Sistema
+## 3. Driver de GPU em Config › Sistema
 
-A linha nova (`Config › Sistema › Driver de vídeo`) alterna, com `← →`:
+A linha nova (`Config › Sistema › Driver de vídeo`) alterna, com `← →`, entre
+os drivers de GPU do aparelho:
 
-| valor | id gravado | comportamento |
+| valor | id gravado | estado |
 | --- | --- | --- |
-| Automático | `auto` | deixa o SDL escolher |
-| Software | `software` | hint `SDL_RENDER_DRIVER=software` |
-| Acelerado (OpenGL ES) | `opengles2` | hint `SDL_RENDER_DRIVER=opengles2` |
+| Panfrost | `panfrost` | **atual** (o driver da imagem) |
+| Panfrost (experimental) | `panfrost-experimental` | reservado à implementação futura |
 
-`App::sync_driver_video` grava `/user/.config/giochi/render` pelo mesmo caminho
-de `preferencias::salvar_backend` (o `--render` já usado no diagnóstico). O
-valor lido no próximo `main` é aplicado **antes** de criar a janela — por isso a
-troca não vale na sessão atual. Ao mudar, o reducer empilha
-`Overlay::AvisoReinicio`, um modal com:
+A escolha é gravada em `/user/.config/giochi/video_driver` por
+`preferencias::salvar_driver` (`App::sync_driver_video`, nos dois launchers) e
+lida no `main` por `preferencias::carregar_driver` antes da janela, passando por
+`preferencias::aplicar_driver` — é esse o ponto de entrada da implementação
+futura do driver experimental. `DriverVideo` vive no núcleo
+(`core/src/state.rs`); o `ui-sdl` persiste o arquivo e aplica. Hoje a função só
+registra a escolha no log (o `panfrost-experimental` ainda não está
+implementado; o Panfrost atual segue em uso) e a tela de diagnóstico
+`aviso-driver` força o experimental para fotografar o popup. Quando o driver
+existir, quem o aplicar lê o mesmo valor.
+
+`/user/.config/giochi/render` (`auto`/`software`/`opengles2`) continua sendo o
+**outro** seletor — o backend do SDL, usado como botão de pânico por
+`--render`/`GIOCHI_RENDER`/`GIOCHI_GLES` (§6.12 do `AGENTS.md`). A linha de
+Config não mexe nele.
+
+Ao mudar, o reducer empilha `Overlay::AvisoReinicio`, um modal com:
 
 - título e corpo traduzidos nos dez idiomas (`RestartTitle`, `RestartBody` com o
   nome do driver escolhido);
@@ -141,6 +153,7 @@ pid diferente, e o motivo da queda está no `init.log`/`PANICO`.
 - persistência de `/user/.config/giochi/*` exercitada por testes unitários
   (o `/user` do PC de desenvolvimento não é gravável).
 
-**Não medido no X55** (sem acesso nesta rodada): o comportamento em KMSDRM com
-driver acelerado/software, o popup em toque físico e o histórico sobrevivendo a
-um reboot real.
+**Não medido no X55** (sem acesso nesta rodada): o popup em toque físico, a
+gravação de `/user/.config/giochi/video_driver` num cartão real e o histórico
+sobrevivendo a um reboot. O driver `panfrost-experimental` não existe ainda —
+só a escolha persistida está pronta.

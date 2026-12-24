@@ -89,7 +89,7 @@ pub(super) fn trocar_carrossel_home(
 
 /// Troca o driver de vídeo e empilha o aviso de reinício.
 ///
-/// A gravação do arquivo `/user/.config/giochi/render` é feita pela camada
+/// A gravação do arquivo `/user/.config/giochi/video_driver` é feita pela camada
 /// `ui-sdl` (o núcleo não toca em disco); aqui só a decisão de estado e o
 /// popup que o usuário pediu.
 pub(super) fn trocar_driver_video(

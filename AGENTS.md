@@ -1175,11 +1175,14 @@ gravada antes de lançar, duração somada no retorno) e alimenta também a data
 do detalhe e o filtro Recentes. `GIOCHI_SEM_HISTORICO=1` zera o histórico para a
 verificação de quadro aparelho × PC não divergir.
 
-**Driver de vídeo em Config › Sistema** (`auto`/`software`/`opengles2`): a seta
-grava `/user/.config/giochi/render` via `App::sync_driver_video` e empilha
-`Overlay::AvisoReinicio`, um modal traduzido nos dez idiomas avisando que é
-preciso reiniciar; `A`/`B` fecham e devolvem o foco para a linha. O valor é
-aplicado antes da janela no próximo `main` (hint do SDL).
+**Driver de GPU em Config › Sistema** (`Panfrost` ↔ `Panfrost (experimental)`):
+a seta grava `/user/.config/giochi/video_driver` via `App::sync_driver_video` e
+empilha `Overlay::AvisoReinicio`, um modal traduzido nos dez idiomas avisando
+que é preciso reiniciar; `A`/`B` fecham e devolvem o foco para a linha. O
+Panfrost atual é o padrão; o `panfrost-experimental` é a opção reservada à
+implementação futura (a escolha já é persistida e logada, mas ainda não muda o
+driver em uso). `/user/.config/giochi/render` (`auto`/`software`/`opengles2`)
+continua sendo o seletor **do backend do SDL** (§6.12), separado desta linha.
 
 **Log persistente**: `ui-sdl/src/log.rs` grava `stderr` também em
 `/user/.giochi/launcher.log` (64 KiB, rotação `.1`; `GIOCHI_LOG` sobrepõe no PC),
@@ -1195,8 +1198,9 @@ Dust, clippy `-D warnings` nos dois, `verificar-telas` 15 telas × 3 tamanhos,
 `verificar-capas` (Home 2D/3D, Biblioteca, Apps, 11 emuladores), log e rotação
 com `GIOCHI_LOG`, lançamento de jogo falso com retorno e `--teclas` no driver.
 Persistência em `/user/.config/giochi` coberta por testes unitários (o `/user` do
-PC de desenvolvimento não é gravável). **Falta medir no X55:** KMSDRM com os três
-drivers, popup por toque físico e histórico sobrevivendo a reboot real.
+PC de desenvolvimento não é gravável). **Falta medir no X55:** popup por toque
+físico, gravação num cartão real e histórico sobrevivendo a reboot; o
+`panfrost-experimental` ainda não existe (só a escolha persistida).
 
 ## 7. Apps sobre a engine: Star Dust e Música
 

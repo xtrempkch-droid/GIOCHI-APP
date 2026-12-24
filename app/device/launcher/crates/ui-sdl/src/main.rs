@@ -235,6 +235,12 @@ fn main() -> Result<(), String> {
         }
     }
 
+    // Driver de GPU escolhido em Config › Sistema (`panfrost` ↔
+    // `panfrost-experimental`). Lido e aplicado antes da janela: a
+    // implementação futura do experimental entra em `aplicar_driver`.
+    let driver_video = preferencias::carregar_driver();
+    preferencias::aplicar_driver(driver_video);
+
     if avulsos::testar_backlight(&args)? {
         return Ok(());
     }
@@ -447,15 +453,9 @@ fn main() -> Result<(), String> {
         }
     };
 
-    // Driver efetivo deste processo: o `main` já decidiu o hint do SDL antes de
-    // criar a janela. A tela de Config › Sistema mostra este valor; trocar lá
-    // grava o arquivo para o próximo boot.
-    state.settings.driver_video = preferencias::driver_de_backend(backend);
-    crate::log::registrar!(
-        "driver de vídeo: {} (efetivo neste processo: {})",
-        state.settings.driver_video.id(),
-        backend.id()
-    );
+    // A tela de Config › Sistema mostra a escolha lida antes da janela; `--tela
+    // aviso-driver` ainda pode forçá-la para fotografar o popup.
+    state.settings.driver_video = driver_video;
 
     // Idioma forçado pela linha de comando: muda a interface desta sessão e
     // **não** grava. `idioma_definido` fica `true` porque a pergunta "primeira

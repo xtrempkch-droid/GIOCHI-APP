@@ -1682,7 +1682,10 @@ mod tests {
         s.focus = Focus::at(Zone::SettingsContent, 2);
 
         s = reduce(s, Cmd::Nav(Dir::Right));
-        assert_eq!(s.settings.driver_video, crate::state::DriverVideo::Software);
+        assert_eq!(
+            s.settings.driver_video,
+            crate::state::DriverVideo::PanfrostExperimental
+        );
         assert_eq!(s.top_overlay(), Some(Overlay::AvisoReinicio));
         assert_eq!(s.focus.zone, Zone::AvisoAcao);
 
@@ -1690,7 +1693,10 @@ mod tests {
         s = reduce(s, Cmd::Confirm);
         assert_eq!(s.top_overlay(), None);
         assert_eq!(s.focus, Focus::at(Zone::SettingsContent, 2));
-        assert_eq!(s.settings.driver_video, crate::state::DriverVideo::Software);
+        assert_eq!(
+            s.settings.driver_video,
+            crate::state::DriverVideo::PanfrostExperimental
+        );
     }
 
     #[test]

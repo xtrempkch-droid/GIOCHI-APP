@@ -521,9 +521,9 @@ pub(crate) fn boas_vindas(p: &mut Painter, state: &State, layout: &mut Layout) {
 
 /// Aviso de que a troca do driver de vídeo exige reiniciar o console.
 ///
-/// O driver é gravado em `/user/.config/giochi/render` no momento da troca;
-/// como o hint do SDL é aplicado antes da janela existir, a sessão atual não
-/// muda de backend. O popup informa isso e fecha com `A`/`B`.
+/// O driver é gravado em `/user/.config/giochi/video_driver` no momento da
+/// troca; como o driver de GPU só é carregado no boot, a sessão atual não
+/// muda de driver. O popup informa isso e fecha com `A`/`B`.
 pub(crate) fn aviso_reinicio(p: &mut Painter, state: &State, layout: &mut Layout) {
     let m = Moldura::de(p);
     let borda = m.e(24).max(10);

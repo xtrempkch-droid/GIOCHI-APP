@@ -648,11 +648,12 @@ impl App {
         }
     }
 
-    /// Grava o driver de vídeo escolhido em Config › Sistema.
+    /// Grava o driver de GPU escolhido em Config › Sistema.
     ///
-    /// O arquivo é lido pelo próximo `main` **antes** de criar a janela/hint do
-    /// SDL, por isso a troca só vale depois de reiniciar — o popup
-    /// `Overlay::AvisoReinicio` avisa o usuário.
+    /// O driver de GPU só é carregado no boot, então a troca vale depois de
+    /// reiniciar — o popup `Overlay::AvisoReinicio` avisa o usuário. Hoje o
+    /// aparelho usa o Panfrost atual; o `PanfrostExperimental` é a escolha
+    /// reservada à implementação futura, que lerá o mesmo arquivo.
     fn sync_driver_video(
         &mut self,
         antes: giochi_launcher_core::state::DriverVideo,
@@ -661,13 +662,17 @@ impl App {
         if antes == agora {
             return;
         }
-        let backend = crate::preferencias::backend_de_driver(agora);
-        match crate::preferencias::salvar_backend(backend) {
+        match crate::preferencias::salvar_driver(agora) {
             Ok(()) => crate::log::registrar!(
-                "driver de vídeo: {} -> {} (gravado em {}; reinício necessário)",
+                "driver de vídeo: {} -> {} (gravado em {}; reinício necessário{})",
                 antes.id(),
                 agora.id(),
-                crate::preferencias::ARQUIVO_BACKEND
+                crate::preferencias::ARQUIVO_DRIVER,
+                if agora.experimental() {
+                    "; experimental reservado à implementação futura"
+                } else {
+                    ""
+                }
             ),
             Err(e) => crate::log::registrar!(
                 "aviso: driver de vídeo não salvo ({e}) — a escolha vale até o próximo boot"

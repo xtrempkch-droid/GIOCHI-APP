@@ -92,11 +92,15 @@ dessincronizados.
 O carrossel da Home mostra até cinco jogos — os últimos abertos ou os mais
 jogados, escolhido em **Config › Aparência › Carrossel** — com o histórico em
 `/user/.config/giochi/played`. **Config › Sistema › Driver de vídeo** alterna
-`auto`/`software`/`opengles2` e grava `/user/.config/giochi/render`; a troca
-abre um popup avisando que é preciso reiniciar (o hint do SDL só é aplicado na
-próxima abertura). O launcher grava log em `/user/.giochi/launcher.log`
-(rotação em 64 KiB; `GIOCHI_LOG` sobrepõe no PC), que `aparelho.sh log` mostra
-junto com o `init.log` do supervisor. Detalhes:
+`Panfrost` ↔ `Panfrost (experimental)` e grava
+`/user/.config/giochi/video_driver`; a troca abre um popup avisando que é
+preciso reiniciar. O experimental é a opção reservada à implementação futura
+(hoje o Panfrost atual segue em uso). O `render` de
+`/user/.config/giochi/render` continua sendo o backend do SDL (botão de pânico
+por `--render`/`GIOCHI_RENDER`/`GIOCHI_GLES`), separado desta linha. O launcher
+grava log em `/user/.giochi/launcher.log` (rotação em 64 KiB; `GIOCHI_LOG`
+sobrepõe no PC), que `aparelho.sh log` mostra junto com o `init.log` do
+supervisor. Detalhes:
 [`docs/carrossel-driver-log.md`](../../../docs/carrossel-driver-log.md).
 
 ## Idiomas e tema

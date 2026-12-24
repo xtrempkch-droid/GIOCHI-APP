@@ -674,13 +674,17 @@ impl App {
         if antes == agora {
             return;
         }
-        let backend = crate::preferencias::backend_de_driver(agora);
-        match crate::preferencias::salvar_backend(backend) {
+        match crate::preferencias::salvar_driver(agora) {
             Ok(()) => crate::log::registrar!(
-                "driver de vídeo: {} -> {} (gravado em {}; reinício necessário)",
+                "driver de vídeo: {} -> {} (gravado em {}; reinício necessário{})",
                 antes.id(),
                 agora.id(),
-                crate::preferencias::ARQUIVO_BACKEND
+                crate::preferencias::ARQUIVO_DRIVER,
+                if agora.experimental() {
+                    "; experimental reservado à implementação futura"
+                } else {
+                    ""
+                }
             ),
             Err(e) => crate::log::registrar!(
                 "aviso: driver de vídeo não salvo ({e}) — a escolha vale até o próximo boot"

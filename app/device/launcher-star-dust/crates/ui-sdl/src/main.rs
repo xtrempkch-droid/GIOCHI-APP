@@ -294,6 +294,12 @@ fn main() -> Result<(), String> {
         }
     }
 
+    // Driver de GPU escolhido em Config › Sistema (`panfrost` ↔
+    // `panfrost-experimental`). Lido e aplicado antes da janela: a
+    // implementação futura do experimental entra em `aplicar_driver`.
+    let driver_video = preferencias::carregar_driver();
+    preferencias::aplicar_driver(driver_video);
+
     if avulsos::testar_backlight(&args)? {
         return Ok(());
     }
@@ -483,22 +489,19 @@ fn main() -> Result<(), String> {
         }
     };
 
-    // Idioma forçado pela linha de comando: muda a interface desta sessão e
-    // **não** grava. `idioma_definido` fica `true` porque a pergunta "primeira
-    // abertura?" já foi respondida por quem passou a chave — senão a tela de
-    // boas-vindas cobriria justamente a foto que se queria tirar.
-    state.settings.driver_video = preferencias::driver_de_backend(backend);
-    crate::log::registrar!(
-        "driver de vídeo: {} (efetivo neste processo: {})",
-        state.settings.driver_video.id(),
-        backend.id()
-    );
+    // A tela de Config › Sistema mostra a escolha lida antes da janela; `--tela
+    // aviso-driver` ainda pode forçá-la para fotografar o popup.
+    state.settings.driver_video = driver_video;
 
     if let Some(modo) = carrossel_forcado {
         state.settings.carrossel = modo;
         crate::log::registrar!("--carrossel: {} — não grava", modo.id());
     }
 
+    // Idioma forçado pela linha de comando: muda a interface desta sessão e
+    // **não** grava. `idioma_definido` fica `true` porque a pergunta "primeira
+    // abertura?" já foi respondida por quem passou a chave — senão a tela de
+    // boas-vindas cobriria justamente a foto que se queria tirar.
     if let Some(idioma) = idioma_forcado {
         state.settings.idioma = idioma;
         state.idioma_definido = true;

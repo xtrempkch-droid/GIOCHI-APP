@@ -203,42 +203,42 @@ impl CarrosselHome {
     }
 }
 
-/// Driver de vídeo escolhido em Config › Sistema.
+/// Driver de GPU escolhido em Config › Sistema.
 ///
-/// O `preferencias::Backend` do `ui-sdl` é o mesmo trio (`auto`,
-/// `software`, `opengles2`), mas o núcleo não pode depender da camada SDL.
-/// Este enum carrega o valor na tela; quem grava o arquivo é o `ui-sdl`.
+/// Hoje o aparelho usa o **Panfrost** da imagem (`Panfrost`). O
+/// `PanfrostExperimental` é a opção reservada ao driver experimental que ainda
+/// será adicionado: o núcleo guarda a escolha e a tela mostra o valor; quem
+/// persiste e, no futuro, aplica o driver é o `ui-sdl`
+/// (`/user/.config/giochi/video_driver`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum DriverVideo {
-    /// Deixa o SDL escolher (no X55, `opengles2`).
+    /// Panfrost atual, o que está na imagem.
     #[default]
-    Auto,
-    /// Renderizador por software.
-    Software,
-    /// OpenGL ES / `opengles2`.
-    Acelerado,
+    Panfrost,
+    /// Panfrost experimental — reservado à implementação futura.
+    PanfrostExperimental,
 }
 
 impl DriverVideo {
-    pub const TODOS: [DriverVideo; 3] = [
-        DriverVideo::Auto,
-        DriverVideo::Software,
-        DriverVideo::Acelerado,
+    pub const TODOS: [DriverVideo; 2] = [
+        DriverVideo::Panfrost,
+        DriverVideo::PanfrostExperimental,
     ];
 
     pub const fn id(self) -> &'static str {
         match self {
-            DriverVideo::Auto => "auto",
-            DriverVideo::Software => "software",
-            DriverVideo::Acelerado => "opengles2",
+            DriverVideo::Panfrost => "panfrost",
+            DriverVideo::PanfrostExperimental => "panfrost-experimental",
         }
     }
 
     pub fn de_id(id: &str) -> Option<Self> {
         match id.trim().to_ascii_lowercase().as_str() {
-            "auto" | "" => Some(DriverVideo::Auto),
-            "software" | "sw" => Some(DriverVideo::Software),
-            "opengles2" | "gles" | "acelerado" => Some(DriverVideo::Acelerado),
+            "panfrost" | "" => Some(DriverVideo::Panfrost),
+            "panfrost-experimental"
+            | "panfrost_experimental"
+            | "panfrost experimental"
+            | "experimental" => Some(DriverVideo::PanfrostExperimental),
             _ => None,
         }
     }
@@ -249,14 +249,18 @@ impl DriverVideo {
         Self::TODOS[novo]
     }
 
+    /// `true` para a variante que ainda depende de implementação.
+    pub const fn experimental(self) -> bool {
+        matches!(self, DriverVideo::PanfrostExperimental)
+    }
+
     pub fn label(self, idioma: Idioma) -> &'static str {
         use crate::idioma::Chave;
         crate::idioma::texto(
             idioma,
             match self {
-                DriverVideo::Auto => Chave::DriverAuto,
-                DriverVideo::Software => Chave::DriverSoftware,
-                DriverVideo::Acelerado => Chave::DriverAcelerado,
+                DriverVideo::Panfrost => Chave::DriverPanfrost,
+                DriverVideo::PanfrostExperimental => Chave::DriverPanfrostExperimental,
             },
         )
     }
@@ -896,7 +900,7 @@ pub fn settings_ajustavel(category: usize, index: usize) -> bool {
         | ("sound", 0)
         // Desempenho: Eco ↔ Balanceado ↔ Boost.
         | ("system", 1)
-        // Driver de vídeo: auto ↔ software ↔ opengles2 (exige reiniciar).
+        // Driver de vídeo: Panfrost ↔ Panfrost experimental (exige reiniciar).
         | ("system", 2)
     )
 }
