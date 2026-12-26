@@ -457,6 +457,7 @@ impl App {
         let tema_antes = self.state.settings.tema;
         let home_antes = self.state.settings.home_carrossel;
         let driver_antes = self.state.settings.driver_video;
+        let usb_antes = self.state.settings.modo_usb;
         let before = self.state.clone();
 
         // O pedido que só a UI sabe executar é lido **antes** do reducer: são
@@ -492,6 +493,7 @@ impl App {
         self.sync_tema(tema_antes, self.state.settings.tema);
         self.sync_home_carrossel(home_antes, self.state.settings.home_carrossel);
         self.sync_driver_video(driver_antes, self.state.settings.driver_video);
+        self.sync_modo_usb(usb_antes, self.state.settings.modo_usb);
         self.sync_sistema(tela_antes, self.state.screen);
     }
 
@@ -689,6 +691,57 @@ impl App {
             Err(e) => crate::log::registrar!(
                 "aviso: driver de vídeo não salvo ({e}) — a escolha vale até o próximo boot"
             ),
+        }
+    }
+
+    /// Aplica o modo USB escolhido em Config › Sistema (mesma lógica do
+    /// launcher de produção — o módulo vem por `#[path]`).
+    fn sync_modo_usb(
+        &mut self,
+        antes: giochi_launcher_core::state::ModoUsb,
+        agora: giochi_launcher_core::state::ModoUsb,
+    ) {
+        use giochi_launcher_core::state::ModoUsb;
+        if antes == agora {
+            return;
+        }
+        let idioma = self.state.settings.idioma;
+        match crate::usb::aplicar(agora) {
+            Ok(()) => {
+                if !agora.desmonta_usuario() {
+                    if let Err(e) = crate::preferencias::salvar_modo_usb(agora) {
+                        crate::log::registrar!(
+                            "aviso: modo USB não salvo ({e}) — a escolha vale até o próximo boot"
+                        );
+                    }
+                }
+                crate::log::registrar!(
+                    "usb: modo {} -> {} ({})",
+                    antes.id(),
+                    agora.id(),
+                    agora.label(idioma)
+                );
+                let msg = giochi_launcher_core::idioma::texto_com(
+                    idioma,
+                    giochi_launcher_core::Chave::ToastUsbMode,
+                    agora.label(idioma),
+                );
+                self.avisar(&msg);
+            }
+            Err(e) => {
+                crate::log::registrar!("aviso: modo USB {} falhou: {e}", agora.id());
+                let real = crate::usb::modo_atual().unwrap_or(antes);
+                self.state.settings.modo_usb = real;
+                let msg = giochi_launcher_core::idioma::texto_com(
+                    idioma,
+                    giochi_launcher_core::Chave::ToastUsbError,
+                    &e,
+                );
+                self.avisar(&msg);
+            }
+        }
+        if self.state.settings.modo_usb == ModoUsb::Armazenamento {
+            self.catalogo_poll = CATALOGO_POLL_S;
         }
     }
 
@@ -990,6 +1043,9 @@ impl App {
     /// (`main`), porque `state.games` e `alvos` têm de andar juntos: o índice
     /// pedido no `Pedido` é posição nas duas listas.
     pub fn revisar_catalogo(&mut self, delta_seconds: f32) -> Option<crate::catalogo::Catalogo> {
+        if self.state.settings.modo_usb.desmonta_usuario() {
+            return None;
+        }
         self.catalogo_poll -= delta_seconds;
         if self.catalogo_poll > 0.0 {
             return None;

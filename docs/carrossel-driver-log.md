@@ -142,9 +142,9 @@ pid diferente, e o motivo da queda está no `init.log`/`PANICO`.
 
 PC:
 
-- `bash scripts/compilar-launcher.sh --testes`: 441 testes (235 ui-sdl + 206
+- `bash scripts/compilar-launcher.sh --testes`: 452 testes (246 ui-sdl + 206
   core);
-- `cargo test --workspace` no Star Dust: 230 testes;
+- `cargo test --workspace` no Star Dust: 241 testes;
 - `cargo clippy --all-targets -- -D warnings` nos dois apps: sem avisos;
 - `node scripts/verificar-telas.mjs`: 15 telas (inclui `sistema` e
   `aviso-driver`) × 3 tamanhos, todas cabendo;

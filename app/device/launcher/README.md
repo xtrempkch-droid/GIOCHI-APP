@@ -42,6 +42,7 @@ launcher/
         └── src/
             ├── main.rs         # janela, laço, controle
             ├── app.rs          # eventos → comandos → desenho
+            ├── atualizacao.rs  # esqueleto comentado da atualização pelo launcher
             ├── theme.rs        # paleta por tema e métricas
             ├── draw.rs         # primitivas: retângulo, gradiente, círculo, texto
             ├── icons.rs        # ícones vetoriais (dados, não PNG)
@@ -51,10 +52,11 @@ launcher/
             ├── historico.rs    # últimos abertos/mais jogados em /user/.config/giochi/played
             ├── log.rs          # log persistente em /user/.giochi/launcher.log
             ├── power.rs        # botão de energia: toque dorme, segurar abre menu
-            ├── preferencias.rs # idioma, tema, carrossel e driver em /user/.config/giochi
+            ├── preferencias.rs # idioma, tema, carrossel, driver e modo USB em /user/.config/giochi
             ├── portmaster.rs   # /user/ports → cartões na aba Apps
             ├── emuladores.rs   # /user/retroarch + /user/ppsspp → cartões com ícone
             ├── system.rs       # poweroff/reboot de verdade, e diagnóstico
+            ├── usb.rs          # modo USB: giochi-usb/giochi-usbnet + sysfs
             └── volume.rs       # teclas de volume → mixer ALSA, com repetição
 ```
 
@@ -87,7 +89,7 @@ durante o desenho; o toque consulta essa lista. Quem desenha sabe onde o
 elemento está, então é quem registra — separar os dois garante que fiquem
 dessincronizados.
 
-## Home, driver de vídeo e log
+## Home, driver de vídeo, modo USB e log
 
 O carrossel da Home mostra até cinco jogos — os últimos abertos ou os mais
 jogados, escolhido em **Config › Aparência › Carrossel** — com o histórico em
@@ -104,6 +106,17 @@ supervisor. Medido no X55 em 24/12/2026 (ver `docs/carrossel-driver-log.md`
 §5): Home sem duplicata com 4 jogos, driver gravado/reledo do cartão, histórico
 de lançamento e revisão de catálogo que não reinicia o launcher. Detalhes:
 [`docs/carrossel-driver-log.md`](../../../docs/carrossel-driver-log.md).
+
+**Config › Sistema › Modo USB** cicla `Device (RNDIS)` ↔ `Device (ECM)` ↔
+`Host` ↔ `Armazenamento em massa` ↔ `Desligado` chamando `giochi-usb` e
+`giochi-usbnet` do Giochi System (`usb.rs`), com preferência em
+`/user/.config/giochi/usb_mode` (o `Armazenamento` não persiste e pausa o log
+antes de desmontar `/user`). Em falha o estado volta ao modo real e aparece o
+toast de erro; no X55, `Host` é recusado porque o aparelho não tem
+`usb-role-switch`. A linha de **atualização pelo launcher** está só como
+esqueleto comentado (`atualizacao.rs` + comentários em `views/telas.rs`,
+`reduce/navegacao.rs` e `reduce/confirmar.rs`), desligada de propósito. Detalhes:
+[`docs/usb-e-atualizacao.md`](../../../docs/usb-e-atualizacao.md).
 
 ## Idiomas e tema
 
@@ -139,7 +152,7 @@ cd app/device/launcher
 cargo run                     # janela 1280x720
 cargo run -- --fullscreen     # tela cheia
 cargo run -- --font caminho/para/fonte.ttf
-bash scripts/compilar-launcher.sh --testes   # 441 testes, sem tela e sem placa
+bash scripts/compilar-launcher.sh --testes   # 452 testes, sem tela e sem placa
 ```
 
 Fonte: **DejaVu Sans**. O código procura nesta ordem:

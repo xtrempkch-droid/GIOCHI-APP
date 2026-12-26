@@ -109,6 +109,22 @@ pub(super) fn trocar_driver_video(
     push(s, Overlay::AvisoReinicio)
 }
 
+/// Troca o modo USB. Quem aplica é o `ui-sdl` (`usb::aplicar`), e é ele que
+/// mostra o toast de sucesso — se o comando do sistema falhar, o estado volta
+/// ao modo anterior.
+pub(super) fn trocar_modo_usb(state: State, modo: crate::state::ModoUsb) -> State {
+    if modo == state.settings.modo_usb {
+        return state;
+    }
+    State {
+        settings: Settings {
+            modo_usb: modo,
+            ..state.settings
+        },
+        ..state
+    }
+}
+
 pub(super) fn toast(state: State, message: &str) -> State {
     State {
         toast: Toast::show(message),

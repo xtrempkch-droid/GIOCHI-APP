@@ -34,7 +34,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use giochi_launcher_core::idioma::Idioma;
-use giochi_launcher_core::state::{CarrosselHome, DriverVideo};
+use giochi_launcher_core::state::{CarrosselHome, DriverVideo, ModoUsb};
 use giochi_launcher_core::tema::Tema;
 
 /// Escolha do idioma da interface.
@@ -53,6 +53,11 @@ pub const ARQUIVO_HOME: &str = "/user/.config/giochi/home_carousel";
 /// [`ARQUIVO_BACKEND`] (`render`, que escolhe o backend do SDL) de propósito:
 /// são duas seleções diferentes.
 pub const ARQUIVO_DRIVER: &str = "/user/.config/giochi/video_driver";
+/// Modo USB escolhido em Config › Sistema (`rndis`, `ecm`, `host` ou `off`).
+///
+/// O `mass-storage` não é gravado aqui: desmonta `/user` e não é reaplicado no
+/// boot. Ver `usb.rs`.
+pub const ARQUIVO_USB_MODE: &str = "/user/.config/giochi/usb_mode";
 /// Sobrepõe o arquivo do backend — diagnóstico, não escolha.
 pub const VAR_BACKEND: &str = "GIOCHI_RENDER";
 /// Sobrepõe o arquivo — diagnóstico, não escolha do usuário.
@@ -187,6 +192,25 @@ fn carregar_driver_de(caminho: &Path) -> DriverVideo {
 
 pub fn salvar_driver(driver: DriverVideo) -> Result<(), String> {
     gravar(ARQUIVO_DRIVER, driver.id())
+}
+
+/// Modo USB gravado; ausente/inválido devolve `None` (o launcher fica no modo
+/// que o sistema já subiu).
+pub fn carregar_modo_usb() -> Option<ModoUsb> {
+    let conteudo = ler(ARQUIVO_USB_MODE)?;
+    match ler_codigo(&conteudo).and_then(ModoUsb::de_id) {
+        Some(modo) => Some(modo),
+        None => {
+            crate::log::registrar!(
+                "aviso: {ARQUIVO_USB_MODE} tem {conteudo:?}, que não é um modo USB; ignorando"
+            );
+            None
+        }
+    }
+}
+
+pub fn salvar_modo_usb(modo: ModoUsb) -> Result<(), String> {
+    gravar(ARQUIVO_USB_MODE, modo.id())
 }
 
 /// Aplica a escolha do driver de GPU antes da janela ser criada.
@@ -385,6 +409,35 @@ mod tests {
         );
         gravar(caminho, "outro").expect("grava inválido");
         assert_eq!(carregar_driver_de(&arquivo), DriverVideo::Panfrost);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn modo_usb_grava_e_volta() {
+        for modo in ModoUsb::TODOS {
+            assert_eq!(ModoUsb::de_id(modo.id()), Some(modo));
+        }
+        assert_eq!(ModoUsb::de_id("device"), Some(ModoUsb::RedeRndis));
+        assert_eq!(ModoUsb::de_id("host"), Some(ModoUsb::Host));
+        assert_eq!(ModoUsb::de_id("mass-storage"), Some(ModoUsb::Armazenamento));
+        assert_eq!(ModoUsb::de_id("stop"), Some(ModoUsb::Desligado));
+        assert_eq!(ModoUsb::de_id("outro"), None);
+        assert_eq!(ModoUsb::RedeRndis.step(1), ModoUsb::RedeEcm);
+        assert_eq!(ModoUsb::RedeRndis.step(-1), ModoUsb::Desligado);
+        assert!(ModoUsb::Armazenamento.desmonta_usuario());
+        assert!(!ModoUsb::RedeRndis.desmonta_usuario());
+
+        let dir = std::env::temp_dir().join(format!(
+            "giochi-pref-usb-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let arquivo = dir.join("usb_mode");
+        gravar(arquivo.to_str().unwrap(), ModoUsb::RedeEcm.id()).expect("grava");
+        assert_eq!(
+            ler_codigo(&fs::read_to_string(&arquivo).unwrap()).and_then(ModoUsb::de_id),
+            Some(ModoUsb::RedeEcm)
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 

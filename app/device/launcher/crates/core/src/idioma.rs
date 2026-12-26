@@ -256,6 +256,14 @@ chaves! {
     RestartTitle => "restart.title",
     RestartBody => "restart.body",
     RestartOk => "restart.ok",
+    SetUsbMode => "set.usb_mode",
+    UsbRndis => "usb.rndis",
+    UsbEcm => "usb.ecm",
+    UsbHost => "usb.host",
+    UsbMassStorage => "usb.mass_storage",
+    UsbOff => "usb.off",
+    ToastUsbMode => "toast.usb_mode",
+    ToastUsbError => "toast.usb_error",
 }
 
 /// Direção de escrita.

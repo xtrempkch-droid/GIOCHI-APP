@@ -202,4 +202,14 @@ pub static TEXTOS: &[(&str, [&str; 10])] = &[
     ("restart.title", ["Restart required", "需要重启", "पुनः आरंभ आवश्यक", "Es necesario reiniciar", "Redémarrage requis", "يلزم إعادة التشغيل", "পুনরায় চালু প্রয়োজন", "Reinício necessário", "Требуется перезапуск", "دوبارہ آغاز درکار ہے"]),
     ("restart.body", ["Video driver changed to {}. Restart the console to apply.", "视频驱动已改为 {}。重启主机以应用。", "वीडियो ड्राइवर {} पर बदल गया। लागू करने के लिए कंसोल पुनः आरंभ करें।", "El controlador de video cambió a {}. Reinicie la consola para aplicar.", "Le pilote vidéo est passé à {}. Redémarrez la console pour appliquer.", "تم تغيير برنامج تشغيل الفيديو إلى {}. أعد تشغيل الجهاز للتطبيق.", "ভিডিও ড্রাইভার {} এ পরিবর্তিত হয়েছে। প্রয়োগ করতে কনসোল পুনরায় চালু করুন।", "O driver de vídeo mudou para {}. Reinicie o console para aplicar.", "Видеодрайвер изменён на {}. Перезапустите консоль, чтобы применить.", "ویڈیو ڈرائیور {} میں بدل گیا۔ لاگو کرنے کے لیے کنسول دوبارہ شروع کریں۔"]),
     ("restart.ok", ["OK", "确定", "ठीक है", "Aceptar", "OK", "حسنًا", "ঠিক আছে", "OK", "ОК", "ٹھیک ہے"]),
+
+    // ── modo USB ─────────────────────────────────────────────
+    ("set.usb_mode", ["USB mode", "USB 模式", "USB मोड", "Modo USB", "Mode USB", "وضع USB", "USB মোড", "Modo USB", "Режим USB", "USB موڈ"]),
+    ("usb.rndis", ["Device (RNDIS)", "设备 (RNDIS)", "डिवाइस (RNDIS)", "Dispositivo (RNDIS)", "Appareil (RNDIS)", "جهاز (RNDIS)", "ডিভাইস (RNDIS)", "Dispositivo (RNDIS)", "Устройство (RNDIS)", "ڈیوائس (RNDIS)"]),
+    ("usb.ecm", ["Device (ECM)", "设备 (ECM)", "डिवाइस (ECM)", "Dispositivo (ECM)", "Appareil (ECM)", "جهاز (ECM)", "ডিভাইস (ECM)", "Dispositivo (ECM)", "Устройство (ECM)", "ڈیوائس (ECM)"]),
+    ("usb.host", ["Host (OTG)", "主机 (OTG)", "होस्ट (OTG)", "Anfitrión (OTG)", "Hôte (OTG)", "مضيف (OTG)", "হোস্ট (OTG)", "Host (OTG)", "Хост (OTG)", "ہوسٹ (OTG)"]),
+    ("usb.mass_storage", ["Mass storage", "大容量存储", "मास स्टोरेज", "Almacenamiento", "Stockage de masse", "تخزين جماعي", "ভর সঞ্চয়", "Armazenamento", "Накопитель", "بڑا ذخیرہ"]),
+    ("usb.off", ["Off", "关闭", "बंद", "Apagado", "Désactivé", "إيقاف", "বন্ধ", "Desligado", "Выкл.", "بند"]),
+    ("toast.usb_mode", ["USB mode: {}", "USB 模式：{}", "USB मोड: {}", "Modo USB: {}", "Mode USB : {}", "وضع USB: {}", "USB মোড: {}", "Modo USB: {}", "Режим USB: {}", "USB موڈ: {}"]),
+    ("toast.usb_error", ["USB mode failed: {}", "USB 模式失败：{}", "USB मोड विफल: {}", "Falló el modo USB: {}", "Échec du mode USB : {}", "فشل وضع USB: {}", "USB মোড ব্যর্থ: {}", "Modo USB falhou: {}", "Ошибка режима USB: {}", "USB موڈ ناکام: {}"]),
 ];

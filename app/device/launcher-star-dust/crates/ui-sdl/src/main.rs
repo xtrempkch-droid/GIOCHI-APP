@@ -60,6 +60,8 @@
 // Duas cópias de um módulo divergem sempre, e o sintoma aparece longe da causa.
 // Com `#[path]` a divergência é impossível
 // com as telas.
+#[path = "../../../../launcher/crates/ui-sdl/src/atualizacao.rs"]
+mod atualizacao;
 #[path = "../../../../launcher/crates/ui-sdl/src/backlight.rs"]
 mod backlight;
 #[path = "../../../../launcher/crates/ui-sdl/src/catalogo.rs"]
@@ -94,6 +96,8 @@ mod semfio;
 mod system;
 #[path = "../../../../launcher/crates/ui-sdl/src/theme.rs"]
 mod theme;
+#[path = "../../../../launcher/crates/ui-sdl/src/usb.rs"]
+mod usb;
 #[path = "../../../../launcher/crates/ui-sdl/src/volume.rs"]
 mod volume;
 // Os mesmos três módulos do launcher de produção, por `#[path]`.
@@ -492,6 +496,12 @@ fn main() -> Result<(), String> {
     // A tela de Config › Sistema mostra a escolha lida antes da janela; `--tela
     // aviso-driver` ainda pode forçá-la para fotografar o popup.
     state.settings.driver_video = driver_video;
+
+    // Modo USB: aplica a escolha salva (quando há uma e difere do estado real)
+    // e mostra na tela o que está de fato ativo. `Armazenamento` nunca é
+    // reaplicado no boot.
+    state.settings.modo_usb = usb::preparar_inicial();
+    crate::log::registrar!("usb: modo ativo {}", state.settings.modo_usb.id());
 
     if let Some(modo) = carrossel_forcado {
         state.settings.carrossel = modo;

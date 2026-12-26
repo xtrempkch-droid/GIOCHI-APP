@@ -68,9 +68,9 @@ pub(super) fn nav(state: State, dir: Dir) -> State {
                 let alvo = state.settings.volume as i16 + (passo * 5) as i16;
                 set_volume(state, alvo)
             }
-            // Sistema: linha 1 é desempenho, linha 2 é driver de vídeo.
-            // Antes o ramo aplicava `perf` a qualquer linha; com a linha
-            // nova, ← → no driver também mexeria no desempenho.
+            // Sistema: linha 1 desempenho, linha 2 driver de vídeo, linha 3
+            // modo USB. Antes o ramo aplicava `perf` a qualquer linha; com as
+            // linhas novas, ← → no driver ou no USB mexeria no desempenho.
             "system" => match state.focus.index {
                 1 => State {
                     settings: Settings {
@@ -88,6 +88,17 @@ pub(super) fn nav(state: State, dir: Dir) -> State {
                     };
                     trocar_driver_video(state, novo)
                 }
+                3 => {
+                    let atual = state.settings.modo_usb;
+                    let novo = if passo > 0 {
+                        atual.step(1)
+                    } else {
+                        atual.step(-1)
+                    };
+                    trocar_modo_usb(state, novo)
+                }
+                // Esqueleto da atualização pelo launcher (desativado):
+                // 4 => abrir_overlay_atualizacao(state),
                 _ => state,
             },
             // Aparência: linha 0 é o tema, linha 1 é o idioma. As duas já

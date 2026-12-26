@@ -266,6 +266,88 @@ impl DriverVideo {
     }
 }
 
+/// Modo da porta USB escolhido em Config › Sistema.
+///
+/// O `ui-sdl` (`usb.rs`) traduz cada valor nos comandos do Giochi System
+/// (`/usr/bin/giochi-usb` e `/usr/bin/giochi-usbnet`) — o núcleo só guarda o
+/// valor e o mostra na tela.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ModoUsb {
+    /// Dispositivo com rede USB RNDIS (shell/SSH pelo cabo) — padrão do sistema.
+    #[default]
+    RedeRndis,
+    /// Dispositivo com rede USB ECM (macOS/ChromeOS).
+    RedeEcm,
+    /// Host OTG: aceita dongle Wi-Fi, teclado e pendrive.
+    Host,
+    /// Dispositivo com armazenamento em massa: a partição de dados vira disco.
+    ///
+    /// Não é persistido entre boots: o modo desmonta `/user`, e reaplicá-lo
+    /// antes de o launcher terminar de carregar o catálogo mostraria o cartão
+    /// errado. Vale para a sessão até voltar a outro modo ou reiniciar.
+    Armazenamento,
+    /// Gadget USB desligado (só carga).
+    Desligado,
+}
+
+impl ModoUsb {
+    pub const TODOS: [ModoUsb; 5] = [
+        ModoUsb::RedeRndis,
+        ModoUsb::RedeEcm,
+        ModoUsb::Host,
+        ModoUsb::Armazenamento,
+        ModoUsb::Desligado,
+    ];
+
+    pub const fn id(self) -> &'static str {
+        match self {
+            ModoUsb::RedeRndis => "rndis",
+            ModoUsb::RedeEcm => "ecm",
+            ModoUsb::Host => "host",
+            ModoUsb::Armazenamento => "mass-storage",
+            ModoUsb::Desligado => "off",
+        }
+    }
+
+    pub fn de_id(id: &str) -> Option<Self> {
+        match id.trim().to_ascii_lowercase().as_str() {
+            "rndis" | "device" | "device-rndis" => Some(ModoUsb::RedeRndis),
+            "ecm" | "device-ecm" => Some(ModoUsb::RedeEcm),
+            "host" => Some(ModoUsb::Host),
+            "mass-storage" | "mass_storage" | "ms" | "armazenamento" => {
+                Some(ModoUsb::Armazenamento)
+            }
+            "off" | "desligado" | "stop" => Some(ModoUsb::Desligado),
+            _ => None,
+        }
+    }
+
+    pub fn step(self, delta: isize) -> Self {
+        let atual = Self::TODOS.iter().position(|d| *d == self).unwrap_or(0) as isize;
+        let novo = (atual + delta).rem_euclid(Self::TODOS.len() as isize) as usize;
+        Self::TODOS[novo]
+    }
+
+    /// `true` para o modo que desmonta `/user` enquanto está ativo.
+    pub const fn desmonta_usuario(self) -> bool {
+        matches!(self, ModoUsb::Armazenamento)
+    }
+
+    pub fn label(self, idioma: Idioma) -> &'static str {
+        use crate::idioma::Chave;
+        crate::idioma::texto(
+            idioma,
+            match self {
+                ModoUsb::RedeRndis => Chave::UsbRndis,
+                ModoUsb::RedeEcm => Chave::UsbEcm,
+                ModoUsb::Host => Chave::UsbHost,
+                ModoUsb::Armazenamento => Chave::UsbMassStorage,
+                ModoUsb::Desligado => Chave::UsbOff,
+            },
+        )
+    }
+}
+
 /// Teto de itens no carrossel da Home.
 pub const HOME_CARROSSEL_MAX: usize = 5;
 
@@ -540,6 +622,8 @@ pub struct Settings {
     pub home_carrossel: CarrosselHome,
     /// Driver de vídeo escolhido em Config › Sistema.
     pub driver_video: DriverVideo,
+    /// Modo da porta USB escolhido em Config › Sistema.
+    pub modo_usb: ModoUsb,
 }
 
 impl Default for Settings {
@@ -556,6 +640,7 @@ impl Default for Settings {
             carrossel: crate::carrossel3d::Modo::default(),
             home_carrossel: CarrosselHome::default(),
             driver_video: DriverVideo::default(),
+            modo_usb: ModoUsb::default(),
         }
     }
 }
@@ -866,7 +951,10 @@ pub fn settings_rows(category: usize) -> usize {
         "network" => 2,
         // Sete linhas de legenda + a linha que abre o testador ao vivo.
         "controller" => 8,
-        "system" => 3,
+        // Versão, desempenho, driver de vídeo e modo USB. O esqueleto da linha
+        // de atualização (índice 4, desativado) mora nos comentários de
+        // `views/telas.rs` e `ui-sdl/src/atualizacao.rs`.
+        "system" => 4,
         _ => 0,
     }
 }
@@ -902,6 +990,8 @@ pub fn settings_ajustavel(category: usize, index: usize) -> bool {
         | ("system", 1)
         // Driver de vídeo: Panfrost ↔ Panfrost experimental (exige reiniciar).
         | ("system", 2)
+        // Modo USB: RNDIS ↔ ECM ↔ Host ↔ Armazenamento ↔ Desligado.
+        | ("system", 3)
     )
 }
 

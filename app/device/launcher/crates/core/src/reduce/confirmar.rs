@@ -151,11 +151,14 @@ pub(super) fn confirm(state: State) -> State {
                 // anteriores são a legenda do mapa.
                 ("controller", 7) => push(state, Overlay::TesteControle),
                 ("system", 0) => toast(state, "launcher 0.1.0"),
-                // Linhas ajustáveis de Sistema (desempenho e driver) não abrem
-                // tela: ← → já muda o valor, e o driver ainda mostra o popup.
-                ("system", 1) | ("system", 2) => {
+                // Linhas ajustáveis de Sistema (desempenho, driver e modo USB)
+                // não abrem tela: ← → já muda o valor, e o driver ainda mostra
+                // o popup.
+                ("system", 1) | ("system", 2) | ("system", 3) => {
                     toast_chave(state, crate::idioma::Chave::ToastUseArrows)
                 }
+                // Esqueleto da atualização pelo launcher (desativado):
+                // ("system", 4) => toast(state, "atualização ainda não implementada"),
                 _ => toast_chave(state, crate::idioma::Chave::ToastUseArrows),
             }
         }

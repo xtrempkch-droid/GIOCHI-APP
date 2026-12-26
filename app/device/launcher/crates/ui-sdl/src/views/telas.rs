@@ -813,6 +813,19 @@ pub(crate) fn linhas_da_categoria(category: &str, state: &State) -> Vec<(String,
                 t(state, Chave::SetVideoDriver).into(),
                 state.settings.driver_video.label(state.settings.idioma).into(),
             ),
+            (
+                t(state, Chave::SetUsbMode).into(),
+                state.settings.modo_usb.label(state.settings.idioma).into(),
+            ),
+            // ATUALIZAÇÃO PELO LAUNCHER — esqueleto desativado de propósito.
+            // A linha ainda não existe na tela; quando o mecanismo de download
+            // e assinatura for implementado, ela entra aqui e o número de
+            // linhas de "system" em `core::state::settings_rows` sobe para 5:
+            //
+            // (
+            //     t(state, Chave::SetUpdate).into(),
+            //     t(state, Chave::SetUpdateNotImplemented).into(),
+            // ),
         ],
         _ => Vec::new(),
     }

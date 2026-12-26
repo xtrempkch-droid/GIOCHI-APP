@@ -40,6 +40,7 @@
 
 mod apoio;
 mod app;
+mod atualizacao;
 mod avulsos;
 mod cenarios;
 mod backlight;
@@ -63,6 +64,7 @@ mod preferencias;
 mod semfio;
 mod system;
 mod theme;
+mod usb;
 mod views;
 mod volume;
 
@@ -456,6 +458,12 @@ fn main() -> Result<(), String> {
     // A tela de Config › Sistema mostra a escolha lida antes da janela; `--tela
     // aviso-driver` ainda pode forçá-la para fotografar o popup.
     state.settings.driver_video = driver_video;
+
+    // Modo USB: aplica a escolha salva (quando há uma e difere do estado real)
+    // e mostra na tela o que está de fato ativo. `Armazenamento` nunca é
+    // reaplicado no boot.
+    state.settings.modo_usb = usb::preparar_inicial();
+    crate::log::registrar!("usb: modo ativo {}", state.settings.modo_usb.id());
 
     // Idioma forçado pela linha de comando: muda a interface desta sessão e
     // **não** grava. `idioma_definido` fica `true` porque a pergunta "primeira

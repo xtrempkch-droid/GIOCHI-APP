@@ -1,7 +1,7 @@
 # AGENTS.md — Giochi app
 
 > Handoff técnico deste repositório. Leia antes de continuar o trabalho.
-> Atualizado em: 22/12/2026.
+> Atualizado em: 26/12/2026.
 >
 > **Este arquivo é o resumo.** Em 26/11/2026 ele passou de 2.169 linhas para o
 > que está aqui, e o texto completo — com as medições, o porquê de cada decisão
@@ -24,8 +24,8 @@
 | apps em `app/apps.json` | **7**: `launcher` (imagem, tema — com 2 temas internos) , `launcher-star-dust` (imagem, tema, prova byte a byte) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
 | `validate-app.mjs --all` | **7 válidos** (nenhum em scaffold) |
 | `tests/run-all.mjs` | **291/291** JS |
-| `compilar-launcher.sh --testes` | **441** Rust (235 ui-sdl + 206 core) |
-| Star Dust | **230** Rust |
+| `compilar-launcher.sh --testes` | **452** Rust (246 ui-sdl + 206 core) |
+| Star Dust | **241** Rust |
 | `compilar-musica.sh --testes` | **196** Rust (142 núcleo sem SDL + 54 binário) |
 | `compilar-loja.sh --testes` | **147** Rust (100 núcleo + 47 interface) |
 | `testar-apps-pc.sh` | **228** Python (58 forge + 54 store + **116 painel**) |
@@ -64,6 +64,7 @@ nenhum passo manual.
 | idiomas | [`docs/idiomas.md`](docs/idiomas.md) |
 | emuladores (instalar, cartões/ícones, tutorial para o OS) | §9 e [`docs/tutorial-emuladores.md`](docs/tutorial-emuladores.md) |
 | Home: carrossel de cinco, driver de vídeo e log do launcher (24/12/2026) | §6.13 e [`docs/carrossel-driver-log.md`](docs/carrossel-driver-log.md) |
+| Modo USB no launcher (RNDIS/ECM/Host/Armazenamento/Desligado) e esqueleto de atualização (26/12/2026) | §6.14 e [`docs/usb-e-atualizacao.md`](docs/usb-e-atualizacao.md) |
 
 ## 1.0 O Giochi é um sistema de **console portátil** — regra do dono, 01/12/2026
 
@@ -350,7 +351,7 @@ node tests/run-all.mjs                      # 291 testes JS (lista vem de readdi
 bash scripts/testar-apps-pc.sh              # 228 testes Python (forge + store + painel)
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
-bash scripts/compilar-launcher.sh --testes  # 441 testes
+bash scripts/compilar-launcher.sh --testes  # 452 testes
 bash scripts/compilar-loja.sh --testes      # 147 testes
 bash scripts/compilar-musica.sh --testes    # 196 testes (142 núcleo + 54 binário)
 bash scripts/compilar-musica.sh --clippy    # -D warnings nos dois crates
@@ -443,8 +444,8 @@ no Buildroot e o KMSDRM dispensa compositor.
 
 | Peça | Onde |
 | --- | --- |
-| estado, foco, reducer, grade, detecção | `crates/core` (183 testes, sem SDL) |
-| janela, desenho, rotação, evdev, catálogo, ports | `crates/ui-sdl` (192 testes) |
+| estado, foco, reducer, grade, detecção | `crates/core` (206 testes, sem SDL) |
+| janela, desenho, rotação, evdev, catálogo, ports, USB | `crates/ui-sdl` (246 testes) |
 
 | Seção | Assunto | Detalhe completo |
 | --- | --- | --- |
@@ -460,6 +461,8 @@ no Buildroot e o KMSDRM dispensa compositor.
 | 6.10 | idioma e tema | [`docs/idiomas.md`](docs/idiomas.md) |
 | 6.11 | ports do PortMaster | [`docs/portmaster.md`](docs/portmaster.md) |
 | 6.12 | backend de desenho × GPU desta imagem | este arquivo (§6.12) |
+| 6.13 | Home, carrossel, driver de vídeo e log | [`docs/carrossel-driver-log.md`](docs/carrossel-driver-log.md) |
+| 6.14 | modo USB e esqueleto de atualização | [`docs/usb-e-atualizacao.md`](docs/usb-e-atualizacao.md) |
 
 ### 6.1 Rotação — a orientação é fato do sistema
 
@@ -1193,7 +1196,7 @@ supervisor, `/run/giochi/launcher-parado` e o `/tmp/giochi.log` manual — é o 
 separa "voltou de um jogo", "estava revisando o catálogo" e "o processo caiu e
 o supervisor subiu outro".
 
-**Verificado:** 441 testes Rust do launcher (235 ui-sdl + 206 core), 230 do Star
+**Verificado:** 452 testes Rust do launcher (246 ui-sdl + 206 core), 241 do Star
 Dust, clippy `-D warnings` nos dois, `verificar-telas` 15 telas × 3 tamanhos,
 `verificar-capas` (Home 2D/3D, Biblioteca, Apps, 11 emuladores), log e rotação
 com `GIOCHI_LOG`, lançamento de jogo falso com retorno e `--teclas` no driver.
@@ -1207,6 +1210,51 @@ temporário em `/user/games` foi detectado ao vivo (`assinatura mudou — revisa
 interface`) e ao ser removido logou `saiu o jogo`. **Não medido:** toque físico
 no popup (usado `--teclas`) e persistência depois de um reboot real; o
 `panfrost-experimental` ainda não existe (só a escolha persistida).
+
+### 6.14 Modo USB em Config › Sistema e esqueleto de atualização — 26/12/2026
+
+> Detalhe, tabela de comandos e verificação: [`docs/usb-e-atualizacao.md`](docs/usb-e-atualizacao.md).
+
+**Modo USB em Config › Sistema.** A quarta linha de `system` (`Modo USB`) cicla
+com `← →`: `Device (RNDIS)` → `Device (ECM)` → `Host` → `Armazenamento em massa`
+→ `Desligado` → volta ao primeiro. O núcleo guarda `ModoUsb` (`core/src/state.rs`
++ 8 chaves de idioma novas nas dez colunas); o `ui-sdl/src/usb.rs` chama os
+scripts do Giochi System (`giochi-usb --host/--device`, `giochi-usbnet
+--rndis/--ecm/--ms/--ms-stop/--stop`), confere o estado real pelo sysfs e não
+escreve no sysfs por conta própria. `App::sync_modo_usb` (nos dois launchers)
+aplica a troca, grava `/user/.config/giochi/usb_mode` (exceto `mass-storage`),
+loga `usb: modo ... -> ...` e mostra toast; em falha relê o modo real, volta o
+estado e mostra o toast de erro. No boot, `usb::preparar_inicial` lê o arquivo
+e só reaplica quando difere do estado real; **`Armazenamento` nunca é reaplicado
+no boot** porque desmonta `/user`.
+
+No X55 não há `usb-role-switch` (papel fixo no DT): `Host` devolve erro com a
+mensagem certa antes de chamar script. `Armazenamento` pausa o arquivo de log
+(`log::pausar_arquivo`) antes do `--ms` — senão o `umount` de `/user` falha com
+`target is busy` pelo descritor do launcher —, suspende a revisão de catálogo
+enquanto `/user` está com o PC, e na saída roda `--ms-stop`, `/etc/init.d/S20userdata`
+e `log::retomar_arquivo` depois de conferir `/proc/mounts`. O `--ms-stop` já
+restaura o RNDIS; se o sysfs confirmar, não reconstrói o gadget.
+
+**Atualização pelo launcher: só esqueleto, desativado por comentário.**
+`ui-sdl/src/atualizacao.rs` (compartilhado com o Star Dust por `#[path]`) guarda
+o desenho futuro em comentário; a linha 4 de `system`, o ramo de navegação e o
+de confirmação estão comentados em `views/telas.rs`, `reduce/navegacao.rs` e
+`reduce/confirmar.rs`. `settings_rows("system")` continua **4**, e as chaves
+`SetUpdate`/`SetUpdateNotImplemented` **não existem** em `Chave`/tabela de
+propósito (toda chave precisa das dez traduções). Nada baixa nem aplica
+atualização hoje.
+
+**Verificado:** 452 testes Rust do launcher (246 ui-sdl + 206 core), 241 do Star
+Dust, clippy `-D warnings` e `--no-default-features` nos dois, `verificar-telas`
+15 telas × 3 tamanhos, `verificar-capas`, `verificar-star-dust`, e troca de modo
+no PC com `GIOCHI_USB_BIN_DIR` (sucesso e rollback com script falso). **Medido no
+X55 em 26/12/2026** (`main-d78628bf`): binários arm64 instalados com sha256
+conferido, `aparelho.sh verificar` = 99,9 % e 0 falha de GPU, log do launcher
+com `usb: modo ativo rndis`. **Não medido no X55:** a troca real de modo pelo
+cabo (ECM/Desligado/Armazenamento derrubam o `usb0` que carrega o SSH; Host é
+recusado antes do script) — fazer o primeiro teste de Armazenamento com o
+console na mão.
 
 ## 7. Apps sobre a engine: Star Dust e Música
 
@@ -1821,6 +1869,8 @@ raiz, então o registro não viaja para a imagem (conferido com a função deles
 | Item | Estado |
 | --- | --- |
 | app `image` que não seja shell | **existe**: `musica` (§7) |
+| modo USB em Config › Sistema (RNDIS/ECM/Host/Armazenamento/Desligado) | **feito** (26/12/2026): `ModoUsb` no núcleo, `usb.rs` chamando `giochi-usb`/`giochi-usbnet`, preferência em `/user/.config/giochi/usb_mode`, rollback e toasts; `Armazenamento` não persiste e pausa o log antes de desmontar `/user` (§6.14). **Falta medir no X55** a troca real pelo cabo (ECM/off/armazenamento derrubam o SSH) — Host é recusado ali antes do script (sem `usb-role-switch`) |
+| atualização pelo launcher | **esqueleto comentado** (26/12/2026): `ui-sdl/src/atualizacao.rs` e comentários em `views/telas.rs`, `reduce/navegacao.rs`, `reduce/confirmar.rs`; linha 4 de `system` ainda desligada e sem chaves de idioma. **Não implementada** (§6.14) |
 | ports do PortMaster na aba Apps | **feito** (26/11/2026) — cartão por port, lançado por `giochi-ports` (§6.11) |
 | a GUI do PortMaster na aba Apps | **feito** (26/11/2026) — cartão `portmaster`, com crédito no título/metadata/script, aberto por `giochi-ports --liberar-drm` (§6.11) |
 | PortMaster como item da **loja do PC** (`app/pc/store`), declarado **sideload** | **feito** (01/12/2026): `sideload.json` ao lado dos pacotes vira a chave `sideload` do `store.json`, separada de `itens`; `instalar` recusa pacote sem `.sig` sem `--aceitar-sideload`; o PortMaster está **declarado** em `app/pc/store/sideload.exemplo.json` (URL, SHA-256 e tamanho do pacote completo do `PortMaster-GUI` 2026.11.17-0700, 24.642.993 bytes); e **`giochi-store terceiros` baixa** o artefato (tamanho + sha256 conferidos, `.zip`/`.tar.*` extraídos no `destino` declarado) — antes o manifesto declarava e nada baixava. `bash scripts/aparelho.sh portmaster` faz o mesmo por SSH, com o runtime conferido no aparelho antes de mover um byte (`docs/portmaster.md` §7.2) |

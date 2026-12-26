@@ -84,6 +84,38 @@ fn rotacionar(estado: &mut EstadoLog) {
     estado.bytes = bytes;
 }
 
+/// Fecha o arquivo de log sem encerrar o processo.
+///
+/// O modo de armazenamento em massa desmonta `/user`; um descritor aberto
+/// nele faz o `umount` responder `target is busy`. O `stderr` continua
+/// recebendo as linhas enquanto o arquivo está fechado.
+pub fn pausar_arquivo() {
+    if let Some(m) = ESTADO.get() {
+        if let Ok(mut estado) = m.lock() {
+            estado.arquivo = None;
+        }
+    }
+}
+
+/// Reabre o arquivo de log depois que `/user` voltou a ser montado.
+///
+/// Idempotente: se o arquivo já está aberto, não mexe nele.
+pub fn retomar_arquivo() {
+    if let Some(m) = ESTADO.get() {
+        if let Ok(mut estado) = m.lock() {
+            if estado.arquivo.is_some() {
+                return;
+            }
+            let Some(caminho) = estado.caminho.clone() else {
+                return;
+            };
+            let (arquivo, bytes) = abrir(&caminho);
+            estado.arquivo = arquivo;
+            estado.bytes = bytes;
+        }
+    }
+}
+
 fn gravar_linha(linha: &str) {
     let Some(m) = ESTADO.get() else {
         return;

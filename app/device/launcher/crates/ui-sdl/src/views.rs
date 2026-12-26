@@ -386,6 +386,8 @@ mod tests {
         let sis = super::linhas_da_categoria("system", &s);
         assert_eq!(sis[2].0, "Driver de vídeo");
         assert_eq!(sis[2].1, "Panfrost (experimental)");
+        assert_eq!(sis[3].0, "Modo USB");
+        assert_eq!(sis[3].1, "Dispositivo (RNDIS)", "valor padrão do modo USB");
     }
 
     /// A linha da escala continua sendo informativa, e não um ajuste.

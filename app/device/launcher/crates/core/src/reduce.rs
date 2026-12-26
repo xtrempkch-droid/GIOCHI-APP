@@ -1729,6 +1729,7 @@ mod tests {
             .expect("a categoria sistema existe");
         assert!(crate::state::settings_ajustavel(sistema, 1), "desempenho ajusta");
         assert!(crate::state::settings_ajustavel(sistema, 2), "driver de vídeo ajusta");
+        assert!(crate::state::settings_ajustavel(sistema, 3), "modo USB ajusta");
         assert!(!crate::state::settings_ajustavel(sistema, 0), "versão é informativa");
     }
 
