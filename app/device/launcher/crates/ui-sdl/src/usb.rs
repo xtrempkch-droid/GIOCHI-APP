@@ -451,6 +451,7 @@ mod testes {
 
     #[test]
     fn detecta_o_modo_pelo_sysfs() {
+        let _trava = crate::gpu::travar_spawn();
         let c = cenario("detectar");
         assert_eq!(modo_atual_em(&c.env), Some(ModoUsb::RedeRndis));
 
@@ -478,6 +479,7 @@ mod testes {
 
     #[test]
     fn modo_igual_ao_atual_nao_chama_script() {
+        let _trava = crate::gpu::travar_spawn();
         let c = cenario("idempotente");
         aplicar_em(ModoUsb::RedeRndis, &c.env).expect("no-op");
         assert!(c.chamadas().is_empty(), "chamou: {:?}", c.chamadas());
@@ -485,6 +487,7 @@ mod testes {
 
     #[test]
     fn comandos_de_cada_modo() {
+        let _trava = crate::gpu::travar_spawn();
         let c = cenario("comandos");
         aplicar_em(ModoUsb::RedeEcm, &c.env).expect("ecm");
         assert_eq!(c.chamadas(), vec!["giochi-usbnet --ecm"]);
@@ -516,6 +519,7 @@ mod testes {
 
     #[test]
     fn host_sem_role_switch_falha_com_mensagem() {
+        let _trava = crate::gpu::travar_spawn();
         let c = cenario("sem-role");
         let err = aplicar_em(ModoUsb::Host, &c.env).expect_err("sem role switch não aplica");
         assert!(err.contains("usb-role-switch"), "veio: {err}");
@@ -524,6 +528,7 @@ mod testes {
 
     #[test]
     fn sair_do_armazenamento_roda_ms_stop_e_remonta() {
+        let _trava = crate::gpu::travar_spawn();
         let c = cenario("sair-ms");
         let config = c.env.sys.join("kernel/config/usb_gadget/giochi/configs/c.1");
         let _ = fs::remove_file(config.join("rndis.usb0"));
@@ -538,6 +543,7 @@ mod testes {
 
     #[test]
     fn sair_do_armazenamento_pulpa_o_rndis_que_ms_stop_ja_subiu() {
+        let _trava = crate::gpu::travar_spawn();
         let c = cenario("sair-ms-ja-rndis");
         let config = c.env.sys.join("kernel/config/usb_gadget/giochi/configs/c.1");
         let _ = fs::remove_file(config.join("rndis.usb0"));
@@ -565,6 +571,7 @@ mod testes {
 
     #[test]
     fn armazenamento_recusa_sem_particao_de_dados() {
+        let _trava = crate::gpu::travar_spawn();
         let c = cenario("sem-particao");
         fs::remove_file(&c.env.userdata).expect("sem userdata");
         fs::write(&c.env.proc_mounts, "/dev/mmcblk1p2 / ext4 rw 0 0\n").expect("mounts");
@@ -575,6 +582,7 @@ mod testes {
 
     #[test]
     fn preparar_inicial_aplica_o_modo_salvo_quando_difere() {
+        let _trava = crate::gpu::travar_spawn();
         let c = cenario("boot-difere");
         let modo = preparar_inicial_em(Some(ModoUsb::RedeEcm), &c.env);
         assert_eq!(modo, ModoUsb::RedeEcm);
@@ -588,6 +596,7 @@ mod testes {
 
     #[test]
     fn preparar_inicial_nao_reaplica_mass_storage_nem_host_sem_role() {
+        let _trava = crate::gpu::travar_spawn();
         let c = cenario("boot-especiais");
         assert_eq!(preparar_inicial_em(Some(ModoUsb::Armazenamento), &c.env), ModoUsb::RedeRndis);
         assert_eq!(preparar_inicial_em(Some(ModoUsb::Host), &c.env), ModoUsb::RedeRndis);
@@ -596,6 +605,7 @@ mod testes {
 
     #[test]
     fn falha_do_script_traz_a_saida_do_sistema() {
+        let _trava = crate::gpu::travar_spawn();
         let c = cenario("falha");
         escrever_script(
             &c.env.bin_override.as_ref().unwrap().join("giochi-usbnet"),

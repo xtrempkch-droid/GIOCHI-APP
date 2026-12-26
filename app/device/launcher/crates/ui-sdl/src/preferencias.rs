@@ -45,13 +45,12 @@ pub const ARQUIVO_TEMA: &str = "/user/.config/giochi/theme";
 pub const ARQUIVO_BACKEND: &str = "/user/.config/giochi/render";
 /// Fonte do carrossel da Home: últimos abertos × mais jogados.
 pub const ARQUIVO_HOME: &str = "/user/.config/giochi/home_carousel";
-/// Driver de GPU escolhido em Config › Sistema (`panfrost` ou
-/// `panfrost-experimental`).
+/// Driver de GPU escolhido em Config › Sistema (`panfrost` ou `libmali`).
 ///
-/// É o arquivo que a implementação futura do driver experimental vai ler; hoje
-/// o launcher só grava e mostra a escolha. Separado de
-/// [`ARQUIVO_BACKEND`] (`render`, que escolhe o backend do SDL) de propósito:
-/// são duas seleções diferentes.
+/// Separado de [`ARQUIVO_BACKEND`] (`render`, que escolhe o backend do SDL) de
+/// propósito: são duas seleções diferentes. Quem aplica a escolha é `gpu.rs`,
+/// que detecta o driver da imagem (o sistema escolhe no build) e recusa o que
+/// a imagem não tem.
 pub const ARQUIVO_DRIVER: &str = "/user/.config/giochi/video_driver";
 /// Modo USB escolhido em Config › Sistema (`rndis`, `ecm`, `host` ou `off`).
 ///
@@ -169,23 +168,23 @@ pub fn salvar_home_carrossel(modo: CarrosselHome) -> Result<(), String> {
     gravar(ARQUIVO_HOME, modo.id())
 }
 
-/// Driver de GPU gravado em Config › Sistema; ausente/inválido cai em Panfrost.
-pub fn carregar_driver() -> DriverVideo {
+/// Driver de GPU gravado em Config › Sistema, ou `None` quando ninguém
+/// escolheu ainda (arquivo ausente) — "não escolhido" ≠ "escolhido panfrost":
+/// numa imagem libmali o padrão do build é o libmali.
+pub fn carregar_driver_salvo() -> Option<DriverVideo> {
     carregar_driver_de(Path::new(ARQUIVO_DRIVER))
 }
 
-fn carregar_driver_de(caminho: &Path) -> DriverVideo {
-    let Some(conteudo) = fs::read_to_string(caminho).ok() else {
-        return DriverVideo::default();
-    };
+fn carregar_driver_de(caminho: &Path) -> Option<DriverVideo> {
+    let conteudo = fs::read_to_string(caminho).ok()?;
     match ler_codigo(&conteudo).and_then(DriverVideo::de_id) {
-        Some(driver) => driver,
+        Some(driver) => Some(driver),
         None => {
             crate::log::registrar!(
-                "aviso: {} tem {conteudo:?}, que não é um driver de vídeo; usando panfrost",
+                "aviso: {} tem {conteudo:?}, que não é um driver de vídeo; ignorando",
                 caminho.display()
             );
-            DriverVideo::default()
+            None
         }
     }
 }
@@ -211,25 +210,6 @@ pub fn carregar_modo_usb() -> Option<ModoUsb> {
 
 pub fn salvar_modo_usb(modo: ModoUsb) -> Result<(), String> {
     gravar(ARQUIVO_USB_MODE, modo.id())
-}
-
-/// Aplica a escolha do driver de GPU antes da janela ser criada.
-///
-/// Hoje o aparelho usa o **Panfrost** atual (`Panfrost`), e o
-/// `PanfrostExperimental` ainda não tem implementação: a função só registra a
-/// escolha no log. Quando o driver experimental existir, é aqui que ele entra
-/// (variáveis de ambiente, biblioteca/Mesa ou módulo carregado no boot pelo
-/// `giochi-init`, que pode ler [`ARQUIVO_DRIVER`]).
-pub fn aplicar_driver(driver: DriverVideo) {
-    crate::log::registrar!(
-        "driver de vídeo: {} ({})",
-        driver.id(),
-        if driver.experimental() {
-            "experimental ainda não implementado — escolha gravada para uso futuro"
-        } else {
-            "panfrost atual"
-        }
-    );
 }
 
 /// Backend de desenho pedido ao SDL.
@@ -379,21 +359,18 @@ mod tests {
             assert_eq!(DriverVideo::de_id(d.id()), Some(d));
         }
         assert_eq!(DriverVideo::de_id("panfrost"), Some(DriverVideo::Panfrost));
+        assert_eq!(DriverVideo::de_id("libmali"), Some(DriverVideo::LibMali));
+        // O id antigo da reserva experimental vira o driver que de fato existe.
         assert_eq!(
             DriverVideo::de_id("panfrost-experimental"),
-            Some(DriverVideo::PanfrostExperimental)
+            Some(DriverVideo::LibMali)
         );
+        assert_eq!(DriverVideo::de_id("experimental"), Some(DriverVideo::LibMali));
         assert_eq!(DriverVideo::de_id("outro"), None);
-        assert!(DriverVideo::PanfrostExperimental.experimental());
+        assert!(DriverVideo::LibMali.experimental());
         assert!(!DriverVideo::Panfrost.experimental());
-        assert_eq!(
-            DriverVideo::Panfrost.step(1),
-            DriverVideo::PanfrostExperimental
-        );
-        assert_eq!(
-            DriverVideo::PanfrostExperimental.step(1),
-            DriverVideo::Panfrost
-        );
+        assert_eq!(DriverVideo::Panfrost.step(1), DriverVideo::LibMali);
+        assert_eq!(DriverVideo::LibMali.step(1), DriverVideo::Panfrost);
 
         let dir = std::env::temp_dir().join(format!(
             "giochi-pref-driver-{}",
@@ -402,13 +379,11 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         let arquivo = dir.join("video_driver");
         let caminho = arquivo.to_str().unwrap();
-        gravar(caminho, DriverVideo::PanfrostExperimental.id()).expect("grava");
-        assert_eq!(
-            carregar_driver_de(&arquivo),
-            DriverVideo::PanfrostExperimental
-        );
+        assert_eq!(carregar_driver_de(&arquivo), None, "sem arquivo = não escolhido");
+        gravar(caminho, DriverVideo::LibMali.id()).expect("grava");
+        assert_eq!(carregar_driver_de(&arquivo), Some(DriverVideo::LibMali));
         gravar(caminho, "outro").expect("grava inválido");
-        assert_eq!(carregar_driver_de(&arquivo), DriverVideo::Panfrost);
+        assert_eq!(carregar_driver_de(&arquivo), None);
         let _ = fs::remove_dir_all(&dir);
     }
 

@@ -55,6 +55,7 @@ launcher/
             ├── preferencias.rs # idioma, tema, carrossel, driver e modo USB em /user/.config/giochi
             ├── portmaster.rs   # /user/ports → cartões na aba Apps
             ├── emuladores.rs   # /user/retroarch + /user/ppsspp → cartões com ícone
+            ├── gpu.rs          # driver de GPU: panfrost × libmali (marcador + S16mali)
             ├── system.rs       # poweroff/reboot de verdade, e diagnóstico
             ├── usb.rs          # modo USB: giochi-usb/giochi-usbnet + sysfs
             └── volume.rs       # teclas de volume → mixer ALSA, com repetição
@@ -94,10 +95,14 @@ dessincronizados.
 O carrossel da Home mostra até cinco jogos — os últimos abertos ou os mais
 jogados, escolhido em **Config › Aparência › Carrossel** — com o histórico em
 `/user/.config/giochi/played`. **Config › Sistema › Driver de vídeo** alterna
-`Panfrost` ↔ `Panfrost (experimental)` e grava
-`/user/.config/giochi/video_driver`; a troca abre um popup avisando que é
-preciso reiniciar. O experimental é a opção reservada à implementação futura
-(hoje o Panfrost atual segue em uso). O `render` de
+`Panfrost` ↔ `libmali (experimental)` e grava
+`/user/.config/giochi/video_driver`. O driver é escolhido no build do Giochi
+System (imagem padrão Mesa/panfrost; `GIOCHI_WITH_LIBMALI=1` instala o blob da
+ARM, o `mali_kbase` e o marcador `/etc/giochi/gpu-libmali`, e os dois não
+convivem no mesmo kernel): `gpu.rs` detecta a imagem, chama
+`/etc/init.d/S16mali start` se `/dev/mali0` faltar e recusa com toast o driver
+que a imagem não tem; quando a troca é o driver da imagem (ou no PC sem GPU
+detectada), a preferência é gravada e o popup avisa que é preciso reiniciar. O `render` de
 `/user/.config/giochi/render` continua sendo o backend do SDL (botão de pânico
 por `--render`/`GIOCHI_RENDER`/`GIOCHI_GLES`), separado desta linha. O launcher
 grava log em `/user/.giochi/launcher.log` (rotação em 64 KiB; `GIOCHI_LOG`
@@ -152,7 +157,7 @@ cd app/device/launcher
 cargo run                     # janela 1280x720
 cargo run -- --fullscreen     # tela cheia
 cargo run -- --font caminho/para/fonte.ttf
-bash scripts/compilar-launcher.sh --testes   # 452 testes, sem tela e sem placa
+bash scripts/compilar-launcher.sh --testes   # 460 testes, sem tela e sem placa
 ```
 
 Fonte: **DejaVu Sans**. O código procura nesta ordem:

@@ -54,6 +54,7 @@ mod draw;
 mod efeitos;
 mod emuladores;
 mod energia;
+mod gpu;
 mod historico;
 mod icons;
 mod input_evdev;
@@ -237,11 +238,11 @@ fn main() -> Result<(), String> {
         }
     }
 
-    // Driver de GPU escolhido em Config › Sistema (`panfrost` ↔
-    // `panfrost-experimental`). Lido e aplicado antes da janela: a
-    // implementação futura do experimental entra em `aplicar_driver`.
-    let driver_video = preferencias::carregar_driver();
-    preferencias::aplicar_driver(driver_video);
+    // Driver de GPU em Config › Sistema (`panfrost` ↔ `libmali` experimental).
+    // O sistema escolhe o driver no build (`GIOCHI_WITH_LIBMALI=1` para o
+    // libmali); aqui o launcher detecta a imagem, carrega o `mali_kbase` se for
+    // o modo libmali e devolve o driver efetivo para a tela. Ver `gpu.rs`.
+    let driver_video = gpu::preparar_inicial(preferencias::carregar_driver_salvo());
 
     if avulsos::testar_backlight(&args)? {
         return Ok(());

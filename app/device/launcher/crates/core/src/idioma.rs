@@ -252,7 +252,7 @@ chaves! {
     CarrosselMaisJogados => "carousel.most_played",
     SetVideoDriver => "set.video_driver",
     DriverPanfrost => "driver.panfrost",
-    DriverPanfrostExperimental => "driver.panfrost_experimental",
+    DriverLibMali => "driver.libmali",
     RestartTitle => "restart.title",
     RestartBody => "restart.body",
     RestartOk => "restart.ok",
@@ -264,6 +264,7 @@ chaves! {
     UsbOff => "usb.off",
     ToastUsbMode => "toast.usb_mode",
     ToastUsbError => "toast.usb_error",
+    ToastDriverIndisponivel => "toast.driver_unavailable",
 }
 
 /// Direção de escrita.

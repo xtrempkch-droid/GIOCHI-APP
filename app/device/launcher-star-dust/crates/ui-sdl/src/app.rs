@@ -668,6 +668,12 @@ impl App {
         }
     }
 
+    /// Aplica a escolha do driver de GPU feita em Config › Sistema (mesma
+    /// lógica do launcher de produção; o `gpu.rs` vem por `#[path]`): o driver
+    /// é escolhido no build do sistema (`panfrost` padrão, `libmali`
+    /// experimental com `GIOCHI_WITH_LIBMALI=1`) e os dois não convivem no
+    /// mesmo kernel — escolher o que a imagem não tem é recusado com toast e
+    /// o estado volta ao driver real.
     fn sync_driver_video(
         &mut self,
         antes: giochi_launcher_core::state::DriverVideo,
@@ -676,17 +682,43 @@ impl App {
         if antes == agora {
             return;
         }
+        if !crate::gpu::pode_selecionar(agora) {
+            let idioma = self.state.settings.idioma;
+            let real = crate::gpu::driver_da_imagem().unwrap_or(antes);
+            crate::log::registrar!(
+                "aviso: driver de vídeo {} não está nesta imagem — mantendo {}",
+                agora.id(),
+                real.id()
+            );
+            self.state.settings.driver_video = real;
+            if self.state.top_overlay() == Some(giochi_launcher_core::Overlay::AvisoReinicio) {
+                self.state.overlays.pop();
+                let indice = self
+                    .state
+                    .saved_focus
+                    .get(&giochi_launcher_core::Zone::SettingsContent)
+                    .copied()
+                    .unwrap_or(2);
+                self.state.focus = giochi_launcher_core::focus::Focus::at(
+                    giochi_launcher_core::Zone::SettingsContent,
+                    indice,
+                );
+            }
+            self.dirty = true;
+            let msg = giochi_launcher_core::idioma::texto_com(
+                idioma,
+                giochi_launcher_core::Chave::ToastDriverIndisponivel,
+                agora.label(idioma),
+            );
+            self.avisar(&msg);
+            return;
+        }
         match crate::preferencias::salvar_driver(agora) {
             Ok(()) => crate::log::registrar!(
-                "driver de vídeo: {} -> {} (gravado em {}; reinício necessário{})",
+                "driver de vídeo: {} -> {} (gravado em {}; reinício necessário)",
                 antes.id(),
                 agora.id(),
-                crate::preferencias::ARQUIVO_DRIVER,
-                if agora.experimental() {
-                    "; experimental reservado à implementação futura"
-                } else {
-                    ""
-                }
+                crate::preferencias::ARQUIVO_DRIVER
             ),
             Err(e) => crate::log::registrar!(
                 "aviso: driver de vídeo não salvo ({e}) — a escolha vale até o próximo boot"

@@ -205,40 +205,46 @@ impl CarrosselHome {
 
 /// Driver de GPU escolhido em Config › Sistema.
 ///
-/// Hoje o aparelho usa o **Panfrost** da imagem (`Panfrost`). O
-/// `PanfrostExperimental` é a opção reservada ao driver experimental que ainda
-/// será adicionado: o núcleo guarda a escolha e a tela mostra o valor; quem
-/// persiste e, no futuro, aplica o driver é o `ui-sdl`
-/// (`/user/.config/giochi/video_driver`).
+/// O sistema escolhe o driver **no build** (`GIOCHI_WITH_LIBMALI=1` troca o
+/// Mesa/panfrost pelo `libmali` experimental — os dois disputam o mesmo nó
+/// `gpu@...` e não convivem no mesmo kernel). O núcleo guarda a escolha e a
+/// tela mostra o valor; quem detecta a imagem, garante o módulo `mali_kbase`
+/// e recusa o driver ausente é o `ui-sdl` (`gpu.rs`), com a preferência em
+/// `/user/.config/giochi/video_driver`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum DriverVideo {
-    /// Panfrost atual, o que está na imagem.
+    /// Mesa/panfrost — o driver da imagem padrão.
     #[default]
     Panfrost,
-    /// Panfrost experimental — reservado à implementação futura.
-    PanfrostExperimental,
+    /// libmali (blob da ARM, GLES 3.2) — driver experimental da imagem
+    /// compilada com `GIOCHI_WITH_LIBMALI=1`.
+    LibMali,
 }
 
 impl DriverVideo {
-    pub const TODOS: [DriverVideo; 2] = [
-        DriverVideo::Panfrost,
-        DriverVideo::PanfrostExperimental,
-    ];
+    pub const TODOS: [DriverVideo; 2] = [DriverVideo::Panfrost, DriverVideo::LibMali];
 
     pub const fn id(self) -> &'static str {
         match self {
             DriverVideo::Panfrost => "panfrost",
-            DriverVideo::PanfrostExperimental => "panfrost-experimental",
+            DriverVideo::LibMali => "libmali",
         }
     }
 
     pub fn de_id(id: &str) -> Option<Self> {
         match id.trim().to_ascii_lowercase().as_str() {
             "panfrost" | "" => Some(DriverVideo::Panfrost),
-            "panfrost-experimental"
+            // `panfrost-experimental` foi o id da reserva antes de o driver
+            // experimental ter nome (libmali); aceitar mantém quem já tem o
+            // arquivo gravado.
+            "libmali"
+            | "libmali-experimental"
+            | "libmali_experimental"
+            | "mali"
+            | "panfrost-experimental"
             | "panfrost_experimental"
             | "panfrost experimental"
-            | "experimental" => Some(DriverVideo::PanfrostExperimental),
+            | "experimental" => Some(DriverVideo::LibMali),
             _ => None,
         }
     }
@@ -249,9 +255,9 @@ impl DriverVideo {
         Self::TODOS[novo]
     }
 
-    /// `true` para a variante que ainda depende de implementação.
+    /// `true` para a variante experimental (`libmali`, opt-in do build).
     pub const fn experimental(self) -> bool {
-        matches!(self, DriverVideo::PanfrostExperimental)
+        matches!(self, DriverVideo::LibMali)
     }
 
     pub fn label(self, idioma: Idioma) -> &'static str {
@@ -260,7 +266,7 @@ impl DriverVideo {
             idioma,
             match self {
                 DriverVideo::Panfrost => Chave::DriverPanfrost,
-                DriverVideo::PanfrostExperimental => Chave::DriverPanfrostExperimental,
+                DriverVideo::LibMali => Chave::DriverLibMali,
             },
         )
     }

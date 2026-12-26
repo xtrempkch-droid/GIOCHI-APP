@@ -24,8 +24,8 @@
 | apps em `app/apps.json` | **7**: `launcher` (imagem, tema — com 2 temas internos) , `launcher-star-dust` (imagem, tema, prova byte a byte) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
 | `validate-app.mjs --all` | **7 válidos** (nenhum em scaffold) |
 | `tests/run-all.mjs` | **291/291** JS |
-| `compilar-launcher.sh --testes` | **452** Rust (246 ui-sdl + 206 core) |
-| Star Dust | **241** Rust |
+| `compilar-launcher.sh --testes` | **460** Rust (254 ui-sdl + 206 core) |
+| Star Dust | **249** Rust |
 | `compilar-musica.sh --testes` | **196** Rust (142 núcleo sem SDL + 54 binário) |
 | `compilar-loja.sh --testes` | **147** Rust (100 núcleo + 47 interface) |
 | `testar-apps-pc.sh` | **228** Python (58 forge + 54 store + **116 painel**) |
@@ -351,7 +351,7 @@ node tests/run-all.mjs                      # 291 testes JS (lista vem de readdi
 bash scripts/testar-apps-pc.sh              # 228 testes Python (forge + store + painel)
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
-bash scripts/compilar-launcher.sh --testes  # 452 testes
+bash scripts/compilar-launcher.sh --testes  # 460 testes
 bash scripts/compilar-loja.sh --testes      # 147 testes
 bash scripts/compilar-musica.sh --testes    # 196 testes (142 núcleo + 54 binário)
 bash scripts/compilar-musica.sh --clippy    # -D warnings nos dois crates
@@ -445,7 +445,7 @@ no Buildroot e o KMSDRM dispensa compositor.
 | Peça | Onde |
 | --- | --- |
 | estado, foco, reducer, grade, detecção | `crates/core` (206 testes, sem SDL) |
-| janela, desenho, rotação, evdev, catálogo, ports, USB | `crates/ui-sdl` (246 testes) |
+| janela, desenho, rotação, evdev, catálogo, ports, USB, GPU | `crates/ui-sdl` (254 testes) |
 
 | Seção | Assunto | Detalhe completo |
 | --- | --- | --- |
@@ -1178,14 +1178,23 @@ gravada antes de lançar, duração somada no retorno) e alimenta também a data
 do detalhe e o filtro Recentes. `GIOCHI_SEM_HISTORICO=1` zera o histórico para a
 verificação de quadro aparelho × PC não divergir.
 
-**Driver de GPU em Config › Sistema** (`Panfrost` ↔ `Panfrost (experimental)`):
-a seta grava `/user/.config/giochi/video_driver` via `App::sync_driver_video` e
-empilha `Overlay::AvisoReinicio`, um modal traduzido nos dez idiomas avisando
-que é preciso reiniciar; `A`/`B` fecham e devolvem o foco para a linha. O
-Panfrost atual é o padrão; o `panfrost-experimental` é a opção reservada à
-implementação futura (a escolha já é persistida e logada, mas ainda não muda o
-driver em uso). `/user/.config/giochi/render` (`auto`/`software`/`opengles2`)
-continua sendo o seletor **do backend do SDL** (§6.12), separado desta linha.
+**Driver de GPU em Config › Sistema** (`Panfrost` ↔ `libmali (experimental)`):
+o driver é escolhido **no build do GIOCHI-SYSTEM** — a imagem padrão tem
+Mesa/panfrost e a compilada com `GIOCHI_WITH_LIBMALI=1` tem o blob da ARM
+(`libmali.so.1`, GLES 3.2), o `mali_kbase.ko`, o marcador
+`/etc/giochi/gpu-libmali` e o `S16mali` (`config/libmali-kernel.fragment`
+desliga `CONFIG_DRM_PANFROST`; os dois não convivem no mesmo kernel). O
+`ui-sdl/src/gpu.rs` detecta a imagem (marcador libmali; driver `panfrost` do nó
+de render/`/sys/bus/platform/drivers/panfrost`; `None` no PC), no boot garante
+o `mali_kbase` chamando `/etc/init.d/S16mali start` quando `/dev/mali0` falta
+e loga versão/GL do marcador, e `App::sync_driver_video` **recusa** com toast
+(`ToastDriverIndisponivel`) a escolha do driver que a imagem não tem — o estado
+volta ao driver real, o popup sai e nada é gravado; quando a escolha é o driver
+da imagem (ou no PC sem GPU detectada), grava `/user/.config/giochi/video_driver`
+e mantém `Overlay::AvisoReinicio` (modal nos dez idiomas; `A`/`B` fecham e
+devolvem o foco para a linha). `panfrost-experimental` vira `libmali` na
+leitura. `/user/.config/giochi/render` (`auto`/`software`/`opengles2`) continua
+sendo o seletor **do backend do SDL** (§6.12), separado desta linha.
 
 **Log persistente**: `ui-sdl/src/log.rs` grava `stderr` também em
 `/user/.giochi/launcher.log` (64 KiB, rotação `.1`; `GIOCHI_LOG` sobrepõe no PC),
@@ -1196,20 +1205,25 @@ supervisor, `/run/giochi/launcher-parado` e o `/tmp/giochi.log` manual — é o 
 separa "voltou de um jogo", "estava revisando o catálogo" e "o processo caiu e
 o supervisor subiu outro".
 
-**Verificado:** 452 testes Rust do launcher (246 ui-sdl + 206 core), 241 do Star
+**Verificado:** 460 testes Rust do launcher (254 ui-sdl + 206 core), 249 do Star
 Dust, clippy `-D warnings` nos dois, `verificar-telas` 15 telas × 3 tamanhos,
 `verificar-capas` (Home 2D/3D, Biblioteca, Apps, 11 emuladores), log e rotação
 com `GIOCHI_LOG`, lançamento de jogo falso com retorno e `--teclas` no driver.
 **Medido no X55 em 24/12/2026** (`main-d78628bf`): `aparelho.sh verificar` =
 99,9 % contra o PC com 4 jogos sem cartão repetido e 0 falha de GPU; o driver
 gravou e releu `/user/.config/giochi/video_driver` no cartão (`panfrost ↔
-panfrost-experimental`) com popup capturado pela tela `aviso-driver`; o jogo
-temporário em `/user/games` foi detectado ao vivo (`assinatura mudou — revisando
-(sem reiniciar o launcher)` / `entrou o jogo`), lançado com registro em
-`/user/.config/giochi/played` (`sessão: ... terminou` / `durou 0s — voltando à
-interface`) e ao ser removido logou `saiu o jogo`. **Não medido:** toque físico
-no popup (usado `--teclas`) e persistência depois de um reboot real; o
-`panfrost-experimental` ainda não existe (só a escolha persistida).
+panfrost-experimental` — depois renomeado para `libmali`) com popup capturado
+pela tela `aviso-driver`; o jogo temporário em `/user/games` foi detectado ao
+vivo (`assinatura mudou — revisando (sem reiniciar o launcher)` / `entrou o
+jogo`), lançado com registro em `/user/.config/giochi/played` (`sessão: ...
+terminou` / `durou 0s — voltando à interface`) e ao ser removido logou `saiu o
+jogo`. **Medido no X55 em 26/12/2026** (imagem panfrost `main-d78628bf`): boot
+loga `driver de vídeo: panfrost (panfrost atual)` e a seleção de `libmali
+(experimental)` é recusada com toast, sem gravar `video_driver`. **Não medido:**
+toque físico no popup (usado `--teclas`), persistência depois de um reboot real
+e uma imagem compilada com `GIOCHI_WITH_LIBMALI=1` em hardware (o
+GIOCHI-SYSTEM ainda não mediu esse modo; os testes de `gpu.rs` cobrem marcador,
+`S16mali start` e detecção).
 
 ### 6.14 Modo USB em Config › Sistema e esqueleto de atualização — 26/12/2026
 
@@ -1245,7 +1259,7 @@ de confirmação estão comentados em `views/telas.rs`, `reduce/navegacao.rs` e
 propósito (toda chave precisa das dez traduções). Nada baixa nem aplica
 atualização hoje.
 
-**Verificado:** 452 testes Rust do launcher (246 ui-sdl + 206 core), 241 do Star
+**Verificado:** 460 testes Rust do launcher (254 ui-sdl + 206 core), 249 do Star
 Dust, clippy `-D warnings` e `--no-default-features` nos dois, `verificar-telas`
 15 telas × 3 tamanhos, `verificar-capas`, `verificar-star-dust`, e troca de modo
 no PC com `GIOCHI_USB_BIN_DIR` (sucesso e rollback com script falso). **Medido no
@@ -1745,6 +1759,8 @@ armadilha aqui; o caso completo em
 | medição que deixa o aparelho sem tela | para medir fps eu criei `/run/giochi/dev-free-console`, que é a bandeira que manda o `giochi-init` **não** subir o launcher, e matei o processo. O `stop_bash` matou o `ssh` do PC e **não** o `python3` que já rodava no aparelho: um launcher órfão ficou segurando `/dev/dri/card0` em `--teclas`, o supervisor subiu, achou o DRM ocupado e morreu com `No available video device`. Resultado: tela preta, sem uma palavra. Quem experimenta no aparelho usa `aparelho.sh verificar` (que limpa as duas flags e reinicia o supervisor) ou **limpa o que criou** — flag e processo. Processo remoto não morre junto com o `ssh` |
 | teste hermético que lê o `/sys` de quem roda | o teste do `event*` novo criava `event0`/`event1` vazios num diretório temporário e a classificação lia `/sys/class/input` da **máquina**: aqui o `event1` do host declarava botão de controle e o teste passava; no runner o `event1` é um `Sleep Button`, foi classificado `Ignorado`, e o `musica-build` reprovou. O fixture estava hermético e a **decisão** não: a raiz do sysfs virou parâmetro (`open_com_sysfs`), e há um teste que injeta um sysfs vazio e exige que o nó seja ignorado — o negativo é o que prova que a decisão vem do fixture |
 | log com prefixo novo quebra parser ancorado | em 24/12/2026 o `log::registrar!` passou a prefixar toda linha com `[segundos]`; o `verificar-star-dust.sh` casava `^efeitos: N chamada` e disse "não consegui ler a contagem" com a camada desenhando 29 chamadas. O script agora tira o prefixo `[...] ` antes de casar — parser de log de ferramenta não pode depender do começo exato da linha |
+| driver de GPU "experimental" não é o que o nome antigo dizia | o `panfrost-experimental` era reserva de texto: o driver experimental de verdade é o **libmali** do GIOCHI-SYSTEM (`GIOCHI_WITH_LIBMALI=1`, blob da ARM + `mali_kbase` + marcador `/etc/giochi/gpu-libmali`), e `config/libmali-kernel.fragment` desliga `CONFIG_DRM_PANFROST` — os dois não convivem no mesmo kernel. O launcher só detecta a imagem e recusa o driver ausente; gravar preferência do driver que a imagem não tem faria o próximo boot ignorá-la em silêncio (§6.13, `gpu.rs`) |
+| `fs::write` + `Command` em testes paralelos dá `Text file busy` | `ETXTBSY` no `exec` de um script falso: uma thread abre o arquivo para escrita enquanto outra faz `fork`/`exec` e o filho herda o descritor. O `gpu.rs` e o `usb.rs` serializam os testes com scripts falsos com um lock comum (`gpu::travar_spawn`); o sintoma é intermitente e não é defeito do código testado |
 
 ## 14. O que está provado e o que é afirmação
 
@@ -1871,6 +1887,7 @@ raiz, então o registro não viaja para a imagem (conferido com a função deles
 | app `image` que não seja shell | **existe**: `musica` (§7) |
 | modo USB em Config › Sistema (RNDIS/ECM/Host/Armazenamento/Desligado) | **feito** (26/12/2026): `ModoUsb` no núcleo, `usb.rs` chamando `giochi-usb`/`giochi-usbnet`, preferência em `/user/.config/giochi/usb_mode`, rollback e toasts; `Armazenamento` não persiste e pausa o log antes de desmontar `/user` (§6.14). **Falta medir no X55** a troca real pelo cabo (ECM/off/armazenamento derrubam o SSH) — Host é recusado ali antes do script (sem `usb-role-switch`) |
 | atualização pelo launcher | **esqueleto comentado** (26/12/2026): `ui-sdl/src/atualizacao.rs` e comentários em `views/telas.rs`, `reduce/navegacao.rs`, `reduce/confirmar.rs`; linha 4 de `system` ainda desligada e sem chaves de idioma. **Não implementada** (§6.14) |
+| libmali experimental em Config › Sistema | **feito no launcher** (26/12/2026): `DriverVideo::LibMali` (`libmali`), `gpu.rs` detecta marcador/imagem, garante `mali_kbase` via `S16mali start` no boot e recusa com toast o driver que a imagem não tem (§6.13). **Falta medir em hardware**: nenhuma imagem compilada com `GIOCHI_WITH_LIBMALI=1` foi construída/bootada (o próprio GIOCHI-SYSTEM registra que nada foi medido nesse modo); o X55 atual é panfrost |
 | ports do PortMaster na aba Apps | **feito** (26/11/2026) — cartão por port, lançado por `giochi-ports` (§6.11) |
 | a GUI do PortMaster na aba Apps | **feito** (26/11/2026) — cartão `portmaster`, com crédito no título/metadata/script, aberto por `giochi-ports --liberar-drm` (§6.11) |
 | PortMaster como item da **loja do PC** (`app/pc/store`), declarado **sideload** | **feito** (01/12/2026): `sideload.json` ao lado dos pacotes vira a chave `sideload` do `store.json`, separada de `itens`; `instalar` recusa pacote sem `.sig` sem `--aceitar-sideload`; o PortMaster está **declarado** em `app/pc/store/sideload.exemplo.json` (URL, SHA-256 e tamanho do pacote completo do `PortMaster-GUI` 2026.11.17-0700, 24.642.993 bytes); e **`giochi-store terceiros` baixa** o artefato (tamanho + sha256 conferidos, `.zip`/`.tar.*` extraídos no `destino` declarado) — antes o manifesto declarava e nada baixava. `bash scripts/aparelho.sh portmaster` faz o mesmo por SSH, com o runtime conferido no aparelho antes de mover um byte (`docs/portmaster.md` §7.2) |

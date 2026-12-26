@@ -38,7 +38,7 @@ pub(crate) fn abrir_tela(state: &mut State, nome: &str) -> Result<(), String> {
             state.tab = Tab::Settings;
             state.settings_category = 4;
             state.settings.driver_video =
-                giochi_launcher_core::state::DriverVideo::PanfrostExperimental;
+                giochi_launcher_core::state::DriverVideo::LibMali;
             state.overlays.push(Overlay::AvisoReinicio);
         }
         "busca" | "search" => {

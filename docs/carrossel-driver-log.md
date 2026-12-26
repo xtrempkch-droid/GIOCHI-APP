@@ -70,28 +70,51 @@ scripts `aparelho.sh verificar`, `verificar-capas.mjs`, `verificar-telas.mjs` e
 A linha nova (`Config › Sistema › Driver de vídeo`) alterna, com `← →`, entre
 os drivers de GPU do aparelho:
 
-| valor | id gravado | estado |
+| valor | id gravado | quando existe |
 | --- | --- | --- |
-| Panfrost | `panfrost` | **atual** (o driver da imagem) |
-| Panfrost (experimental) | `panfrost-experimental` | reservado à implementação futura |
+| Panfrost | `panfrost` | imagem padrão (Mesa/panfrost embutido no kernel) |
+| libmali (experimental) | `libmali` | imagem compilada com `GIOCHI_WITH_LIBMALI=1` (blob da ARM, GLES 3.2, `mali_kbase`) |
 
-A escolha é gravada em `/user/.config/giochi/video_driver` por
-`preferencias::salvar_driver` (`App::sync_driver_video`, nos dois launchers) e
-lida no `main` por `preferencias::carregar_driver` antes da janela, passando por
-`preferencias::aplicar_driver` — é esse o ponto de entrada da implementação
-futura do driver experimental. `DriverVideo` vive no núcleo
-(`core/src/state.rs`); o `ui-sdl` persiste o arquivo e aplica. Hoje a função só
-registra a escolha no log (o `panfrost-experimental` ainda não está
-implementado; o Panfrost atual segue em uso) e a tela de diagnóstico
-`aviso-driver` força o experimental para fotografar o popup. Quando o driver
-existir, quem o aplicar lê o mesmo valor.
+O driver é escolhido **no build do sistema**: em 27/12/2026 o GIOCHI-SYSTEM
+implementou o modo experimental `GIOCHI_WITH_LIBMALI=1` (`config/libmali.json`,
+`S16mali`, `mali_kbase.ko`, `libmali.so.1` + links de EGL/GLES/GBM e o marcador
+`/etc/giochi/gpu-libmali`; `config/libmali-kernel.fragment` desliga
+`CONFIG_DRM_PANFROST` porque os dois disputam o mesmo nó `gpu@…`). Os dois
+stacks **não convivem no mesmo kernel** — não há como trocar o driver em tempo
+de execução.
+
+Por isso o `ui-sdl/src/gpu.rs` (compartilhado com o Star Dust por `#[path]`):
+
+- **detecta a imagem**: marcador `/etc/giochi/gpu-libmali` presente → libmali;
+  senão driver do nó de render/`/sys/bus/platform/drivers/panfrost` → Panfrost;
+  nem um nem outro (PC de desenvolvimento, `amdgpu`) → `None`, e a preferência
+  fica livre para diagnóstico e fotos;
+- **no boot** (`gpu::preparar_inicial`, antes da janela), no modo libmali,
+  garante o `mali_kbase` chamando `/etc/init.d/S16mali start` quando
+  `/dev/mali0` ainda não existe (o script do sistema é idempotente) e registra
+  no log a versão/GL lidas do marcador; na imagem padrão só registra
+  `driver de vídeo: panfrost (panfrost atual)`. Se a preferência salva apontava
+  para o driver que a imagem não tem, o arquivo é alinhado com o driver
+  efetivo (o próximo boot não repete o aviso);
+- **valida a escolha** (`gpu::pode_selecionar` em `App::sync_driver_video`, nos
+  dois launchers): escolher o driver que a imagem não tem é recusado — o estado
+  volta ao driver real, o popup de reinício sai (o reducer o empilhou junto com
+  a troca) e um toast traduzido (`ToastDriverIndisponivel`) explica que o build
+  do sistema escolhe o driver. Gravar a preferência aí faria o próximo boot
+  ignorá-la em silêncio.
+
+`DriverVideo` vive no núcleo (`core/src/state.rs`); o `ui-sdl` persiste em
+`/user/.config/giochi/video_driver` (`carregar_driver_salvo`/`salvar_driver`) e
+aplica em `gpu.rs`. `panfrost-experimental`/`experimental` (id antigo da reserva)
+continuam aceitos na leitura e viram `libmali`.
 
 `/user/.config/giochi/render` (`auto`/`software`/`opengles2`) continua sendo o
 **outro** seletor — o backend do SDL, usado como botão de pânico por
 `--render`/`GIOCHI_RENDER`/`GIOCHI_GLES` (§6.12 do `AGENTS.md`). A linha de
 Config não mexe nele.
 
-Ao mudar, o reducer empilha `Overlay::AvisoReinicio`, um modal com:
+Quando a escolha é permitida (o driver da imagem, ou no PC sem GPU
+panfrost/libmali), o reducer empilha `Overlay::AvisoReinicio`, um modal com:
 
 - título e corpo traduzidos nos dez idiomas (`RestartTitle`, `RestartBody` com o
   nome do driver escolhido);
@@ -100,7 +123,8 @@ Ao mudar, o reducer empilha `Overlay::AvisoReinicio`, um modal com:
 Fechar devolve o foco para a própria linha do driver
 (`desempilhar` em `reduce/telas.rs`). Se a gravação falhar (por exemplo, `/user`
 não montado), o log avisa e a escolha vale até o próximo boot, como já acontece
-com idioma e tema.
+com idioma e tema. A tela de diagnóstico `aviso-driver` força o `libmali` para
+fotografar o popup.
 
 ## 4. Log persistente do launcher
 
@@ -121,9 +145,13 @@ Agora `ui-sdl/src/log.rs` (compartilhado com o Star Dust por `#[path]`) grava:
   `[segundos desde o início]`);
 - banner de início com pid, args e caminho do log; hook de pânico grava
   `PANICO: ...`; linha de encerramento no fim do laço;
-- eventos explícitos: driver efetivo, `driver de vídeo: antigo -> novo`, fonte
-  do carrossel, `catálogo: assinatura mudou — revisando (sem reiniciar o
-  launcher)`, `lançamento: ...`, `sessão: <slug> terminou (status ...)`,
+- eventos explícitos: driver efetivo (`driver de vídeo: panfrost (panfrost
+  atual)` ou `driver de vídeo: libmali (experimental) — versão, GL, hardware
+  (imagem GIOCHI_WITH_LIBMALI=1)`), `libmali: /dev/mali0 ausente — chamando
+  ... S16mali start`, `aviso: driver de vídeo <id> não está nesta imagem —
+  mantendo <id>`, `driver de vídeo: antigo -> novo`, fonte do carrossel,
+  `catálogo: assinatura mudou — revisando (sem reiniciar o launcher)`,
+  `lançamento: ...`, `sessão: <slug> terminou (status ...)`,
   `sessão: <slug> durou Ns — voltando à interface`.
 
 `bash scripts/aparelho.sh log` mostra, em seções:
@@ -142,16 +170,22 @@ pid diferente, e o motivo da queda está no `init.log`/`PANICO`.
 
 PC:
 
-- `bash scripts/compilar-launcher.sh --testes`: 452 testes (246 ui-sdl + 206
+- `bash scripts/compilar-launcher.sh --testes`: 460 testes (254 ui-sdl + 206
   core);
-- `cargo test --workspace` no Star Dust: 241 testes;
+- `cargo test --workspace` no Star Dust: 249 testes;
 - `cargo clippy --all-targets -- -D warnings` nos dois apps: sem avisos;
 - `node scripts/verificar-telas.mjs`: 15 telas (inclui `sistema` e
   `aviso-driver`) × 3 tamanhos, todas cabendo;
 - `node scripts/verificar-capas.mjs`: Home 2D/3D, Biblioteca, Apps e 11
   emuladores;
 - log com `GIOCHI_LOG=/tmp/...`: banner, backend, catálogo, driver, histórico,
-  lançamento de jogo falso e retorno registrados; rotação para `.1` conferida.
+  lançamento de jogo falso e retorno registrados; rotação para `.1` conferida;
+- `gpu.rs`: detecção do driver da imagem pelos três caminhos (marcador libmali,
+  `panfrost` em `/sys/bus/platform/drivers/panfrost` ou pelo symlink do nó de
+  render, PC sem GPU), leitura do marcador, boot em imagem libmali chamando
+  `S16mali start` uma vez e não repetindo com `/dev/mali0` presente, boot em
+  imagem panfrost sem chamar script, `S16mali` que falha sem impedir o boot, e
+  `pode_selecionar` aceitando só o driver da imagem (livre no PC).
 
 **X55 (`main-d78628bf`, 24/12/2026):** binários arm64 do launcher e do Star Dust
 instalados por `aparelho.sh instalar` / `compilar-launcher-arm64.sh --instalar`
@@ -159,7 +193,8 @@ com sha256 conferido; `aparelho.sh verificar` no launcher em execução deu
 **99,9 %** contra a referência do PC (4 jogos na Home, sem cartão repetido),
 0 falha de página da GPU e `opengles2` em 20 quadros.
 
-- **driver de vídeo**: `--tela sistema --foco conteudo:2 --teclas right` no
+- **driver de vídeo** (24/12, antes do libmali — o id `panfrost-experimental`
+  virou `libmali`): `--tela sistema --foco conteudo:2 --teclas right` no
   X55 escreveu `/user/.config/giochi/video_driver` = `panfrost-experimental`,
   logou `driver de vídeo: panfrost -> panfrost-experimental (... reinício
   necessário ...)` e levou o foco a `AvisoAcao`; a execução seguinte leu
@@ -178,5 +213,18 @@ com sha256 conferido; `aparelho.sh verificar` no launcher em execução deu
 
 **Não medido:** toque físico no popup (usado `--teclas` e `--tela`) e um ciclo
 de reboot real (driver e histórico foram escritos e relidos do cartão, não
-depois de desligar). O driver `panfrost-experimental` não existe ainda — só a
-escolha persistida está pronta.
+depois de desligar).
+
+**libmali experimental (26/12/2026):** o `panfrost-experimental` reservado virou
+`libmali` — o driver experimental de verdade do GIOCHI-SYSTEM, escolhido no
+build com `GIOCHI_WITH_LIBMALI=1`. Em 26/12/2026 foi medido no PC com `--tela
+sistema --foco conteudo:2 --teclas right`: sem GPU panfrost/libmali (o PC tem
+`amdgpu`), a escolha continua livre e o popup abre em `AvisoAcao`; no X55
+(imagem `main-d78628bf`, panfrost), o boot registrou `driver de vídeo: panfrost
+(panfrost atual)` e a seleção de `libmali (experimental)` foi **recusada** com
+o toast `O driver libmali (experimental) não está nesta imagem — o build do
+sistema escolhe o driver de GPU` e o foco voltou à linha, sem gravar
+`/user/.config/giochi/video_driver`. **Não medido em hardware:** uma imagem
+compilada com `GIOCHI_WITH_LIBMALI=1` (build completo + boot + `/dev/mali0`) —
+o próprio GIOCHI-SYSTEM ainda não mediu esse modo em hardware; o launcher está
+pronto para ele pelos testes de `gpu.rs` (marcador, `S16mali start`, log).
