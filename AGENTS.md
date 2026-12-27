@@ -23,7 +23,7 @@
 | --- | --- |
 | apps em `app/apps.json` | **7**: `launcher` (imagem, tema — com 2 temas internos) , `launcher-star-dust` (imagem, tema, prova byte a byte) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
 | `validate-app.mjs --all` | **7 válidos** (nenhum em scaffold) |
-| `tests/run-all.mjs` | **301/301** JS |
+| `tests/run-all.mjs` | **307/307** JS |
 | `compilar-launcher.sh --testes` | **460** Rust (254 ui-sdl + 206 core) |
 | Star Dust | **249** Rust |
 | `compilar-musica.sh --testes` | **197** Rust (142 núcleo sem SDL + 55 binário) |
@@ -219,7 +219,7 @@ schemas/                   # metadata.schema.json + forge.schema.json
 # `aparelho.sh diagnostico` diz na linha `user/dados:` qual dos dois mundos é.
 
 scripts/                   # validador, empacotadores, ferramentas do aparelho e de issue
-tests/                     # 301 testes JS + suites Python de forge, store e painel
+tests/                     # 307 testes JS + suites Python de forge, store e painel
 docs/                      # 28+ páginas (inclui idiomas.md, portmaster.md, historico/)
 .github/workflows/         # validate.yml, pc-apps.yml, loja.yml
 ```
@@ -347,11 +347,12 @@ Detalhe de cada campo e o motivo:
 ```bash
 node scripts/validate-app.mjs --all         # valida todos
 node scripts/validate-app.mjs app/pc/loja      # valida um
-node tests/run-all.mjs                      # 301 testes JS (lista vem de readdir)
+node tests/run-all.mjs                      # 307 testes JS (lista vem de readdir)
 bash scripts/testar-apps-pc.sh              # 231 testes Python (forge + store + painel)
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
 bash scripts/compilar-launcher.sh --testes  # 460 testes
+node scripts/verificar-vazamento.mjs        # RSS kB/quadro com star-dust (pega vazamento)
 bash scripts/compilar-loja.sh --testes      # 147 testes
 bash scripts/compilar-musica.sh --testes    # 197 testes (142 núcleo + 55 binário)
 bash scripts/compilar-musica.sh --clippy    # -D warnings nos dois crates
@@ -1001,6 +1002,14 @@ caixa nem o texto. O teste está em `scripts/verificar-star-dust.sh` e no CI do
 launcher: com `GIOCHI_EFEITOS_SO=varredura --efeitos-quadros 162` (quadro 163, a
 banda cruza o centro) o miolo do quadro tem de ser idêntico ao de
 `--sem-efeitos`.
+
+**O tema de efeitos redesenha a 30 fps para sempre** — não só quando algo muda
+como no `giochi-dark`. Foi isso que, em 27/12/2026, expôs um vazamento por
+quadro que existia calado: `Painter::text` criava uma `SDL_Texture` por texto e a
+`unsafe_textures` do `sdl2` tira o `Drop` da `Texture`, então ela só morria com o
+canvas. No X55 isso estourou `max_map_count` em ~150 s (SIGSEGV 139); corrigido
+com `destroy()` explícito em `draw.rs::text`, e `scripts/verificar-vazamento.mjs`
+mede o RSS do binário real no CI (§13, §14).
 
 `Tema::efeitos` é **do tema**, não uma chave à parte: duas chaves permitiriam a
 combinação que ninguém desenhou (efeitos sobre a paleta errada) e fariam o
@@ -1773,6 +1782,7 @@ armadilha aqui; o caso completo em
 | log com prefixo novo quebra parser ancorado | em 24/12/2026 o `log::registrar!` passou a prefixar toda linha com `[segundos]`; o `verificar-star-dust.sh` casava `^efeitos: N chamada` e disse "não consegui ler a contagem" com a camada desenhando 29 chamadas. O script agora tira o prefixo `[...] ` antes de casar — parser de log de ferramenta não pode depender do começo exato da linha |
 | driver de GPU "experimental" não é o que o nome antigo dizia | o `panfrost-experimental` era reserva de texto: o driver experimental de verdade é o **libmali** do GIOCHI-SYSTEM (`GIOCHI_WITH_LIBMALI=1`, blob da ARM + `mali_kbase` + marcador `/etc/giochi/gpu-libmali`), e `config/libmali-kernel.fragment` desliga `CONFIG_DRM_PANFROST` — os dois não convivem no mesmo kernel. O launcher só detecta a imagem e recusa o driver ausente; gravar preferência do driver que a imagem não tem faria o próximo boot ignorá-la em silêncio (§6.13, `gpu.rs`) |
 | `fs::write` + `Command` em testes paralelos dá `Text file busy` | `ETXTBSY` no `exec` de um script falso: uma thread abre o arquivo para escrita enquanto outra faz `fork`/`exec` e o filho herda o descritor. O `gpu.rs` e o `usb.rs` serializam os testes com scripts falsos com um lock comum (`gpu::travar_spawn`); o sintoma é intermitente e não é defeito do código testado |
+| `unsafe_textures` sem `destroy` vaza uma `SDL_Texture` por texto por quadro | com a feature `unsafe_textures` do `sdl2` a `Texture` **não tem `Drop`** (só morre com o canvas), e `Painter::text` criava uma textura por texto a cada quadro sem chamar `destroy()`. Invisível enquanto a Home parada não redesenhava; o tema `star-dust` (30 fps contínuos) expôs no X55 em 27/12/2026: ~2,7 mappings do panfrost por quadro → `max_map_count` (65530) estourado em ~150 s → `mmap failed: Cannot allocate memory` → SIGSEGV 139 (a cada ~150 s; o sintoma dizia "tela pisca e volta"); no `software` o mesmo vazamento só sobe o RSS (~1,75 MB/s no PC). Corrigido com `unsafe { texture.destroy() }` em `draw.rs::text` (launcher e a cópia do Star Dust), coberto por `scripts/verificar-vazamento.mjs` (§14) |
 
 ## 14. O que está provado e o que é afirmação
 
@@ -1821,6 +1831,8 @@ armadilha aqui; o caso completo em
 | `ntpd -q` só acerta com `-n` | **medido** no X55: sem `-n`, `ntpd -q -p pool.ntp.org` sai com 0 e o relógio continua em 2017; 15 s depois está em 2026 (o filho daemonizado). Com `-n`, imprime `setting time to 2026-12-03 18:05:51 (offset +294396949.497002s)` e sai já certo |
 | o `opengles2` falhava a GPU em todo quadro, e foi corrigido | **medido** no X55 em 13/12/2026, antes e depois. Antes (`main-71fa755b`): `panfrost: TRANSLATION_FAULT_1` a cada 2 quadros apresentados, com 30 linhas de SDL puro como cliente; `SDL_VIDEO_KMSDRM_ROTATE=0` → 0, `270`/padrão → +20, `software` → 0, `sdl2` 0.37 e 0.38 idênticos. Depois: os mesmos 40 quadros → **0**, e o launcher com 40 teclas em 2D e em 3D → **0** (antes +10 cada). O log deixou de imprimir `FBO de rotacao ativo`. §6.12, `GIOCHI-SYSTEM#24` |
 | o wrapper `giochi-compat` rodou no launcher | **medido** no X55 em 27/12/2026 (imagem `main-d78628bf`, sem o fragmento compat): pacote com `bin/iniciar.sh` (0755) instalado por `instalar-pacote` e lançado pelo launcher — o log mostra `iniciando … (/user/apps/<slug>/bin/iniciar.sh)` e o filho já é o binário (`exec`); ELF SDL2 → exec direto (o `musica` desenhou 1280×720, 0 falhas de GPU); `satryn.arm64` (X11) → `giochi-compat` sai 2 com `esta imagem NAO tem o compositor Wayland (cage)` e a linha `GIOCHI_WITH_COMPAT=1`, em vez de `cannot open display`. **Não medido**: imagem com o fragmento e o jogo sob o cage (`docs/pacote.md`) |
+
+| o launcher não vaza memória por quadro desenhado | **medido** no X55 em 27/12/2026 (imagem `main-d78628bf`, tema `star-dust`, `opengles2`): sem a correção `maps`/RSS cresciam linear (~480 mappings e ~1,6 MB por 6 s), `max_map_count` estourado em ~150 s e 106 quedas `139` no `init.log`; com `unsafe { texture.destroy() }` em `draw.rs::text` o launcher supervisionado ficou **225 s com o mesmo PID**, `maps` 141–160 e RSS 30,4–30,5 MB (0 quedas novas), `aparelho.sh verificar` = **99,9 %** e 0 falhas de GPU. No PC (`dummy`/software, 640x480): sem `destroy` RSS 21,2 → 41,4 MB em 12 s (~70 kB/quadro), com ele 20,9 → 21,2 MB (~0,3 kB/quadro); `scripts/verificar-vazamento.mjs` reprova o negativo e passa o positivo (§13) |
 
 **Regra de honestidade:** nada aqui pode ser declarado "funciona" sem ter sido
 executado. "Compila" e "roda" são afirmações diferentes — e o `poweroff` já caiu

@@ -227,6 +227,18 @@ jobs:
           GIOCHI_TEMPERATURA_FIXA: "40"
         run: node scripts/verificar-telas.mjs --bin app/device/launcher/target/debug/giochi-launcher --idioma en
 
+      # O tema `star-dust` redesenha a 30 fps **para sempre** — o `giochi-dark`
+      # só redesenha quando algo muda. Em 27/12/2026 isso expôs no X55 um
+      # vazamento que estava calado: `Painter::text` criava uma `SDL_Texture`
+      # por texto por quadro, e com a feature `unsafe_textures` do `sdl2` a
+      # `Texture` não tem `Drop` (só morre com o canvas) — ~2,7 mappings do
+      # panfrost por quadro até estourar `max_map_count` em ~150 s (SIGSEGV).
+      #
+      # A régua é o RSS do processo real depois do aquecimento, em kB por
+      # quadro desenhado: com o vazamento ~70 kB/quadro, sem ele <1 kB/quadro.
+      - name: Sem vazamento de memoria por quadro (tema star-dust)
+        run: node scripts/verificar-vazamento.mjs --bin app/device/launcher/target/debug/giochi-launcher
+
       # O `capa.png` do pacote tem de aparecer no carrossel (2D e 3D), nos
       # ícones das abas e nos cartões de emulador. O teste monta um catálogo
       # temporário com pacotes com e sem capa, e raízes falsas de

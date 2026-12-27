@@ -117,6 +117,33 @@ O 3D **não é mais caro que o 2D** no aparelho — é um pouco mais barato, com
 contagem de submissão previa. E a camada de efeitos não sustenta 30 fps: dá
 ~24, no X55 e no R35S (23,8).
 
+### Memória: o vazamento de uma `SDL_Texture` por texto — 27/12/2026
+
+O tema `star-dust` redesenha a 30 fps **para sempre** (o `giochi-dark` só
+redesenha quando algo muda), e foi isso que expôs um vazamento que existia
+calado: `Painter::text` cria uma textura por texto para desenhar o glifo, e o
+`launcher` usa o `sdl2` com a feature `unsafe_textures`, na qual `Texture`
+**não tem `Drop`** — ela só é destruída quando o `Canvas` morre. Em 12 s no PC
+(`SDL_VIDEODRIVER=dummy`, `software`, 640×480, `--desempenho 12`):
+
+| `Painter::text` | RSS em 12 s | taxa |
+| --- | --- | --- |
+| sem `destroy()` (o defeito) | 21,2 → 41,4 MB | ~70 kB por quadro |
+| com `unsafe { texture.destroy() }` | 20,9 → 21,2 MB | ~0,3 kB por quadro |
+
+No X55 (tema `star-dust`, `opengles2`): sem a correção, `maps` e RSS cresciam
+linear (~480 mappings e ~1,6 MB a cada 6 s), o `max_map_count` (65530) estourava
+em **~150 s** e o launcher morria de SIGSEGV 139 — 106 quedas no `init.log` do
+boot. Com a correção, o launcher supervisionado ficou **225 s com o mesmo PID**,
+`maps` 141–160 e RSS 30,4–30,5 MB, 0 quedas novas; `aparelho.sh verificar` deu
+**99,9 %** e 0 falhas de GPU.
+
+A régua virou script e está no CI do launcher (`--bin` opcional):
+
+```bash
+node scripts/verificar-vazamento.mjs --bin app/device/launcher/target/debug/giochi-launcher
+```
+
 ## 3. O que **não** foi medido
 
 - **Uso de GPU**: `--desempenho` roda com `SDL_RENDER_DRIVER=software` para ser
@@ -147,6 +174,8 @@ ssh root@10.55.0.2 'SDL_VIDEODRIVER=kmsdrm \
 
 **`--desempenho` conta submissão, não tempo.** "Quantos quadros em N segundos"
 só vale se o backend for o de verdade; com `software` o número mede o software.
+O vazamento de memória (acima) se repete com `node scripts/verificar-vazamento.mjs`
+— ele mede o RSS do processo real depois do aquecimento, em kB por quadro.
 
 O número muda com o catálogo: **cada cartão a mais custa ~80 chamadas** (é o
 orçamento que o `draw.rs` documenta). Comparar duas medições exige o mesmo

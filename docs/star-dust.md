@@ -124,6 +124,15 @@ de 1–3 px é nula e o custo não: a animação é contínua, não é interaç�
 inválido vindo de fora cai no padrão — um número que não parseia não pode zerar
 a animação em silêncio.
 
+**Redesenhar para sempre expõe o que a tela parada escondia.** Em 27/12/2026 o
+launcher do X55 morria de SIGSEGV a cada ~150 s com o tema ligado: `Painter::text`
+criava uma `SDL_Texture` por texto por quadro e a `unsafe_textures` do `sdl2`
+tira o `Drop` da `Texture`, então cada uma só morria com o canvas — 2,7 mappings
+do panfrost por quadro até estourar `max_map_count`. Corrigido com `destroy()`
+explícito em `draw.rs::text` (launcher e a cópia do Star Dust) e medido por
+`scripts/verificar-vazamento.mjs`; os números estão em
+[`docs/desempenho.md`](desempenho.md#memória-o-vazamento-de-uma-sdl_texture-por-texto--27122026).
+
 ## Medido no X35H (640×480, Mali-G52)
 
 ```text

@@ -1536,6 +1536,18 @@ impl Painter {
                         let _ = self.canvas.copy_ex(&texture, None, Some(dst), 270.0, None, false, false);
                     }
                 }
+                // `unsafe_textures` tira o `Drop` da `Texture`: ela só morre
+                // quando o canvas morre. Esta textura é de UM texto, de UM
+                // quadro — sem destruir aqui fica uma SDL_Texture viva por
+                // texto por quadro. Medido no X55 em 27/12/2026 com o tema
+                // `star-dust` (30 fps contínuos): ~2,7 mappings por quadro,
+                // 65530 até estourar `max_map_count` em ~150 s e o processo
+                // morrer de SIGSEGV. O `Painter` (dono do `creator`) está
+                // vivo aqui, que é a condição do `destroy`.
+                //
+                // SAFETY: o `TextureCreator`/`Canvas` de `self` vive mais que
+                // esta textura local.
+                unsafe { texture.destroy() };
             }
         }
 
