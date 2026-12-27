@@ -57,6 +57,16 @@ mod theme;
 #[path = "../../launcher/crates/ui-sdl/src/icons.rs"]
 mod icones;
 
+// O `input_evdev.rs` (compartilhado por `#[path]` em `entrada.rs`) registra
+// pela macro do log do launcher: `crate::log::registrar!`. Sem o módulo aqui o
+// `musica` deixa de compilar — foi o que aconteceu em 24/12/2026, quando a
+// macro entrou no arquivo compartilhado e este lado não a recebeu. A macro
+// resolve `$crate::log`, então o `log` tem de morar na raiz deste binário.
+// O `iniciar` não é chamado: sem ele o `escrever` só usa o `stderr`.
+#[allow(dead_code)]
+#[path = "../../launcher/crates/ui-sdl/src/log.rs"]
+mod log;
+
 use std::path::Path;
 use std::time::Instant;
 
