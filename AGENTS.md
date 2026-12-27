@@ -23,12 +23,12 @@
 | --- | --- |
 | apps em `app/apps.json` | **7**: `launcher` (imagem, tema — com 2 temas internos) , `launcher-star-dust` (imagem, tema, prova byte a byte) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
 | `validate-app.mjs --all` | **7 válidos** (nenhum em scaffold) |
-| `tests/run-all.mjs` | **291/291** JS |
+| `tests/run-all.mjs` | **301/301** JS |
 | `compilar-launcher.sh --testes` | **460** Rust (254 ui-sdl + 206 core) |
 | Star Dust | **249** Rust |
 | `compilar-musica.sh --testes` | **196** Rust (142 núcleo sem SDL + 54 binário) |
 | `compilar-loja.sh --testes` | **147** Rust (100 núcleo + 47 interface) |
-| `testar-apps-pc.sh` | **228** Python (58 forge + 54 store + **116 painel**) |
+| `testar-apps-pc.sh` | **231** Python (61 forge + 54 store + **116 painel**) |
 | apps no catálogo do aparelho | **4** — 3 jogos (`/user/games`) + `musica` (`/opt/giochi/apps`), detectados do disco (§8) — **mais um cartão por port do PortMaster** (§6.11) |
 | `/user` no X55 (p3) | **115 GiB desde a imagem `main-64b7d0d6`** (01/12/2026) — partição e filesystem com o mesmo tamanho, medido; antes eram 702 MiB de exFAT numa partição de 115 GiB (§17 pedido 7) |
 | idiomas da interface | **10** (os do site), padrão **inglês**, escolhidos na primeira abertura e em Config › Aparência (§6.10) |
@@ -219,7 +219,7 @@ schemas/                   # metadata.schema.json + forge.schema.json
 # `aparelho.sh diagnostico` diz na linha `user/dados:` qual dos dois mundos é.
 
 scripts/                   # validador, empacotadores, ferramentas do aparelho e de issue
-tests/                     # 291 testes JS + suites Python de forge, store e painel
+tests/                     # 301 testes JS + suites Python de forge, store e painel
 docs/                      # 28+ páginas (inclui idiomas.md, portmaster.md, historico/)
 .github/workflows/         # validate.yml, pc-apps.yml, loja.yml
 ```
@@ -347,8 +347,8 @@ Detalhe de cada campo e o motivo:
 ```bash
 node scripts/validate-app.mjs --all         # valida todos
 node scripts/validate-app.mjs app/pc/loja      # valida um
-node tests/run-all.mjs                      # 291 testes JS (lista vem de readdir)
-bash scripts/testar-apps-pc.sh              # 228 testes Python (forge + store + painel)
+node tests/run-all.mjs                      # 301 testes JS (lista vem de readdir)
+bash scripts/testar-apps-pc.sh              # 231 testes Python (forge + store + painel)
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
 bash scripts/compilar-launcher.sh --testes  # 460 testes
@@ -1357,7 +1357,7 @@ três sistemas, ~14 KB, determinístico (`zip.mjs` escreve o ZIP à mão para n�
 gravar `mtime` de origem).
 
 ```bash
-bash scripts/testar-apps-pc.sh            # 228 testes
+bash scripts/testar-apps-pc.sh            # 231 testes
 node scripts/empacotar-pc.mjs             # .pyz + .sh + .cmd + SHA256SUMS
 app/pc/painel/bin/giochi-painel              # http://127.0.0.1:8710
 ```
@@ -1489,6 +1489,18 @@ faltava é externa (`openssl pkeyutl -verify`). No aparelho,
 
 **Integridade não é autenticidade**: quem escreve no cartão reescreve o
 `.giochi` **e** o manifesto, e o hash confere.
+
+**Compat X11/Wayland (`GIOCHI-APP#15`, 26/12/2026).** Pacote `arch: "aarch64"`
+cujo `entrypoint` é um **ELF** ganha `bin/iniciar.sh` (modo `0755`) chamando o
+`/usr/bin/giochi-compat` do sistema; o `entrypoint` do `metadata.json` **do
+pacote** passa a apontar para ele (o `metadata.json` do repositório não muda) e
+continua casando `^bin/` — `metadata.schema.json` e o launcher **não** mudaram.
+Quem decide entre `cage` + Xwayland e KMSDRM é o `giochi-elf-needs` do
+aparelho, pelo `DT_NEEDED`; o empacotador só vê se há um ELF a embrulhar (não lê
+`DT_NEEDED`). A regra vale nos dois empacotadores (`scripts/empacotar.mjs` via
+`scripts/lib/compat.mjs`, e `giochi-forge`/`painel` em `package.py`) e no
+invólucro do importador do itch.io. Detalhe e o que **não** foi medido:
+[`docs/pacote.md`](docs/pacote.md) e [`docs/godot.md`](docs/godot.md).
 
 Completo: [`docs/historico/pc-e-pacote.md`](docs/historico/pc-e-pacote.md),
 [`docs/pacote.md`](docs/pacote.md).
@@ -1898,6 +1910,7 @@ raiz, então o registro não viaja para a imagem (conferido com a função deles
 | **interface do PC** (catálogo, ficha, enviar) | **feita** (01/12/2026) no `app/pc/painel`: `POST /api/enviar` com SSH (instala) e cartão (copia e avisa), `GET /api/ficha` com manifesto e membros. Copiar não é instalar — a tela diz qual modo instala |
 | **itch.io como fonte** | **feito** (01/12/2026): `giochi_store.itch` lê `/my-games` e `/games/:id/uploads`, filtra `linux+arm64`; `itch_importar` converte o zip em `.giochi` **sem `.sig`** (terceiro não leva a chave da Giochi) |
 | **selo** do conteúdo importado | **decidido**: sem `.sig` → `sideload` no catálogo, com `procedencia: itch.io` na ficha. Uma terceira origem `importado` fica para quando houver chave do PC |
+| compat X11/Wayland no `.giochi` (`GIOCHI-APP#15`) | **feito no app** (26/12/2026): pacote `aarch64` com `entrypoint` ELF ganha `bin/iniciar.sh` (0755) chamando `/usr/bin/giochi-compat`, no empacotador Node (`scripts/lib/compat.mjs`), no `giochi-forge` e no invólucro do itch.io; `metadata.schema.json` e launcher sem mudança (§10, `docs/pacote.md`). **Falta medir no aparelho**: o X55 estava fora da rede, e ainda não houve imagem com `GIOCHI_WITH_COMPAT=1` |
 | partição de dados (`/user` = p3 `GIOCHI_USER`) | **feita no Giochi System** (`S20userdata`, commit `43e52a5`) — a imagem medida em 27/11/2026 ainda é anterior; o app não monta `/user` e o diagnóstico diz qual dos dois mundos está no cartão (`docs/cartao-sd.md`). O defeito de a p3 ter 115 GiB e o filesystem 702 MiB foi **corrigido** na imagem `main-64b7d0d6` (pedido 7 do §17) |
 | migrar jogos de `/user/apps` para `/user/games` | **manual** — feito no R35S em 15/11/2026; um `scripts/migrar-raizes.sh` evitaria repetir |
 | barra de progresso no app de música | **não existe** — o `SDL_mixer` não informa a posição; a barra mostraria número inventado |

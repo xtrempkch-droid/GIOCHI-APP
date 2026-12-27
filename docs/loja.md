@@ -271,8 +271,9 @@ verdade saiu com 10 KB — invólucro e capa, sem o jogo — e teria instalado e
 morrido no console com o log limpo.
 
 Por isso o importador monta o pacote com a árvore do jogo em `bin/jogo/` e o
-`entrypoint` em `bin/<slug>`, um invólucro de quatro linhas que faz `cd` para a
-pasta do jogo e executa o binário. **A árvore não é movida**: mover o executável
+`entrypoint` em `bin/<slug>`, um invólucro que faz `cd` para a pasta do jogo e
+executa o binário pelo `/usr/bin/giochi-compat` (o wrapper de compat
+X11/Wayland; ver [pacote.md](pacote.md)). **A árvore não é movida**: mover o executável
 para `bin/` quebra jogo que resolve os dados ao lado do próprio `argv[0]` — o
 Terra traz `data.pod` ao lado de três binários.
 

@@ -31,7 +31,58 @@ incompatível.
 | `capa.png` | **320×320**, obrigatória |
 | `thumb.png` | opcional; miniatura |
 | `bin/` | o que é instalado; o `entrypoint` do metadata aponta para dentro |
-| `entrypoint` | precisa existir no pacote |
+| `entrypoint` | precisa existir no pacote; pode ser script de shell (`#!/bin/sh`) |
+
+## Compat X11/Wayland: o wrapper `giochi-compat`
+
+Um `.giochi` arm64 cujo `entrypoint` é um **ELF** leva um script a mais, e o
+`entrypoint` do `metadata.json` **do pacote** aponta para ele:
+
+```text
+bin/iniciar.sh   (0755)  ──▶  bin/<binário original> (0755)
+    │
+    └─ #!/bin/sh
+       exec /usr/bin/giochi-compat -- "$(dirname "$0")/<binário original>" "$@"
+```
+
+**Por que:** um jogo arm64 feito para desktop (Godot 3, build do itch.io, Xorg)
+pede X11/Wayland e o aparelho só tem KMSDRM — no console ele morre com
+`cannot open display` ou `libGL.so.1: cannot open shared object file`. Toda
+imagem traz `/usr/bin/giochi-compat`, que lê o `DT_NEEDED` do ELF e decide:
+X11/Wayland → `cage` + Xwayland; `libSDL2`, nativo ou script → executa direto no
+KMSDRM (o lado do sistema está em `docs/compat-x11-wayland.md` do
+`GIOCHI-SYSTEM`).
+
+| Regra | Como fica |
+| --- | --- |
+| quando recebe | `arch: "aarch64"` **e** o `entrypoint` do metadata é um ELF (`\x7fELF`) — jogos e apps de qualquer runtime |
+| quando não recebe | `entrypoint` que já é script (ex.: `#!/bin/sh`) ou pacote fora de aarch64: o pacote sai **byte a byte** como antes |
+| `metadata.json` do **repositório** | não muda — continua apontando o binário real; o que muda é só o `metadata.json` **dentro do `.giochi`** |
+| nome ocupado | se o app já traz `bin/iniciar.sh`, o empacotador **recusa** e diz o que renomear — não sobrescreve |
+| bit de execução | o script entra no tar com modo **`0755`**, e como todo arquivo de `bin/` é coberto pela assinatura |
+| `entrypoint` | continua casando `^bin/` (`bin/iniciar.sh`): `metadata.schema.json` e o launcher **não mudam** |
+
+**O launcher já executava entrypoint de shell**: ele roda `dir/entrypoint` com
+`cwd = dir` (`Command::new`, que honra o `#!`), e o caminho absoluto é o que faz
+o `$(dirname "$0")` do script resolver para a pasta do pacote dentro do
+aparelho. Nada no launcher mudou para isso.
+
+O `giochi-compat` decide **no aparelho**, lendo o `DT_NEEDED`; o empacotador não
+lê `DT_NEEDED` — a única implementação dessa regra é o `giochi-elf-needs` do
+console. O empacotador só verifica **se há um ELF a embrulhar**.
+
+Quem insere o wrapper:
+
+| Ferramenta | Onde |
+| --- | --- |
+| `scripts/empacotar.mjs` | `scripts/lib/compat.mjs` — o `.giochi` de `app/<slug>` |
+| `giochi-forge build` e o botão Empacotar do `painel` | `app/pc/forge/src/giochi_forge/package.py` (mesma regra) |
+| importador do itch.io (`painel`) | `acoes._entrypoint_wrapper` grava `bin/<slug>` chamando `/usr/bin/giochi-compat` |
+
+Pedido: [`GIOCHI-APP#15`](https://github.com/xtrempkch-droid/GIOCHI-APP/issues/15),
+adotado em 26/12/2026. **Não medido no aparelho** (o X55 estava fora da rede):
+o que foi exercitado são os pacotes produzidos — estrutura, modo do script,
+`entrypoint` e assinatura.
 
 ## O que **não** entra no pacote
 
@@ -263,6 +314,7 @@ depende do Giochi System.
 | `.giochi` lido de pendrive/SD pelo launcher | **não** — hoje só por `aparelho.sh instalar-pacote` |
 | loja (download, OAuth, butlerd) | **não** — ver [`loja.md`](loja.md) |
 | app Godot empacotado | **não** — falta export ARM64 |
+| compat X11/Wayland (`giochi-compat`) | **feito no empacotador** (26/12/2026, `GIOCHI-APP#15`); **não medido no aparelho** |
 
 #### O cartão SD muda o modelo de confiança
 

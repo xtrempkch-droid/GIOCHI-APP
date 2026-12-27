@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from giochi_forge.classify import GameRequirements, classify
-from giochi_forge.package import PackageError, build_package, sign_package
+from giochi_forge.package import COMPAT_BIN, PackageError, build_package, sign_package
 from giochi_forge.profile import MANUAL_PROFILES
 from giochi_store.catalogo import varrer
 from giochi_store import destino as destino_mod
@@ -786,13 +786,24 @@ def _entrypoint_wrapper(raiz: Path, rel_jogo: str, slug: str) -> str:
     regra manda, e a árvore do jogo fica intacta em `bin/jogo/`. O `cd` repete
     a garantia do launcher (`current_dir(app.dir)`), para quem rodar o
     invólucro de fora também acertar.
+
+    ## Por que passa pelo `giochi-compat` (`GIOCHI-APP#15`)
+
+    A árvore importada costuma ser um Godot 3 ou build de itch.io que pede
+    X11/GLX, e o console só tem KMSDRM: o jogo morre com `cannot open display`.
+    O `/usr/bin/giochi-compat` está em toda imagem e decide pelo `DT_NEEDED` do
+    ELF — X11/Wayland → `cage` + Xwayland; SDL2, nativo ou script → direto no
+    KMSDRM. O `cd` muda só o diretório de trabalho; o caminho do alvo vai
+    absoluto para o `giochi-compat`, porque o cage roda o filho depois de
+    outro `chdir`.
     """
     wrapper = raiz / "bin" / slug
     wrapper.write_text(
         "#!/bin/sh\n"
         "# Gerado pelo importador do itch.io — a árvore do jogo está em bin/jogo/.\n"
-        'cd "$(dirname "$0")/jogo" || exit 1\n'
-        f'exec "./{rel_jogo}" "$@"\n',
+        'D="$(dirname "$0")"\n'
+        'cd "$D/jogo" || exit 1\n'
+        f'exec {COMPAT_BIN} -- "$D/jogo/{rel_jogo}" "$@"\n',
         encoding="utf-8",
     )
     wrapper.chmod(0o755)

@@ -1101,8 +1101,10 @@ class TestItchImportar(unittest.TestCase):
             self.assertEqual(r["arquitetura"], "aarch64")
             with tarfile.open(r["arquivo"]) as tar:
                 invólucro = tar.extractfile(r["entrypoint"]).read().decode()
-            self.assertIn("./terra_64", invólucro,
+            self.assertIn('jogo/terra_64"', invólucro,
                           "o invólucro não aponta para o binário aarch64")
+            self.assertIn("/usr/bin/giochi-compat", invólucro,
+                          "o invólucro não passa pelo wrapper do sistema")
 
     def _tar_gz(self, arquivos: dict[str, tuple[bytes, int]], extra: list[tuple[str, bytes]] = ()) -> bytes:
         """Um `.tar.gz` em memória, com modo por arquivo."""
@@ -1146,7 +1148,7 @@ class TestItchImportar(unittest.TestCase):
             import tarfile
             with tarfile.open(r["arquivo"]) as tar:
                 invólucro = tar.extractfile(r["entrypoint"]).read().decode()
-            self.assertIn("./bin/supertuxkart", invólucro, "apontou para uma biblioteca")
+            self.assertIn('jogo/bin/supertuxkart"', invólucro, "apontou para uma biblioteca")
             self.assertNotIn(".so", invólucro)
 
     def test_usa_o_lancador_declarado_quando_existe(self):
@@ -1169,7 +1171,7 @@ class TestItchImportar(unittest.TestCase):
             import tarfile
             with tarfile.open(r["arquivo"]) as tar:
                 invólucro = tar.extractfile(r["entrypoint"]).read().decode()
-            self.assertIn("./run_game.sh", invólucro)
+            self.assertIn('jogo/run_game.sh"', invólucro)
             self.assertEqual(r["arquitetura"], "aarch64", "não mediu o ELF da árvore")
             self.assertIn("run_game.sh", r["aviso"], "não disse que leu do script")
 

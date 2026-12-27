@@ -36,6 +36,7 @@ import {
   validarPacote,
 } from "./lib/publicar.mjs";
 import { chavePrivadaDoDisco, combinaComAImagem, diretorioDasChavesDoSystem } from "./lib/chave.mjs";
+import { aplicarCompat } from "./lib/compat.mjs";
 import { readPngSize } from "./lib/png.mjs";
 
 const raiz = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -60,6 +61,10 @@ function argumentos(argv) {
           "  <pasta do app>       app/<slug> (ou app/<grupo>/<slug>)",
           "  --saida <dir>        onde gravar (padrão: dist/pacotes)",
           "  --chave <arquivo>    chave privada PEM Ed25519",
+          "",
+          "Em pacote arch=aarch64 cujo entrypoint é um ELF, insere bin/iniciar.sh",
+          "(wrapper giochi-compat) e o metadata.json DO PACOTE aponta para ele;",
+          "o metadata.json do repositório não muda. Ver docs/pacote.md.",
           "",
           "Gera <slug>.giochi, <slug>.giochi.sig e <slug>.giochi.manifest.json.",
         ].join("\n"),
@@ -171,13 +176,21 @@ function principal() {
   const caminhoThumb = join(dirApp, "thumb.png");
   const thumb = existsSync(caminhoThumb) ? readFileSync(caminhoThumb) : null;
 
-  const arquivos = listarBin(dirApp);
+  const arquivosBrutos = listarBin(dirApp);
+  // Jogo de desktop (X11/Wayland) morre no console, que só tem KMSDRM: o
+  // pacote ganha `bin/iniciar.sh` chamando o `giochi-compat` do sistema e o
+  // `entrypoint` do metadata **do pacote** aponta para ele. Aplica-se a pacote
+  // aarch64 com entrypoint ELF; o resto sai igual, byte a byte.
+  const compat = aplicarCompat({ metadata, metadataJson, arquivos: arquivosBrutos });
+  const metadataPacote = compat.metadata;
+  const metadataPacoteJson = compat.metadataJson;
+  const arquivos = compat.arquivos;
   const binarios = arquivos.map((a) => a.caminho);
 
   const erros = validarPacote({
-    metadata,
+    metadata: metadataPacote,
     capa: infoCapa,
-    tamanhoMetadata: Buffer.byteLength(metadataJson, "utf8"),
+    tamanhoMetadata: Buffer.byteLength(metadataPacoteJson, "utf8"),
     binarios,
   });
 
@@ -187,7 +200,7 @@ function principal() {
     process.exit(1);
   }
 
-  const membros = ordenarMembros({ metadataJson, capa, thumb, arquivos });
+  const membros = ordenarMembros({ metadataJson: metadataPacoteJson, capa, thumb, arquivos });
   const pacote = escreverTar(membros);
 
   // Confere os **bytes finais**, não a lista que acabamos de montar: só assim um
@@ -210,7 +223,7 @@ function principal() {
   }
   // O slug **não** é o nome da pasta: `<grupo>/<slug>` → `<slug>`, e um app
   // renomeado na árvore não pode mudar o diretório no aparelho.
-  const { slug, origem: origemSlug } = slugDoPacote(metadata, idDoIndice(dirApp));
+  const { slug, origem: origemSlug } = slugDoPacote(metadataPacote, idDoIndice(dirApp));
   const nomePacote = `${slug}.giochi`;
   const { manifesto, assinatura } = assinar(pacote, chave.privada, {
     slug,
@@ -228,7 +241,13 @@ function principal() {
   if (opcoes.json) {
     console.log(
       JSON.stringify(
-        { app: dirApp, pacote: caminhoPacote, membros: estrutura.membros, manifesto },
+        {
+          app: dirApp,
+          pacote: caminhoPacote,
+          membros: estrutura.membros,
+          manifesto,
+          compat: compat.wrapper,
+        },
         null,
         2,
       ),
@@ -241,6 +260,9 @@ function principal() {
   console.log(`  tamanho: ${pacote.length} bytes`);
   console.log(`  sha256:  ${manifesto.sha256}`);
   console.log(`  membros: ${estrutura.membros.join(" → ")}`);
+  if (compat.wrapper) {
+    console.log(`  compat:  ${compat.wrapper} → ${metadata.entrypoint} (giochi-compat)`);
+  }
   console.log(`  entrypoint: ${estrutura.entrypoint}`);
   console.log(`  slug:    ${slug} (de ${origemSlug})`);
   console.log(`  chave:   ${chave.caminho}${chave.criada ? " (CRIADA agora)" : ""}`);

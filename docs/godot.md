@@ -73,6 +73,53 @@ três aparelhos, e porque um binário nativo não pede nada à imagem além do q
 está lá. Trocar por Godot compilado sob medida só faria sentido se o número de
 apps Godot crescer ao ponto de manter o motor valer a pena.
 
+## Compat X11/Wayland (`GIOCHI_WITH_COMPAT=1`) — 26/12/2026
+
+O `GIOCHI-SYSTEM` passou a oferecer um **fragmento opt-in** que põe `cage`
+(compositor Wayland) + Xwayland + Mesa GLX + bibliotecas X11 na imagem. Com
+uma imagem construída com `GIOCHI_WITH_COMPAT=1`, um jogo Godot/desktop arm64
+que pede X11/Wayland deixa de morrer em `cannot open display` e roda via
+Xwayland.
+
+O caminho é por um wrapper do sistema, `/usr/bin/giochi-compat` — que existe
+em **toda** imagem (fora do fragmento, ele explica que falta cage e sai 2).
+Ele lê o `DT_NEEDED` do ELF do jogo (`giochi-elf-needs`) e decide:
+
+| `DT_NEEDED` | O que faz |
+| --- | --- |
+| `libX11` / `libxcb` / `libGL` / `libwayland-client` | sobe `cage` + Xwayland e roda o jogo dentro |
+| `libSDL2` / `libSDL3` | executa direto no KMSDRM (o SDL2 do aparelho só tem KMSDRM) |
+| nenhum dos acima (nativo, script) | executa direto |
+
+No empacotador: um `.giochi` `arch: "aarch64"` cujo `entrypoint` é um ELF
+ganha `bin/iniciar.sh` (modo `0755`) e o `entrypoint` do `metadata.json` **do
+pacote** passa a apontar para ele; o script chama
+`/usr/bin/giochi-compat -- "$(dirname "$0")/<binário>" "$@"`. O `metadata.json`
+do repositório continua apontando o binário real.
+
+**O que NÃO mudou:**
+
+- o wrapper **não substitui o launcher**: a interface continua no launcher
+  (SDL2 + KMSDRM), e o `giochi-compat` só envolve o jogo que o launcher lança;
+- `metadata.schema.json` **não mudou**: `entrypoint` continua casando `^bin/`
+  (`bin/iniciar.sh`);
+- o launcher **não mudou**: ele já executa entrypoint de shell
+  (`dir/entrypoint`, `cwd = dir`, shebang honrado pelo `Command::new`);
+- a imagem **sem** `GIOCHI_WITH_COMPAT=1` continua sem X11/Wayland — para ela o
+  `giochi-compat` sai 2 com a causa, e um jogo de SDL2/nativo continua rodando
+  direto;
+- o veredito do `forge` para `runtime: "godot"` continua o do perfil
+  (`godot_runtime: false` → **Incompatível**): o compat é caminho opt-in de
+  imagem, não uma promessa de que todo build Godot roda.
+
+Detalhe do formato e das regras do `.giochi` em [pacote.md](pacote.md). Pedido:
+[`GIOCHI-APP#15`](https://github.com/xtrempkch-droid/GIOCHI-APP/issues/15);
+lado do sistema: `docs/compat-x11-wayland.md` do `GIOCHI-SYSTEM`.
+
+**Não medido**: ainda não houve build completo com `GIOCHI_WITH_COMPAT=1` nem
+um jogo rodando sob o cage; do lado do app foi exercitado o pacote (wrapper,
+modo, `entrypoint` e estrutura).
+
 ## O que isso significa para o `forge`
 
 | `godot_runtime` no perfil | veredito para `runtime: "godot"` |
