@@ -82,9 +82,31 @@ Quem insere o wrapper:
 Pedido: [`GIOCHI-APP#15`](https://github.com/xtrempkch-droid/GIOCHI-APP/issues/15),
 adotado no commit
 [`d7025e8`](https://github.com/xtrempkch-droid/GIOCHI-APP/commit/d7025e826bdd42277a1da278a8491a5fbf855c81)
-(26/12/2026). **Não medido no aparelho** (o X55 estava fora da rede): o que foi
-exercitado são os pacotes produzidos — estrutura, modo do script, `entrypoint` e
-assinatura.
+(26/12/2026).
+
+### Medido no X55 em 27/12/2026 — imagem `main-d78628bf` (20/12)
+
+A imagem do aparelho é **anterior** ao compat: não tem `giochi-compat`, `cage`,
+`libX11`/`libGL` nem `giochi-elf-needs`. Para medir o caminho do app, o wrapper
+e os dois auxiliares do `GIOCHI-SYSTEM` foram compilados/copiados para o
+aparelho durante a rodada e **removidos** no fim (a imagem não foi alterada).
+
+| passo | medido |
+| --- | --- |
+| `empacotar.mjs` com ELF aarch64 (`musica` como `compat-teste`) | tar: `metadata.json → capa.png → bin/ → bin/giochi-musica → bin/iniciar.sh`; wrapper **0755**; `entrypoint: bin/iniciar.sh`; `verificar-pacote` **ok** |
+| `empacotar.mjs` com o `satryn.arm64` real (57 MB, `kind: game`) | idem: `bin/iniciar.sh` e `entrypoint: bin/iniciar.sh` |
+| `aparelho.sh instalar-pacote` | extraiu `bin/iniciar.sh`; `metadata.json` no destino com `entrypoint: bin/iniciar.sh` |
+| `giochi-compat --check /user/games/satryn/satryn.arm64` | `pede: visual=1 — X11 (libX11.so.6 libGL.so.1)`; cage/Xwayland/GLX/udev AUSENTE (esta imagem) |
+| `giochi-compat -- /user/games/satryn/satryn.arm64` | sai **2** com a causa e a linha de reconstrução (`GIOCHI_WITH_COMPAT=1 …`) |
+| `cd /user/apps/compat-teste && ./bin/iniciar.sh --demo --dump-frame` | `giochi-compat` vê `libSDL2` → **exec direto**; o `musica` desenhou 1280×720 (112 desenhos), quadro gravado, rc 0, **0** falhas de GPU |
+| launcher (da imagem) `--lancar compat-teste` | log: `sistema: iniciando compat-teste (/user/apps/compat-teste/bin/iniciar.sh)`; o processo filho era `/user/apps/compat-teste/bin/giochi-musica` (`exec` substituiu `sh` e `giochi-compat`) |
+| launcher `--lancar satryn-compat` | log: `sistema: iniciando satryn-compat (/user/apps/satryn-compat/bin/iniciar.sh)`, as três linhas do `giochi-compat` (`esta imagem NAO tem o compositor Wayland (cage)…`) e `terminou (código 2)` — em vez de `cannot open display` |
+
+**Continua não medido**: uma imagem construída com `GIOCHI_WITH_COMPAT=1`
+(`cage` + Xwayland + Mesa GLX + libs X11) e um jogo rodando de verdade sob o
+`cage`/Xwayland. Ainda não houve build completo com o fragmento; até ele
+existir, o que está provado é o empacotamento, a execução do wrapper pelo
+launcher e as duas decisões (SDL2 → direto; X11 → cage ausente, sai 2).
 
 ## O que **não** entra no pacote
 

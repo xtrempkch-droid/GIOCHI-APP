@@ -118,9 +118,15 @@ adotado no commit
 [`d7025e8`](https://github.com/xtrempkch-droid/GIOCHI-APP/commit/d7025e826bdd42277a1da278a8491a5fbf855c81).
 Lado do sistema: `docs/compat-x11-wayland.md` do `GIOCHI-SYSTEM`.
 
+**Medido no X55 em 27/12/2026** (imagem `main-d78628bf`, *sem* o fragmento):
+o `giochi-compat` recebeu o `satryn.arm64` real e decidiu
+`visual=1 — X11 (libX11.so.6 libGL.so.1)`; sem `cage` na imagem, saiu **2** com
+a linha de reconstrução. Um ELF SDL2 empacotado com `bin/iniciar.sh` foi
+lançado pelo launcher, caiu no `exec` direto e desenhou (0 falhas de GPU).
+Passo a passo em [pacote.md](pacote.md), seção *Compat X11/Wayland*.
+
 **Não medido**: ainda não houve build completo com `GIOCHI_WITH_COMPAT=1` nem
-um jogo rodando sob o cage; do lado do app foi exercitado o pacote (wrapper,
-modo, `entrypoint` e estrutura).
+um jogo rodando sob o cage/Xwayland — o que está provado é o lado do app.
 
 ## O que isso significa para o `forge`
 
