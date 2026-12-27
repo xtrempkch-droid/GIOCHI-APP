@@ -114,7 +114,9 @@ do repositório continua apontando o binário real.
 
 Detalhe do formato e das regras do `.giochi` em [pacote.md](pacote.md). Pedido:
 [`GIOCHI-APP#15`](https://github.com/xtrempkch-droid/GIOCHI-APP/issues/15);
-lado do sistema: `docs/compat-x11-wayland.md` do `GIOCHI-SYSTEM`.
+adotado no commit
+[`d7025e8`](https://github.com/xtrempkch-droid/GIOCHI-APP/commit/d7025e826bdd42277a1da278a8491a5fbf855c81).
+Lado do sistema: `docs/compat-x11-wayland.md` do `GIOCHI-SYSTEM`.
 
 **Não medido**: ainda não houve build completo com `GIOCHI_WITH_COMPAT=1` nem
 um jogo rodando sob o cage; do lado do app foi exercitado o pacote (wrapper,

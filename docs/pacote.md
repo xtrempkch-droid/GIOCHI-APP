@@ -80,9 +80,11 @@ Quem insere o wrapper:
 | importador do itch.io (`painel`) | `acoes._entrypoint_wrapper` grava `bin/<slug>` chamando `/usr/bin/giochi-compat` |
 
 Pedido: [`GIOCHI-APP#15`](https://github.com/xtrempkch-droid/GIOCHI-APP/issues/15),
-adotado em 26/12/2026. **Não medido no aparelho** (o X55 estava fora da rede):
-o que foi exercitado são os pacotes produzidos — estrutura, modo do script,
-`entrypoint` e assinatura.
+adotado no commit
+[`d7025e8`](https://github.com/xtrempkch-droid/GIOCHI-APP/commit/d7025e826bdd42277a1da278a8491a5fbf855c81)
+(26/12/2026). **Não medido no aparelho** (o X55 estava fora da rede): o que foi
+exercitado são os pacotes produzidos — estrutura, modo do script, `entrypoint` e
+assinatura.
 
 ## O que **não** entra no pacote
 
