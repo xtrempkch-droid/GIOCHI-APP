@@ -376,6 +376,22 @@ pub(crate) fn sincronizar_j2me(args: &[String]) -> Result<bool, String> {
     Ok(true)
 }
 
+/// `--sincronizar-roms`: materializa os cartões das ROMs e sai.
+pub(crate) fn sincronizar_roms(args: &[String]) -> Result<bool, String> {
+    if !args.iter().any(|a| a == "--sincronizar-roms") {
+        return Ok(false);
+    }
+    let relatorio = crate::roms::sincronizar_padrao();
+    for aviso in &relatorio.avisos {
+        println!("aviso: {aviso}");
+    }
+    match relatorio.resumo() {
+        Some(linha) => println!("{linha}"),
+        None => println!("roms: nenhuma ROM encontrada ou emulador ausente — nada a sincronizar"),
+    }
+    Ok(true)
+}
+
 pub(crate) fn espiar_input(segundos: u64) -> Result<(), String> {
     use std::time::{Duration, Instant};
 

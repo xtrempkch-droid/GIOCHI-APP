@@ -1193,6 +1193,16 @@ impl App {
             crate::log::registrar!("j2me: {aviso}");
         }
 
+        // ROMs soltas em /user/roms, /user/ppsspp/jogos ou /user/games viram
+        // cartões kind: game — o mesmo sync da abertura, antes da detecção.
+        let relatorio = crate::roms::sincronizar_padrao();
+        if let Some(linha) = relatorio.resumo() {
+            crate::log::registrar!("{linha}");
+        }
+        for aviso in &relatorio.avisos {
+            crate::log::registrar!("roms: {aviso}");
+        }
+
         let c = match crate::catalogo::Catalogo::detectar_podado() {
             Ok(mut c) => {
                 let historico = crate::historico::Historico::carregar();

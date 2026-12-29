@@ -63,6 +63,7 @@ mod log;
 mod portmaster;
 mod power;
 mod preferencias;
+mod roms;
 mod semfio;
 mod system;
 mod theme;
@@ -297,6 +298,10 @@ fn main() -> Result<(), String> {
         return Ok(());
     }
 
+    if avulsos::sincronizar_roms(&args)? {
+        return Ok(());
+    }
+
 
     let sdl = sdl2::init()?;
     let video = sdl.video()?;
@@ -420,6 +425,18 @@ fn main() -> Result<(), String> {
         }
         for aviso in &relatorio.avisos {
             crate::log::registrar!("j2me: {aviso}");
+        }
+    }
+
+    // ── ROMs em /user/roms, /user/ppsspp/jogos e /user/games ──────────
+    // Viram cartões `kind: game` na aba Jogos, já abrindo no core certo.
+    {
+        let relatorio = roms::sincronizar_padrao();
+        if let Some(linha) = relatorio.resumo() {
+            crate::log::registrar!("{linha}");
+        }
+        for aviso in &relatorio.avisos {
+            crate::log::registrar!("roms: {aviso}");
         }
     }
 

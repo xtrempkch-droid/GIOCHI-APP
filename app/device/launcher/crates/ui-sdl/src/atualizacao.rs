@@ -375,6 +375,7 @@ mod tests {
 
     #[test]
     fn status_com_script_falso_le_o_json() {
+        let _trava = crate::gpu::travar_spawn();
         let dir = temp("status");
         let s = script(
             &dir.join("giochi-update"),
@@ -389,6 +390,7 @@ mod tests {
 
     #[test]
     fn instalar_ok_e_erro_conferem_a_saida() {
+        let _trava = crate::gpu::travar_spawn();
         let dir = temp("instalar");
         let ok = script(&dir.join("ok"), "#!/bin/sh\necho gravando\n");
         assert!(instalar(&ok).is_ok());
@@ -404,6 +406,7 @@ mod tests {
 
     #[test]
     fn baixar_e_status_refletem_o_marcador() {
+        let _trava = crate::gpu::travar_spawn();
         let dir = temp("baixar");
         let log = dir.join("chamadas");
         let marcador = dir.join("baixado");
@@ -439,6 +442,7 @@ esac
 
     #[test]
     fn worker_verificar_baixa_sozinho_e_avisa_para_abrir() {
+        let _trava = crate::gpu::travar_spawn();
         let dir = temp("worker");
         let marcador = dir.join("baixado");
         let s = script(

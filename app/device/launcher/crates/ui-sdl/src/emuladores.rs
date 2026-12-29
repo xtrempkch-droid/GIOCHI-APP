@@ -62,13 +62,11 @@ pub fn raiz_psp() -> PathBuf {
 pub enum Tipo {
     /// Abre o menu do RetroArch (sem core).
     Retroarch,
-    /// Abre o RetroArch com um core carregado.
-    Core { arquivo: &'static str },
     /// Abre o menu do PPSSPP.
     Ppsspp,
 }
 
-/// Um emulador instalado (ou um core do RetroArch) que vira cartão.
+/// Um emulador instalado que vira cartão na aba Apps.
 #[derive(Debug, Clone, Copy)]
 pub struct Emulador {
     pub id: &'static str,
@@ -83,14 +81,6 @@ pub struct Emulador {
 }
 
 impl Emulador {
-    /// Caminho do arquivo do core em `/user/retroarch/cores`, quando é um core.
-    pub fn arquivo_core(&self) -> Option<&'static str> {
-        match self.tipo {
-            Tipo::Core { arquivo } => Some(arquivo),
-            _ => None,
-        }
-    }
-
     /// Onde o runtime deste emulador mora, para o comentário do script.
     fn raiz_hint(&self) -> &'static str {
         match self.tipo {
@@ -124,148 +114,20 @@ const PPSSPP: Emulador = Emulador {
     capa: include_bytes!("../assets/emuladores/ppsspp.png"),
 };
 
-const CORES: &[Emulador] = &[
-    Emulador {
-        id: "n64",
-        titulo: "Nintendo 64",
-        developer: "libretro (parallel-n64)",
-        version: "2026.12.20",
-        license: "GPL-2.0-or-later",
-        license_url: "https://github.com/libretro/parallel-n64",
-        runtime: "retroarch",
-        tipo: Tipo::Core {
-            arquivo: "parallel_n64_gles_libretro.so",
-        },
-        capa: include_bytes!("../assets/emuladores/n64.png"),
-    },
-    Emulador {
-        id: "nds",
-        titulo: "Nintendo DS",
-        developer: "libretro (melonDS)",
-        version: "2026.12.20",
-        license: "GPL-3.0-or-later",
-        license_url: "https://github.com/libretro/melonDS",
-        runtime: "retroarch",
-        tipo: Tipo::Core {
-            arquivo: "melonds_libretro.so",
-        },
-        capa: include_bytes!("../assets/emuladores/nds.png"),
-    },
-    Emulador {
-        id: "nes",
-        titulo: "NES",
-        developer: "libretro (FCEUmm)",
-        version: "2026.12.20",
-        license: "GPL-2.0",
-        license_url: "https://github.com/libretro/libretro-fceumm",
-        runtime: "retroarch",
-        tipo: Tipo::Core {
-            arquivo: "fceumm_libretro.so",
-        },
-        capa: include_bytes!("../assets/emuladores/nes.png"),
-    },
-    Emulador {
-        id: "gba",
-        titulo: "Game Boy Advance",
-        developer: "libretro (mGBA)",
-        version: "2026.12.20",
-        license: "MPL-2.0",
-        license_url: "https://github.com/libretro/mgba",
-        runtime: "retroarch",
-        tipo: Tipo::Core {
-            arquivo: "mgba_libretro.so",
-        },
-        capa: include_bytes!("../assets/emuladores/gba.png"),
-    },
-    Emulador {
-        id: "megadrive",
-        titulo: "Mega Drive",
-        developer: "libretro (Genesis Plus GX)",
-        version: "2026.12.20",
-        license: "LicenseRef-Genesis-Plus-GX-noncommercial",
-        license_url: "https://github.com/libretro/genesis-plus-gx/blob/master/LICENSE.txt",
-        runtime: "retroarch",
-        tipo: Tipo::Core {
-            arquivo: "genesis_plus_gx_libretro.so",
-        },
-        capa: include_bytes!("../assets/emuladores/megadrive.png"),
-    },
-    Emulador {
-        id: "dc",
-        titulo: "Dreamcast",
-        developer: "libretro (Flycast GLES3)",
-        version: "r1",
-        license: "GPL-2.0",
-        license_url: "https://github.com/libretro/parallel-dc",
-        runtime: "retroarch",
-        tipo: Tipo::Core {
-            arquivo: "flycast_gles_libretro.so",
-        },
-        capa: include_bytes!("../assets/emuladores/dc.png"),
-    },
-    Emulador {
-        id: "scummvm",
-        titulo: "ScummVM",
-        developer: "libretro (ScummVM)",
-        version: "2026.12.22",
-        license: "GPL-3.0-or-later",
-        license_url: "https://github.com/libretro/scummvm",
-        runtime: "retroarch",
-        tipo: Tipo::Core {
-            arquivo: "scummvm_libretro.so",
-        },
-        capa: include_bytes!("../assets/emuladores/scummvm.png"),
-    },
-    Emulador {
-        id: "ps2",
-        titulo: "PlayStation 2",
-        developer: "libretro (LRPS2/PCSX2)",
-        version: "2026.12.22",
-        license: "GPL-3.0-or-later",
-        license_url: "https://github.com/libretro/pcsx2",
-        runtime: "retroarch",
-        tipo: Tipo::Core {
-            arquivo: "pcsx2_libretro.so",
-        },
-        capa: include_bytes!("../assets/emuladores/ps2.png"),
-    },
-    Emulador {
-        id: "3ds",
-        titulo: "Nintendo 3DS",
-        developer: "Azahar (build Giochi System)",
-        version: "2128.0-alpha1",
-        license: "GPL-3.0",
-        license_url: "https://github.com/azahar-emu/azahar",
-        runtime: "retroarch",
-        tipo: Tipo::Core {
-            arquivo: "azahar_libretro.so",
-        },
-        capa: include_bytes!("../assets/emuladores/3ds.png"),
-    },
-];
-
 /// Os emuladores efetivamente instalados, na ordem do catálogo.
 ///
-/// Um core só aparece se **o RetroArch e o core** existirem: o cartão do core
-/// abre o RetroArch com `-L`, e um cartão que aponta para um runtime ausente
-/// é o "cartão que aparece e não abre" que a detecção existe para evitar.
+/// Só os **frontends** (RetroArch e PPSSPP) viram cartão na aba Apps. Os cores
+/// libretro são componentes internos, não apps: abrir um core sem conteúdo só
+/// levava ao menu do RetroArch sem core carregado (`-L` + `--menu` é ignorado
+/// pelo RetroArch) — e o usuário não tinha como abrir a ROM dali. Quem abre
+/// uma ROM agora é o cartão dela na aba Jogos (ver [`crate::roms`]).
 pub fn instalados(raiz_retroarch: &Path, raiz_psp: &Path) -> Vec<Emulador> {
     let mut v = Vec::new();
-    let tem_retroarch = raiz_retroarch.join("bin").join("retroarch").is_file();
-    if tem_retroarch {
+    if raiz_retroarch.join("bin").join("retroarch").is_file() {
         v.push(RETROARCH);
     }
     if raiz_psp.join("bin").join("PPSSPPSDL").is_file() {
         v.push(PPSSPP);
-    }
-    if tem_retroarch {
-        for core in CORES {
-            if let Some(arquivo) = core.arquivo_core() {
-                if raiz_retroarch.join("cores").join(arquivo).is_file() {
-                    v.push(*core);
-                }
-            }
-        }
     }
     v
 }
@@ -454,9 +316,6 @@ fn sincronizar_cartao(apps: &Path, emu: &Emulador, rel: &mut Relatorio) {
 fn script_de(emu: &Emulador) -> String {
     match emu.tipo {
         Tipo::Retroarch => script_retroarch(emu, "--menu"),
-        Tipo::Core { arquivo } => {
-            script_retroarch(emu, &format!("-L \"$RAIZ/cores/{arquivo}\" --menu"))
-        }
         Tipo::Ppsspp => script_ppsspp(emu),
     }
 }
@@ -598,7 +457,7 @@ exec "$BIN"
 
 fn overlay_de(emu: &Emulador) -> Option<&'static str> {
     match emu.tipo {
-        Tipo::Retroarch | Tipo::Core { .. } => Some(
+        Tipo::Retroarch => Some(
             "# Overlay gerado pelo launcher do Giochi para o cartão do emulador.\n\
              #\n\
              # O cfg do pacote usa `glcore`, que não passa pelo SDL2 e por isso\n\
@@ -608,8 +467,13 @@ fn overlay_de(emu: &Emulador) -> Option<&'static str> {
              #\n\
              # O RetroArch aceita vários arquivos em `--appendconfig` separados\n\
              # por `|`; o script acrescenta este depois do cfg base.\n\
+             #\n\
+             # `rgui_browser_directory` aponta o navegador de Load Content para\n\
+             # `/user`, onde estão `roms/` e `games/` — sem isto o menu abre em\n\
+             # `/` e achar uma ROM vira garimpo.\n\
              video_driver = \"gl\"\n\
-             video_context_driver = \"gl_sdl\"\n",
+             video_context_driver = \"gl_sdl\"\n\
+             rgui_browser_directory = \"/user\"\n",
         ),
         Tipo::Ppsspp => None,
     }
@@ -736,7 +600,7 @@ mod tests {
     }
 
     #[test]
-    fn so_aparece_o_que_esta_instalado_e_core_depende_do_retroarch() {
+    fn so_os_frontends_viram_cartao_e_core_nunca() {
         let base = temp("instalados");
         let ra = base.join("retroarch");
         let psp = base.join("ppsspp");
@@ -747,7 +611,7 @@ mod tests {
                 .map(|e| e.id)
                 .collect::<Vec<_>>(),
             Vec::<&str>::new(),
-            "core sem RetroArch não vira cartão: abriria o runtime ausente"
+            "sem RetroArch nem PPSSPP não há cartão"
         );
 
         plantar_retroarch(&ra);
@@ -756,7 +620,11 @@ mod tests {
         plantar_core(&ra, "parallel_n64_gles_libretro.so");
 
         let ids: Vec<&str> = instalados(&ra, &psp).iter().map(|e| e.id).collect();
-        assert_eq!(ids, ["retroarch", "ppsspp", "n64", "gba"]);
+        assert_eq!(
+            ids,
+            ["retroarch", "ppsspp"],
+            "cores libretro são componentes internos, não apps da aba Apps"
+        );
         let _ = fs::remove_dir_all(&base);
     }
 
@@ -772,12 +640,13 @@ mod tests {
 
         let rel = sincronizar(&ra, &psp, &apps);
 
-        assert_eq!(rel.emuladores, 3, "{rel:?}");
-        assert_eq!(rel.criados, 3, "{rel:?}");
+        assert_eq!(rel.emuladores, 2, "{rel:?}");
+        assert_eq!(rel.criados, 2, "{rel:?}");
         assert_eq!(rel.removidos, 0);
         assert!(rel.avisos.is_empty(), "{:?}", rel.avisos);
+        assert!(!apps.join("nes").exists(), "core não vira cartão de app");
 
-        for id in ["retroarch", "ppsspp", "nes"] {
+        for id in ["retroarch", "ppsspp"] {
             let dir = apps.join(id);
             let meta: serde_json::Value = serde_json::from_str(
                 &fs::read_to_string(dir.join("metadata.json")).expect("metadata"),
@@ -807,18 +676,20 @@ mod tests {
         let retro = fs::read_to_string(apps.join("retroarch/bin/retroarch")).unwrap();
         assert!(retro.contains("--menu"), "{retro}");
         assert!(retro.contains("--appendconfig"), "{retro}");
-        let nes = fs::read_to_string(apps.join("nes/bin/nes")).unwrap();
-        assert!(nes.contains("fceumm_libretro.so"), "{nes}");
-        assert!(nes.contains("-L \"$RAIZ/cores/fceumm_libretro.so\""), "{nes}");
+        assert!(!retro.contains(" -L "), "o cartão do RetroArch não carrega core: {retro}");
         let overlay = fs::read_to_string(apps.join("retroarch/emulador.cfg")).unwrap();
         assert!(overlay.contains("video_driver = \"gl\""), "{overlay}");
         assert!(overlay.contains("gl_sdl"), "{overlay}");
+        assert!(
+            overlay.contains("rgui_browser_directory = \"/user\""),
+            "Load Content precisa começar em /user: {overlay}"
+        );
 
         // Segunda rodada: nada muda, nada é reescrito.
         let denovo = sincronizar(&ra, &psp, &apps);
         assert_eq!(denovo.criados, 0, "{denovo:?}");
         assert_eq!(denovo.atualizados, 0, "{denovo:?}");
-        assert_eq!(denovo.iguais, 3, "{denovo:?}");
+        assert_eq!(denovo.iguais, 2, "{denovo:?}");
         let _ = fs::remove_dir_all(&base);
     }
 
@@ -831,20 +702,29 @@ mod tests {
         plantar_retroarch(&ra);
         plantar_ppsspp(&psp);
         plantar_core(&ra, "mgba_libretro.so");
-        sincronizar(&ra, &psp, &apps);
+
+        // Cartão de core da versão antiga (com a marca): sai na primeira
+        // sincronização, porque core não é app.
+        let legado = apps.join("gba");
+        fs::create_dir_all(&legado).unwrap();
+        fs::write(legado.join(MARCA), "gba\n").unwrap();
+        fs::write(legado.join("metadata.json"), "{}").unwrap();
+
+        let rel = sincronizar(&ra, &psp, &apps);
+        assert_eq!(rel.criados, 2, "{rel:?}");
+        assert_eq!(rel.removidos, 1, "o cartão legado do core sai: {rel:?}");
+        assert!(!legado.exists());
 
         // Pasta de outro dono com o mesmo nome de um possível slug: intocada.
         let alheia = apps.join("outro-app");
         fs::create_dir_all(&alheia).unwrap();
         fs::write(alheia.join("metadata.json"), "{}").unwrap();
 
-        // Remover o PPSSPP e o core: os dois cartões saem.
+        // Remover o PPSSPP: o cartão dele sai; o RetroArch fica.
         fs::remove_dir_all(&psp).unwrap();
-        fs::remove_file(ra.join("cores/mgba_libretro.so")).unwrap();
         let rel = sincronizar(&ra, &psp, &apps);
-        assert_eq!(rel.removidos, 2, "{rel:?}");
+        assert_eq!(rel.removidos, 1, "{rel:?}");
         assert!(!apps.join("ppsspp").exists());
-        assert!(!apps.join("gba").exists());
         assert!(apps.join("retroarch").is_dir());
         assert!(alheia.is_dir(), "diretório sem marca nunca é podado");
 
@@ -932,7 +812,6 @@ mod tests {
         let psp = base.join("ppsspp");
         let apps = base.join("apps");
         plantar_retroarch(&ra);
-        plantar_core(&ra, "genesis_plus_gx_libretro.so");
         // Falso dispatcher: só registra os argumentos recebidos.
         let falso = base.join("shim");
         fs::write(
@@ -946,7 +825,7 @@ mod tests {
         }
         sincronizar(&ra, &psp, &apps);
 
-        let saida = std::process::Command::new(apps.join("megadrive/bin/megadrive"))
+        let saida = std::process::Command::new(apps.join("retroarch/bin/retroarch"))
             .env("GIOCHI_RETROARCH_DIR", &ra)
             .env("GIOCHI_RETROARCH_SHIM", &falso)
             .env("GIOCHI_RETROARCH_ESTADO", base.join("estado"))
@@ -960,69 +839,46 @@ mod tests {
                 && texto.contains(&format!(
                     "{}|{}",
                     ra.join("bin/retroarch.cfg").display(),
-                    apps.join("megadrive/emulador.cfg").display()
+                    apps.join("retroarch/emulador.cfg").display()
                 )),
             "{texto}"
         );
-        assert!(texto.contains("ARG:-L"), "{texto}");
-        assert!(
-            texto.contains(&format!(
-                "ARG:{}/cores/genesis_plus_gx_libretro.so",
-                ra.display()
-            )),
-            "{texto}"
-        );
+        assert!(!texto.contains("ARG:-L"), "cartão do menu não carrega core: {texto}");
         assert!(texto.contains("--menu"), "{texto}");
         let _ = fs::remove_dir_all(&base);
     }
 
     #[test]
-    fn cores_novos_viram_cartao_e_o_flycast_do_buildbot_nao() {
-        let base = temp("cores-novos");
+    fn cores_instalados_nao_viram_cartao_na_aba_apps() {
+        let base = temp("sem-cartao-de-core");
         let ra = base.join("retroarch");
         let psp = base.join("ppsspp");
         let apps = base.join("apps");
         plantar_retroarch(&ra);
-        let novos = [
-            ("dc", "flycast_gles_libretro.so", "GPL-2.0"),
-            ("scummvm", "scummvm_libretro.so", "GPL-3.0-or-later"),
-            ("ps2", "pcsx2_libretro.so", "GPL-3.0-or-later"),
-            ("3ds", "azahar_libretro.so", "GPL-3.0"),
-        ];
-        for (_, arquivo, _) in novos {
+        plantar_ppsspp(&psp);
+        for arquivo in [
+            "parallel_n64_gles_libretro.so",
+            "melonds_libretro.so",
+            "fceumm_libretro.so",
+            "mgba_libretro.so",
+            "genesis_plus_gx_libretro.so",
+            "flycast_gles_libretro.so",
+            "scummvm_libretro.so",
+            "pcsx2_libretro.so",
+            "azahar_libretro.so",
+            "flycast_libretro.so",
+        ] {
             plantar_core(&ra, arquivo);
         }
-        // O core do buildbot tem outro nome e não roda nesta imagem: não vira cartão.
-        plantar_core(&ra, "flycast_libretro.so");
 
         let ids: Vec<&str> = instalados(&ra, &psp).iter().map(|e| e.id).collect();
-        assert_eq!(ids, ["retroarch", "dc", "scummvm", "ps2", "3ds"]);
+        assert_eq!(ids, ["retroarch", "ppsspp"]);
 
         let rel = sincronizar(&ra, &psp, &apps);
-        assert_eq!(rel.emuladores, 5, "{rel:?}");
-        assert_eq!(rel.criados, 5, "{rel:?}");
-        assert!(!apps.join("flycast").exists());
-
-        for (id, arquivo, licenca) in novos {
-            let dir = apps.join(id);
-            let script = fs::read_to_string(dir.join("bin").join(id)).expect("script");
-            assert!(
-                script.contains(&format!("-L \"$RAIZ/cores/{arquivo}\" --menu")),
-                "{id}: {script}"
-            );
-            let meta: serde_json::Value = serde_json::from_str(
-                &fs::read_to_string(dir.join("metadata.json")).expect("metadata"),
-            )
-            .expect("json");
-            assert_eq!(meta["slug"], id);
-            assert_eq!(meta["license"], licenca);
-            let overlay = fs::read_to_string(dir.join("emulador.cfg")).expect("overlay");
-            assert!(overlay.contains("gl_sdl"), "{id}: {overlay}");
-            let emu = CORES
-                .iter()
-                .find(|e| e.arquivo_core() == Some(arquivo))
-                .expect("core no catálogo do launcher");
-            assert_eq!(fs::read(dir.join("capa.png")).unwrap(), emu.capa);
+        assert_eq!(rel.emuladores, 2, "{rel:?}");
+        assert_eq!(rel.criados, 2, "{rel:?}");
+        for id in ["n64", "nds", "nes", "gba", "megadrive", "dc", "scummvm", "ps2", "3ds", "flycast"] {
+            assert!(!apps.join(id).exists(), "{id} não pode virar cartão de app");
         }
         let _ = fs::remove_dir_all(&base);
     }

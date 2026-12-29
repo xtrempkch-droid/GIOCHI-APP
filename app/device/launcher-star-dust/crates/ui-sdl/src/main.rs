@@ -88,6 +88,9 @@ mod log;
 mod portmaster;
 #[path = "../../../../launcher/crates/ui-sdl/src/power.rs"]
 mod power;
+// ROMs em /user viram cartões kind: game na aba Jogos (o mesmo módulo dos cores).
+#[path = "../../../../launcher/crates/ui-sdl/src/roms.rs"]
+mod roms;
 // Idioma e tema gravados em `/user/.config/giochi/`: o mesmo arquivo do
 // launcher de produção, apontado por caminho. Uma cópia aqui faria o Star Dust
 // esquecer o idioma que o launcher gravou — e o usuário veria a interface voltar
@@ -367,6 +370,10 @@ fn main() -> Result<(), String> {
         return Ok(());
     }
 
+    if avulsos::sincronizar_roms(&args)? {
+        return Ok(());
+    }
+
 
     let sdl = sdl2::init()?;
     let video = sdl.video()?;
@@ -467,6 +474,18 @@ fn main() -> Result<(), String> {
         }
         for aviso in &relatorio.avisos {
             crate::log::registrar!("j2me: {aviso}");
+        }
+    }
+
+    // ── ROMs em /user/roms, /user/ppsspp/jogos e /user/games ──────────
+    // Viram cartões `kind: game` na aba Jogos, já abrindo no core certo.
+    {
+        let relatorio = roms::sincronizar_padrao();
+        if let Some(linha) = relatorio.resumo() {
+            crate::log::registrar!("{linha}");
+        }
+        for aviso in &relatorio.avisos {
+            crate::log::registrar!("roms: {aviso}");
         }
     }
 

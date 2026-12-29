@@ -178,9 +178,10 @@ function montarEmuladores(dir, com) {
   return { ra, psp, apps };
 }
 
-const ICONES_EMULADORES = [
-  "retroarch",
-  "ppsspp",
+// Só os frontends viram cartão na aba Apps; os cores libretro são componentes
+// internos (as ROMs viram cartões na aba Jogos).
+const ICONES_EMULADORES = ["retroarch", "ppsspp"];
+const CORES_NAO_SAO_APPS = [
   "n64",
   "nds",
   "nes",
@@ -191,6 +192,96 @@ const ICONES_EMULADORES = [
   "ps2",
   "3ds",
 ];
+
+// ROMs de cada sistema viram cartões kind: game com a capa do console.
+const ROMS = [
+  { slug: "rom-nes-a", sistema: "nes", arquivo: "roms/nes/a.nes", asset: "nes.png", categoria: "NES" },
+  { slug: "rom-gba-a", sistema: "gba", arquivo: "roms/gba/a.gba", asset: "gba.png", categoria: "Game Boy Advance" },
+  { slug: "rom-megadrive-a", sistema: "megadrive", arquivo: "roms/megadrive/a.md", asset: "megadrive.png", categoria: "Mega Drive" },
+  { slug: "rom-n64-a", sistema: "n64", arquivo: "roms/n64/a.z64", asset: "n64.png", categoria: "Nintendo 64" },
+  { slug: "rom-nds-a", sistema: "nds", arquivo: "roms/ds/a.nds", asset: "nds.png", categoria: "Nintendo DS" },
+  { slug: "rom-dc-a", sistema: "dc", arquivo: "roms/dreamcast/a.gdi", asset: "dc.png", categoria: "Dreamcast" },
+  { slug: "rom-scummvm-a", sistema: "scummvm", arquivo: "roms/scummvm/a/sky.dsk", asset: "scummvm.png", categoria: "ScummVM" },
+  { slug: "rom-ps2-a", sistema: "ps2", arquivo: "roms/ps2/a.iso", asset: "ps2.png", categoria: "PlayStation 2" },
+  { slug: "rom-3ds-a", sistema: "3ds", arquivo: "roms/3ds/a.3dsx", asset: "3ds.png", categoria: "Nintendo 3DS" },
+  { slug: "rom-psp-a", sistema: "psp", arquivo: "ppsspp/jogos/a.iso", asset: "ppsspp.png", categoria: "PSP" },
+];
+
+function montarRoms(dir, com) {
+  const raiz = dir;
+  const ra = join(raiz, "retroarch");
+  const psp = join(raiz, "ppsspp");
+  const bin = join(raiz, "bin");
+  const apps = join(raiz, "apps");
+  const games = join(raiz, "games");
+  mkdirSync(join(ra, "bin"), { recursive: true });
+  mkdirSync(join(ra, "cores"), { recursive: true });
+  mkdirSync(join(psp, "bin"), { recursive: true });
+  mkdirSync(join(psp, "assets"), { recursive: true });
+  mkdirSync(join(bin), { recursive: true });
+  mkdirSync(apps, { recursive: true });
+  mkdirSync(games, { recursive: true });
+  writeFileSync(join(ra, "bin/retroarch"), "#!/bin/sh\n", { mode: 0o755 });
+  writeFileSync(join(ra, "bin/retroarch.cfg"), 'video_driver = "glcore"\n');
+  writeFileSync(join(psp, "bin/PPSSPPSDL"), "#!/bin/sh\n", { mode: 0o755 });
+  writeFileSync(join(psp, "assets/Roboto-Regular.ttf"), "f");
+  for (const w of ["giochi-retro", "giochi-psp", "giochi-ds", "giochi-dc", "giochi-scummvm", "giochi-ps2", "giochi-3ds"]) {
+    writeFileSync(join(bin, w), "#!/bin/sh\n", { mode: 0o755 });
+  }
+  for (const core of [
+    "parallel_n64_gles_libretro.so",
+    "melonds_libretro.so",
+    "fceumm_libretro.so",
+    "mgba_libretro.so",
+    "genesis_plus_gx_libretro.so",
+    "flycast_gles_libretro.so",
+    "scummvm_libretro.so",
+    "pcsx2_libretro.so",
+    "azahar_libretro.so",
+  ]) {
+    writeFileSync(join(ra, "cores", core), "ELF");
+  }
+  const bios = join(ra, ".config/retroarch/system/pcsx2/bios");
+  mkdirSync(bios, { recursive: true });
+  writeFileSync(join(bios, "SCPH-70004.bin"), "bios");
+  if (com) {
+    for (const r of ROMS) {
+      const destino = join(raiz, r.arquivo);
+      mkdirSync(dirname(destino), { recursive: true });
+      writeFileSync(destino, "rom");
+    }
+  }
+  return { raiz, ra, psp, bin, apps, games };
+}
+
+function desenharRoms(bin, env, tmp, vazio, com, destino) {
+  const r = montarRoms(join(tmp, com ? "roms-com" : "roms-sem"), com);
+  const run = spawnSync(
+    bin,
+    ["--idioma", "en", "--tamanho", "1280x720", "--tela", "biblioteca", "--dump-frame", destino],
+    {
+      env: {
+        ...env,
+        GIOCHI_RETROARCH_DIR: r.ra,
+        GIOCHI_PSP_DIR: r.psp,
+        GIOCHI_APPS: r.apps,
+        GIOCHI_ROMS_RAIZ: r.raiz,
+        GIOCHI_ROMS_BIN_DIR: r.bin,
+        GIOCHI_J2ME_DIRS: join(r.raiz, "sem-j2me"),
+        GIOCHI_RAIZES: r.games,
+        GIOCHI_CATALOGO: vazio,
+      },
+      encoding: "utf8",
+      timeout: 25_000,
+    },
+  );
+  if (run.error) return { erro: `falhou ao executar: ${run.error.message}` };
+  if (run.status !== 0) {
+    return { erro: `saiu com ${run.status}: ${(run.stderr ?? "").trim().split("\n")[0]}` };
+  }
+  if (!existsSync(destino)) return { erro: "não gravou o quadro" };
+  return { ok: true, stderr: run.stderr ?? "", raizes: r };
+}
 
 function desenharEmuladores(bin, env, tmp, vazio, com, destino) {
   const raizes = montarEmuladores(join(tmp, com ? "emu-com" : "emu-sem"), com);
@@ -203,6 +294,9 @@ function desenharEmuladores(bin, env, tmp, vazio, com, destino) {
         GIOCHI_RETROARCH_DIR: raizes.ra,
         GIOCHI_PSP_DIR: raizes.psp,
         GIOCHI_APPS: raizes.apps,
+        GIOCHI_ROMS_RAIZ: dirname(raizes.apps),
+        GIOCHI_ROMS_BIN_DIR: join(dirname(raizes.apps), "sem-bin"),
+        GIOCHI_J2ME_DIRS: join(dirname(raizes.apps), "sem-j2me"),
         GIOCHI_RAIZES: raizes.apps,
         GIOCHI_CATALOGO: vazio,
       },
@@ -313,6 +407,11 @@ function main() {
         }
       }
     }
+    for (const id of CORES_NAO_SAO_APPS) {
+      if (existsSync(join(comEmu.raizes.apps, id))) {
+        erros.push(`${id}: core libretro não pode virar cartão na aba Apps`);
+      }
+    }
     if (existsSync(emuCom)) {
       gravarPng(
         join(opcoes.saida, "emuladores-apps-com.png"),
@@ -334,12 +433,64 @@ function main() {
     }
   }
 
+  // ROMs em /user/roms, /user/ppsspp/jogos e /user/games viram cartões kind:
+  // game na aba Jogos, com a capa do console e o script do wrapper certo.
+  const romsCom = join(opcoes.saida, "roms-biblioteca-com.bmp");
+  const romsSem = join(opcoes.saida, "roms-biblioteca-sem.bmp");
+  const comRoms = desenharRoms(bin, env, tmp, vazio, true, romsCom);
+  const semRoms = desenharRoms(bin, env, tmp, vazio, false, romsSem);
+  if (comRoms.erro || semRoms.erro) {
+    console.error(`FALHA roms: ${comRoms.erro || semRoms.erro}`);
+    falhas++;
+  } else {
+    const erros = [];
+    if (!comRoms.stderr.includes(`roms: ${ROMS.length} jogo(s) — ${ROMS.length} cartão(ões)`)) {
+      erros.push(`log sem 'roms: ${ROMS.length} jogo(s) — ${ROMS.length} cartão(ões)': ${comRoms.stderr.trim()}`);
+    }
+    for (const r of ROMS) {
+      const dir = join(comRoms.raizes.games, r.slug);
+      for (const arquivo of ["metadata.json", `bin/${r.slug}`, "capa.png", ".giochi-rom"]) {
+        if (!existsSync(join(dir, arquivo))) erros.push(`${r.slug}: falta ${arquivo}`);
+      }
+      if (existsSync(join(dir, "metadata.json"))) {
+        const meta = JSON.parse(readFileSync(join(dir, "metadata.json"), "utf8"));
+        if (meta.kind !== "game") erros.push(`${r.slug}: kind ${meta.kind}, esperado game`);
+        if (meta.category !== r.categoria) erros.push(`${r.slug}: categoria ${meta.category}, esperado ${r.categoria}`);
+      }
+      const fonte = join(raiz, "app/device/launcher/crates/ui-sdl/assets/emuladores", r.asset);
+      if (existsSync(join(dir, "capa.png")) && existsSync(fonte)) {
+        if (!readFileSync(join(dir, "capa.png")).equals(readFileSync(fonte))) {
+          erros.push(`${r.slug}: capa.png != asset ${r.asset}`);
+        }
+      }
+    }
+    if (existsSync(romsCom)) {
+      gravarPng(
+        join(opcoes.saida, "roms-biblioteca-com.png"),
+        lerBmp(romsCom).largura,
+        lerBmp(romsCom).altura,
+        lerBmp(romsCom).em,
+      );
+    }
+    const n = diferenca(romsCom, romsSem);
+    const minimo = 20000;
+    if (n < minimo) {
+      erros.push(`${n} px mudaram (esperado >= ${minimo}) — os cartões de ROM não apareceram`);
+    }
+    if (erros.length > 0) {
+      for (const erro of erros) console.error(`  FALHA roms: ${erro}`);
+      falhas++;
+    } else {
+      console.log(`  ok   roms        ${n} px e ${ROMS.length} cartões de ROM na aba Jogos`);
+    }
+  }
+
   rmSync(tmp, { recursive: true, force: true });
   if (falhas > 0) {
     console.error(`\n${falhas} verificação(ões) falharam`);
     process.exit(1);
   }
-  console.log("\ncapas desenhadas no carrossel, nos ícones e nos cartões de emulador");
+  console.log("\ncapas desenhadas no carrossel, nos ícones e nos cartões de emulador e ROM");
 }
 
 main();

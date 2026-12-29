@@ -2,5 +2,5 @@
 # Hash do fonte (*.rs, Cargo.toml, Cargo.lock) que produziu bin/giochi-launcher-star-dust.
 # O teste tests/bin-atualizado.test.mjs recalcula e reprova se divergir.
 bin=giochi-launcher-star-dust
-arquivos=55
-fonte=eccdf5d34071c2c20d360e5418eb8317c8d17429546f17a615d1f670c7c6d200
+arquivos=56
+fonte=b594f672e5ec528201d46edd1fb3da1976e22f74a37095b9da1a919ffaacdd78

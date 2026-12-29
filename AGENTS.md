@@ -1,7 +1,7 @@
 # AGENTS.md — Giochi app
 
 > Handoff técnico deste repositório. Leia antes de continuar o trabalho.
-> Atualizado em: 26/12/2026.
+> Atualizado em: 29/12/2026.
 >
 > **Este arquivo é o resumo.** Em 26/11/2026 ele passou de 2.169 linhas para o
 > que está aqui, e o texto completo — com as medições, o porquê de cada decisão
@@ -24,8 +24,8 @@
 | apps em `app/apps.json` | **7**: `launcher` (imagem, tema — com 2 temas internos) , `launcher-star-dust` (imagem, tema, prova byte a byte) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
 | `validate-app.mjs --all` | **7 válidos** (nenhum em scaffold) |
 | `tests/run-all.mjs` | **307/307** JS |
-| `compilar-launcher.sh --testes` | **485** Rust (270 ui-sdl + 215 core) |
-| Star Dust | **265** Rust |
+| `compilar-launcher.sh --testes` | **494** Rust (279 ui-sdl + 215 core) |
+| Star Dust | **274** Rust |
 | `compilar-musica.sh --testes` | **197** Rust (142 núcleo sem SDL + 55 binário) |
 | `compilar-loja.sh --testes` | **147** Rust (100 núcleo + 47 interface) |
 | `testar-apps-pc.sh` | **231** Python (61 forge + 54 store + **116 painel**) |
@@ -33,7 +33,8 @@
 | `/user` no X55 (p3) | **115 GiB desde a imagem `main-64b7d0d6`** (01/12/2026) — partição e filesystem com o mesmo tamanho, medido; antes eram 702 MiB de exFAT numa partição de 115 GiB (§17 pedido 7) |
 | idiomas da interface | **10** (os do site), padrão **inglês**, escolhidos na primeira abertura e em Config › Aparência (§6.10) |
 | ports do PortMaster | **listados na aba Apps** desde 26/11/2026 (§6.11): `/user/ports` → cartão em `/user/apps`, lançado por `giochi-ports --rodar`; a **loja** tem cartão próprio (`portmaster`, `--liberar-drm`) |
-| emuladores da loja | **12** no `giochi-store emuladores` (20/12/2026, matriz nova em 22/12/2026, J2ME em 29/12/2026, §9): RetroArch 1.22.2 **r5**, PPSSPP 2.0.1, N64 (`parallel_n64_gles`), NDS (melonDS), NES (FCEUmm), GBA (mGBA), Mega Drive (Genesis Plus GX), Dreamcast (`flycast_gles_libretro.so`), ScummVM, PlayStation 2 (LRPS2/PCSX2), Nintendo 3DS (Azahar em software) e **Java ME/J2ME** (FreeJ2ME + `freej2me-lr.jar` + JRE 17 aarch64) — baixados com sha256 e instalados em `/user` por `aparelho.sh emulador`; viram **cartões com ícone na aba Apps** pelo launcher (`emuladores.rs`, §9), e o tutorial pronto para o OS está em [`docs/tutorial-emuladores.md`](docs/tutorial-emuladores.md). Os `.jar`/`.jad` avulsos viram cartões `kind: game` na aba Jogos por `j2me.rs` ([`docs/j2me.md`](docs/j2me.md)) |
+| emuladores da loja | **12** no `giochi-store emuladores` (20/12/2026, matriz nova em 22/12/2026, J2ME em 29/12/2026, §9): RetroArch 1.22.2 **r5**, PPSSPP 2.0.1, N64 (`parallel_n64_gles`), NDS (melonDS), NES (FCEUmm), GBA (mGBA), Mega Drive (Genesis Plus GX), Dreamcast (`flycast_gles_libretro.so`), ScummVM, PlayStation 2 (LRPS2/PCSX2), Nintendo 3DS (Azahar em software) e **Java ME/J2ME** (FreeJ2ME + `freej2me-lr.jar` + JRE 17 aarch64) — baixados com sha256 e instalados em `/user` por `aparelho.sh emulador`. Na aba **Apps** o launcher cria cartão só para os **frontends** (`retroarch`, `ppsspp`) por `emuladores.rs`; os cores não viram app (§9), e o tutorial pronto para o OS está em [`docs/tutorial-emuladores.md`](docs/tutorial-emuladores.md) |
+| ROMs na aba **Jogos** | **cartões `kind: game`** desde 29/12/2026 (§9): `ui-sdl/src/roms.rs` varre `/user/roms/<sistema>`, `/user/ppsspp/jogos` e `/user/games`, cria `/user/games/rom-<sistema>-<nome>/` com `metadata.json`, `capa.png` do console, script que chama o wrapper/core com `--controle` e `--rodar`, e marca `.giochi-rom`; poda quando a ROM ou o core sai. J2ME (`.jar`/`.jad`) segue em `j2me.rs` ([`docs/j2me.md`](docs/j2me.md)) |
 | atualização OTA pelo launcher | **implementada** (29/12/2026, `GIOCHI-APP#16`, §6.14): Config › Sistema linha 4 chama `/usr/bin/giochi-update --check --json`/`--baixar`/`--instalar`, confirma no overlay `Overlay::Atualizacao` e grava no log; verificada no PC com script falso, **não medida no X55** ([`docs/usb-e-atualizacao.md`](docs/usb-e-atualizacao.md)) |
 
 O que roda no aparelho é **o launcher** e os apps que ele detecta. Até
@@ -397,6 +398,10 @@ GIOCHI_RETROARCH_DIR=/tmp/e/retroarch GIOCHI_PSP_DIR=/tmp/e/ppsspp \
 GIOCHI_J2ME_DIRS=/tmp/j/games GIOCHI_J2ME_CARDS=/tmp/j/games \
   GIOCHI_RETROARCH_DIR=/tmp/j/retroarch \
   ./app/device/launcher/target/debug/giochi-launcher --sincronizar-j2me
+# roms: /user/roms/<sistema> e ppsspp/jogos → cartões kind game na aba Jogos (§9)
+GIOCHI_ROMS_RAIZ=/tmp/r GIOCHI_RETROARCH_DIR=/tmp/r/retroarch \
+  GIOCHI_PSP_DIR=/tmp/r/ppsspp GIOCHI_ROMS_BIN_DIR=/tmp/r/bin \
+  ./app/device/launcher/target/debug/giochi-launcher --sincronizar-roms
 
 # pedido para outro repo: corpo pronto → URL do `issues/new` (§1.1)
 node scripts/abrir-issue.mjs --lista
@@ -1447,43 +1452,91 @@ instalou no X55 o RetroArch r5 e os cores novos por
 `giochi-store emuladores` baixou os cinco pacotes da release com hash conferido
 e extraiu pelo layout esperado (PC, sem repetir a instalação por SSH).
 
-### Do `/user` para a aba Apps: cartão e ícone — 20/12/2026
+### Do `/user` para a aba Apps: cartão e ícone — 20/12/2026 (frontends desde 29/12/2026)
 
 Instalar emulador em `/user/retroarch` ou `/user/ppsspp` não o coloca em
 `/user/apps`, onde o launcher varre os cartões — por isso ele existia no disco e
 não aparecia na interface. `app/device/launcher/crates/ui-sdl/src/emuladores.rs`
-(compartilhado com o Star Dust por `#[path]`) materializa os cartões antes da
-detecção, na abertura e na revisão de 2 s, igual ao `portmaster.rs`:
-`/user/apps/<id>/metadata.json` (`kind: app`, `category: Emulador`,
-`entrypoint: bin/<id>`, crédito e licença), script executável, `capa.png` 320×320
-embutido (`include_bytes!` de `assets/emuladores/`, desenhado por
-`scripts/gerar-capas-emuladores.mjs`) e marca `.giochi-emulador`; a poda apaga
-o cartão quando o emulador sai de `/user`. `/user/retroarch`, `/user/retroarch/bin`,
-`/user/retroarch/cores` e `/user/ppsspp` + `/ppsspp/bin` entraram em
+(compartilhado com o Star Dust por `#[path]`) materializa os cartões dos
+**frontends** (`retroarch` e `ppsspp`) antes da detecção, na abertura e na
+revisão de 2 s, igual ao `portmaster.rs`: `/user/apps/<id>/metadata.json`
+(`kind: app`, `category: Emulador`, `entrypoint: bin/<id>`, crédito e licença),
+script executável, `capa.png` 320×320 embutido (`include_bytes!` de
+`assets/emuladores/`, desenhado por `scripts/gerar-capas-emuladores.mjs`) e
+marca `.giochi-emulador`; a poda apaga o cartão quando o emulador sai de
+`/user`. `/user/retroarch`, `/user/retroarch/bin`, `/user/retroarch/cores` e
+`/user/ppsspp` + `/ppsspp/bin` entraram em
 `catalogo::raizes_para_assinatura`, então instalar/remover com o launcher aberto
-dispara a revisão sem reiniciar. `--sincronizar-emuladores` roda o mesmo sem abrir
-a interface.
+dispara a revisão sem reiniciar. `--sincronizar-emuladores` roda o mesmo sem
+abrir a interface.
 
-Os scripts dos cartões acertam o que o pacote sozinho não acerta:
-RetroArch/cores usam overlay `gl` + `gl_sdl` (`emulador.cfg`), porque o `glcore`
-do pacote não gira no X55; PPSSPP aplica `InternalScreenRotation` a partir de
+**Cores não viram cartão na aba Apps (29/12/2026).** Na versão anterior cada
+core (`n64`, `nds`, `nes`, `gba`, `megadrive`, `dc`, `scummvm`, `ps2`, `3ds`)
+era um cartão `Tipo::Core`; abrir esse cartão chamava o RetroArch com
+`-L <core> --menu`, e o RetroArch zera o tipo de core para `DUMMY` quando
+`--menu` está presente — o menu abria sem core carregado e sem conteúdo, e daí
+não dava para abrir a ROM. Hoje `CORES` e `Tipo::Core` não existem em
+`emuladores.rs`: `instalados()` devolve só RetroArch e PPSSPP, e um cartão de
+core de versão anterior (com `.giochi-emulador`) é podado na primeira
+sincronização. O cartão do RetroArch continua com overlay `gl` + `gl_sdl`
+(`emulador.cfg`, porque o `glcore` do pacote não gira no X55) e passou a incluir
+`rgui_browser_directory = "/user"` para o **Load Content** começar em `roms/` e
+`games/`; o do PPSSPP aplica `InternalScreenRotation` a partir de
 `/etc/giochi/rotacao`, faz `cd` para `/user/ppsspp`, carrega SDL3 de `lib/` e
-`giochi-psp --controle`/`giochi-retro --controle` reaplicam o mapa antes de abrir.
-Os quatro cores novos (`dc`, `scummvm`, `ps2`, `3ds`) são `Tipo::Core` com os
-ícones `assets/emuladores/{dc,scummvm,ps2,3ds}.png`; o Flycast GLES3 usa
-`flycast_gles_libretro.so` (o `flycast_libretro.so` do buildbot não vira cartão)
-e o Azahar roda em software, mas o cartão abre o RetroArch com o mesmo overlay.
+`giochi-psp --controle`/`giochi-retro --controle` reaplicam o mapa antes de
+abrir.
 
-Medido no X55 em 20/12/2026: 7 cartões (`retroarch`, `ppsspp`, `n64`, `nds`,
-`nes`, `gba`, `megadrive`) criados pelo launcher novo, com `capa.png` idêntico ao
-asset; a captura da aba Apps no aparelho comparada com a referência do PC (mesmo
-catálogo) deu **100,0 %** (tolerância 12); `scripts/verificar-capas.mjs` agora
-cobre também esse caso; os scripts dos cartões de RetroArch, core NES e PPSSPP
-foram executados no aparelho (8 s, 6 descritores de `/dev/dri`, `gl_sdl` e
-`KMSDRM: ... girado 270 graus` no log do RetroArch; PPSSPP em `kmsdrm` com
-`InternalScreenRotation = 2`). Em 22/12/2026 os quatro cartões novos foram
-acrescentados e `verificar-capas.mjs` passou com **11 cartões** com capa na aba
-Apps (PC); a captura no X55 desses cartões novos não foi refeita.
+### ROMs na aba Jogos — 29/12/2026
+
+`app/device/launcher/crates/ui-sdl/src/roms.rs` (também compartilhado com o
+Star Dust por `#[path]`) fecha a outra ponta: as ROMs são **arquivos avulsos**
+em `/user/roms/<sistema>` (NES `nes`, GBA `gba`, Mega Drive `megadrive`, N64
+`n64`, DS `ds`, Dreamcast `dreamcast`/`dc`, ScummVM `scummvm`, PS2 `ps2`, 3DS
+`3ds`/`n3ds`), `/user/ppsspp/jogos` e `/user/games` (arquivos soltos e um nível
+de subpasta, mais pastas com dados do ScummVM), e o launcher só lista pastas
+com `metadata.json`. Para cada ROM achada ele cria
+`/user/games/rom-<sistema>-<nome>/`:
+
+- `metadata.json` — `kind: "game"`, `category` do console, título, slug;
+- `bin/<slug>` (0755) — chama o wrapper do sistema com `--rodar <rom>`:
+  `giochi-ds`, `giochi-dc`, `giochi-scummvm`, `giochi-ps2`, `giochi-3ds`,
+  `giochi-psp`; ou `giochi-retro --rodar "$RAIZ/cores/<core>" <rom>` para NES,
+  GBA, Mega Drive e N64. Antes do `exec` roda o `--controle` do wrapper (ou do
+  `giochi-retro`) para o `Giochi Gamepad` chegar mapeado;
+- `capa.png` — o ícone do console (os mesmos assets de `assets/emuladores/`);
+- `.giochi-rom` — a marca; só diretório com ela é podado.
+
+Só cria/mantém cartão quando o core, o wrapper e o runtime existem — e também
+exige BIOS do PS2 no lugar (`SCPH-*.bin`) e assets do PPSSPP; senão a ROM fica
+fora e o log diz `roms: <sistema>: N jogo(s) ignorado(s) — <motivo>`. Extensões
+ambíguas em `/user/games` (`.chd`/`.cue`/`.m3u`) são classificadas como
+Dreamcast, salvo pista de PS2 (nome com `ps2` ou `.iso`/`.img`/`.elf` na mesma
+pasta), com aviso no log; `/user/roms/ps2` e `/user/roms/dreamcast` não têm
+dúvida. As raízes de observação (`roms/<sistema>`, subpastas não-cartão de
+`/user/roms` e `/user/games`, `/user/ppsspp/jogos`) entraram em
+`catalogo::raizes_para_assinatura`, então pôr/remover uma ROM dispara a revisão
+de 2 s. `--sincronizar-roms` roda o mesmo sem abrir a interface.
+
+**Verificado no PC em 29/12/2026:** 9 testes novos em `roms.rs` (10 sistemas
+virando cartão com metadata, capa 320×320, script e marca; execução real do
+script com caminho contendo espaço e apóstrofo chamando o wrapper com
+`--controle` e `--rodar`; classificação em `/user/games` e ScummVM; poda de ROM
+e de core/wrapper; PS2 sem BIOS e PPSSPP sem assets ignorados com aviso;
+extensão ambígua; raízes de observação), `scripts/verificar-capas.mjs`
+repassado para conferir 2 cartões na aba Apps (e reprovar se algum core virar
+cartão) e 10 cartões de ROM na aba Jogos com `capa.png` igual ao asset — passou.
+`--sincronizar-roms` foi rodado no PC e criou os cartões; `--tela biblioteca`
+detectou os 4 jogos de um catálogo temporário. **Não medido no X55** (aparelho
+não alcançado nesta rodada): abrir um cartão de ROM no aparelho e o
+`giochi-retro --rodar` com o cfg real do sistema.
+
+**Histórico medido no X55 em 20/12/2026:** 7 cartões (`retroarch`, `ppsspp`,
+`n64`, `nds`, `nes`, `gba`, `megadrive`) criados pelo launcher de então, com
+`capa.png` idêntico ao asset; a captura da aba Apps no aparelho comparada com a
+referência do PC (mesmo catálogo) deu **100,0 %** (tolerância 12); os scripts
+dos cartões de RetroArch, core NES e PPSSPP foram executados no aparelho (8 s, 6
+descritores de `/dev/dri`, `gl_sdl` e `KMSDRM: ... girado 270 graus` no log do
+RetroArch; PPSSPP em `kmsdrm` com `InternalScreenRotation = 2`).
 
 ### Jogos Java ME (`.jar`/`.jad`) na aba Jogos — 29/12/2026
 
@@ -1951,6 +2004,7 @@ raiz, então o registro não viaja para a imagem (conferido com a função deles
 | modo USB em Config › Sistema (RNDIS/ECM/Host/Armazenamento/Desligado) | **feito** (26/12/2026): `ModoUsb` no núcleo, `usb.rs` chamando `giochi-usb`/`giochi-usbnet`, preferência em `/user/.config/giochi/usb_mode`, rollback e toasts; `Armazenamento` não persiste e pausa o log antes de desmontar `/user` (§6.14). **Falta medir no X55** a troca real pelo cabo (ECM/off/armazenamento derrubam o SSH) — Host é recusado ali antes do script (sem `usb-role-switch`) |
 | atualização pelo launcher (OTA, `GIOCHI-APP#16`) | **implementada** (29/12/2026): linha 4 de `system` + `Overlay::Atualizacao`, `ui-sdl/src/atualizacao.rs` (worker `--status`/`--check`/`--baixar`/`--instalar` por `/usr/bin/giochi-update`), 16 chaves de idioma, `--tela atualizacao`; verificada no PC com script falso (`tests` Rust), **não medida no X55** (§6.14, [`docs/usb-e-atualizacao.md`](docs/usb-e-atualizacao.md)) |
 | **J2ME (`GIOCHI-APP`, `.jar`/`.jad`)** | **feito** (29/12/2026): item `j2me` no `emuladores.json` (FreeJ2ME + jar + JRE 17; pacote publicado na release `emuladores-1`, sha256 `eafc6044…`), `giochi-j2me` em `INSTALADORES`/`FERRAMENTAS` do store, e cartões `kind: game` por `ui-sdl/src/j2me.rs` para `.jar`/`.jad` em `/user/games`, `/user/roms/j2me`, `/user/j2me` ([`docs/j2me.md`](docs/j2me.md)). **Falta medir no X55** a instalação e o jogo abrindo pelo launcher |
+| **ROMs na aba Jogos** | **feito** (29/12/2026): `ui-sdl/src/roms.rs` cria cartões `kind: game` para ROMs em `/user/roms/<sistema>`, `/user/ppsspp/jogos` e `/user/games`, com script que chama o wrapper/core com `--controle` e `--rodar`; o launcher não cria mais cartões de **cores** na aba Apps (só RetroArch e PPSSPP). Verificado no PC (9 testes + `verificar-capas.mjs`); **falta medir no X55** abrir um cartão de ROM |
 | libmali experimental em Config › Sistema | **feito no launcher** (26/12/2026): `DriverVideo::LibMali` (`libmali`), `gpu.rs` detecta marcador/imagem, garante `mali_kbase` via `S16mali start` no boot e recusa com toast o driver que a imagem não tem (§6.13). **Falta medir em hardware**: nenhuma imagem compilada com `GIOCHI_WITH_LIBMALI=1` foi construída/bootada (o próprio GIOCHI-SYSTEM registra que nada foi medido nesse modo); o X55 atual é panfrost |
 | ports do PortMaster na aba Apps | **feito** (26/11/2026) — cartão por port, lançado por `giochi-ports` (§6.11) |
 | a GUI do PortMaster na aba Apps | **feito** (26/11/2026) — cartão `portmaster`, com crédito no título/metadata/script, aberto por `giochi-ports --liberar-drm` (§6.11) |

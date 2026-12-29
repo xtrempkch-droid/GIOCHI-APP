@@ -17,8 +17,10 @@ Giochi suporta: **RetroArch**, **PPSSPP** e os cores libretro (**Nintendo 64**,
   por isso moram em `/user`, fora da imagem assinada do Giochi.
 - Quem **baixa e instala** é o PC: o painel, o `giochi-store` ou o
   `aparelho.sh`. O console **não precisa de internet** para receber os arquivos.
-- Depois de instalados, eles **aparecem na aba Apps** do launcher, cada um com
-  seu ícone e seu cartão. Não é preciso reiniciar o console.
+- Depois de instalados, os **frontends** (RetroArch e PPSSPP) **aparecem na aba
+  Apps** do launcher, cada um com seu ícone e seu cartão. As **ROMs** viram
+  cartões na aba **Jogos**, já abrindo no emulador do sistema. Não é preciso
+  reiniciar o console.
 - Tudo abaixo foi medido no **X55** em 20/12/2026, com a matriz nova de
   emuladores medida em 22/12/2026. Em outro aparelho, as mesmas telas e pastas
   existem; a rotação da tela é ajustada pelo sistema.
@@ -44,9 +46,10 @@ Giochi suporta: **RetroArch**, **PPSSPP** e os cores libretro (**Nintendo 64**,
 | `3ds` | **Nintendo 3DS** | Core `Azahar` para RetroArch em **renderizador de software** (não usa a GPU). | GPL-3.0 | `retroarch` |
 
 Os cores **não** têm runtime próprio: todos rodam pelo RetroArch. Por isso o
-instalador recusa um core enquanto o `retroarch` não estiver instalado, e o
-launcher só mostra o cartão de um core quando acha os dois (o RetroArch e o
-arquivo `.so` do core em `/user/retroarch/cores`).
+instalador recusa um core enquanto o `retroarch` não estiver instalado. Na aba
+Apps do launcher só ficam o **RetroArch** e o **PPSSPP** (os frontends); os
+cores não viram cartão de app — quem vira cartão `kind: game` na aba Jogos é
+cada ROM, já com o core certo (seção 4).
 
 Alguns emuladores desta família **não** entram porque foram medidos e barrados
 no Giochi System: **Vita3K** (pede Vulkan ou OpenGL 4.4), **Cemu** (Vulkan/GL
@@ -148,28 +151,26 @@ O `aparelho.sh emulador` **recusa** antes de mover qualquer byte quando:
 
 ## 3. Onde os emuladores aparecem no launcher
 
-Depois que a instalação termina, o launcher **cria os cartões sozinho** em
-`/user/apps/<id>/` e mostra cada emulador como um ícone na aba **Apps**:
+Depois que a instalação termina, o launcher cria os cartões dos **frontends**
+em `/user/apps/<id>/` e mostra cada um como ícone na aba **Apps**:
 
 | id | Título no cartão | Ícone |
 | --- | --- | --- |
 | `retroarch` | RetroArch | letra **R** com anéis laranja |
 | `ppsspp` | PPSSPP | portátil azul com a tela **PSP** |
-| `n64` | Nintendo 64 | **N64** com faixas coloridas |
-| `nds` | Nintendo DS | duas telas empilhadas turquesa/azul |
-| `nes` | NES | controle cinza e vermelho com **NES** |
-| `gba` | Game Boy Advance | portátil roxo com a tela **GBA** |
-| `megadrive` | Mega Drive | **16 BIT** em azul, amarelo e vermelho |
-| `dc` | Dreamcast | espiral laranja com **DC** |
-| `scummvm` | ScummVM | janela de aventura verde-azul com **SCUMMVM** |
-| `ps2` | PlayStation 2 | faixas azuis com **PS2** e console estilizado |
-| `3ds` | Nintendo 3DS | duas telas empilhadas com **3DS** |
+
+Os **cores libretro** (`n64`, `nds`, `nes`, `gba`, `megadrive`, `dc`, `scummvm`,
+`ps2`, `3ds`) **não** têm cartão na aba Apps. Eles são componentes internos do
+RetroArch: um cartão de core abria o menu do RetroArch sem core carregado (o
+RetroArch ignora `-L` quando `--menu` está junto) e não deixava abrir a ROM. Um
+cartão de core de versão anterior é apagado pelo launcher na próxima revisão.
+As ROMs é que viram cartões `kind: game` na aba **Jogos** — veja a seção 4.
 
 O launcher revisa o disco a cada **2 segundos**: se o emulador for instalado com
 ele aberto, o cartão aparece na hora, sem reiniciar. O log do launcher confirma
 o que entrou (`catálogo: entrou o app «retroarch»`).
 
-Para abrir:
+Para abrir o RetroArch ou o PPSSPP:
 
 1. Pressione **L1** ou **R1** até chegar à aba **Apps**.
 2. Use o direcional para destacar o ícone do emulador.
@@ -177,20 +178,15 @@ Para abrir:
 
 Cada cartão tem um script próprio, que já prepara o ambiente do aparelho:
 
-- **RetroArch** e os **cores do RetroArch** abrem com o driver `gl` +
-  `gl_sdl`, que usa o SDL2 e respeita a rotação da tela do X55; o cfg base do
-  pacote (`/user/retroarch/bin/retroarch.cfg`, no r5 com
+- **RetroArch** abre com o driver `gl` + `gl_sdl`, que usa o SDL2 e respeita a
+  rotação da tela do X55; o cfg base do pacote
+  (`/user/retroarch/bin/retroarch.cfg`, no r5 com
   `video_context_driver = ""`) é mantido e recebe um overlay do cartão (driver
-  de vídeo e contexto);
-- os cores abrem o RetroArch já com o core carregado (`-L`), prontos para
-  carregar uma ROM pelo menu;
+  de vídeo, contexto e `rgui_browser_directory = "/user"`, para **Load Content**
+  começar onde estão `roms/` e `games/` em vez de `/`);
 - **PPSSPP** abre o menu com `HOME=/user/ppsspp`, roda de dentro de
   `/user/ppsspp` (para achar os assets e não abrir sem texto), carrega o SDL3
   de `/user/ppsspp/lib` e aplica a rotação lida de `/etc/giochi/rotacao`;
-- **Dreamcast, ScummVM, PlayStation 2 e Nintendo 3DS** são cores libretro como
-  os outros: abrem o RetroArch com `-L` no `.so` do core e o mesmo overlay `gl`
-  + `gl_sdl`. O core de 3DS (Azahar) desenha em **software** — o RetroArch
-  continua usando o SDL2 para apresentar e girar o quadro;
 - antes de abrir, o script pede ao wrapper do sistema para reaplicar o mapa do
   controle (`giochi-retro --controle` ou `giochi-psp --controle`), então o
   `Giochi Gamepad` já chega mapeado.
@@ -210,11 +206,12 @@ Pelo SSH, dá para pedir ao launcher que sincronize e saia, sem subir a tela:
 
 ```bash
 /opt/giochi/apps/launcher/bin/giochi-launcher --sincronizar-emuladores
+/opt/giochi/apps/launcher/bin/giochi-launcher --sincronizar-roms
 ```
 
-A saída mostra quantos emuladores foram encontrados, quantos cartões foram
-criados/atualizados e as pastas sincronizadas. O mesmo comando existe no
-Star Dust.
+A saída mostra quantos emuladores/ROMs foram encontrados, quantos cartões foram
+criados/atualizados e os avisos (core ausente, BIOS ausente etc.). O mesmo
+comando existe no Star Dust.
 
 ## 4. Onde colocar os jogos (ROMs)
 
@@ -234,6 +231,29 @@ ou pelo cartão SD. As pastas recomendadas são:
 | PlayStation 2 | `.iso`, `.chd`, `.m3u`, `.cue`, `.img`, `.elf` | `/user/games/` ou `/user/roms/ps2/` |
 | Nintendo 3DS | `.3ds`, `.cia`, `.cci`, `.app`, `.3dsx` | `/user/games/` ou `/user/roms/3ds/` |
 
+**As ROMs viram cartões na aba Jogos.** O launcher
+(`app/device/launcher/crates/ui-sdl/src/roms.rs`) varre as pastas acima na
+abertura e na revisão de 2 s, e cria `/user/games/<slug>/` com
+`metadata.json` (`kind: "game"`, `category` do console), script executável,
+`capa.png` (o ícone do console) e a marca `.giochi-rom`. O script chama o
+wrapper certo com o caminho da ROM: `giochi-retro --rodar <core> <rom>` (NES,
+GBA, Mega Drive e N64) ou `giochi-ds --rodar`, `giochi-dc --rodar`,
+`giochi-scummvm --rodar`, `giochi-ps2 --rodar`, `giochi-3ds --rodar` e
+`giochi-psp --rodar`; o cfg do sistema, o mapa do controle e o DRM exclusivo
+ficam no wrapper. Antes do `exec`, o script roda `--controle`.
+
+O cartão só é criado quando o core e o wrapper do sistema existem — e, no PS2,
+quando há BIOS na pasta; no PPSSPP, quando há assets. Faltando algum, a ROM fica
+fora e o log do launcher diz o motivo (`roms: ... ignorado(s) — ...`). O cartão
+é podado quando a ROM ou o emulador sai.
+
+Extensões ambíguas em `/user/games`: `.iso` é tratado como PS2 (o PSP só é
+lido em `/user/ppsspp/jogos`), `.gdi`/`.cdi` como Dreamcast, e
+`.chd`/`.cue`/`.m3u` como Dreamcast quando não há pista de PS2 (nome com `ps2`
+ou um `.iso`/`.img`/`.elf` na mesma pasta). Para não depender da heurística,
+ponha o jogo na pasta do sistema: `/user/roms/ps2/`, `/user/roms/dreamcast/`
+etc.
+
 As pastas de `/user/roms/` não existem de fábrica: crie apenas a do sistema que
 vai usar, por exemplo:
 
@@ -251,11 +271,11 @@ encontrada. No Dreamcast, um `.gdi` precisa dos arquivos `.bin` (trilhas) na
 mesma pasta; no ScummVM, a "ROM" é a pasta com os dados do jogo (por exemplo
 `/user/games/bass`) ou o arquivo `.scummvm`.
 
-Dentro do RetroArch, use **Load Content** no menu para navegar até a pasta
-onde a ROM foi copiada. O menu do RetroArch não usa uma pasta fixa de conteúdo;
-ele abre o navegador de arquivos a partir do sistema de arquivos. A pasta
-`/roms` é um atalho (symlink) para `/user`, então `/roms/roms/nes/` e
-`/user/roms/nes/` são o mesmo lugar visto de dois jeitos.
+Dentro do RetroArch, **Load Content** também abre o navegador — o cartão do
+RetroArch configura `rgui_browser_directory = "/user"`, então ele começa onde
+estão `roms/` e `games/`. A pasta `/roms` é um atalho (symlink) para `/user`,
+então `/roms/roms/nes/` e `/user/roms/nes/` são o mesmo lugar visto de dois
+jeitos.
 
 ### 4.1 Abrir um jogo direto pelo terminal do PC
 
@@ -416,8 +436,9 @@ reinicie o console):
 
 ```bash
 ssh root@10.55.0.2 'rm -rf /user/retroarch'
-# o cartão do RetroArch e o de todos os cores saem na próxima revisão (2 s)
-# para remover só um core:
+# o cartão do RetroArch e os cartões de ROM que dependem dos cores saem na
+# próxima revisão (2 s); o PPSSPP continua se estiver instalado
+# para remover só um core (os cartões de ROM daquele sistema saem):
 ssh root@10.55.0.2 'rm -f /user/retroarch/cores/mgba_libretro.so'
 ssh root@10.55.0.2 'rm -f /user/retroarch/cores/flycast_gles_libretro.so'
 ssh root@10.55.0.2 'rm -f /user/retroarch/cores/scummvm_libretro.so'
@@ -426,13 +447,16 @@ ssh root@10.55.0.2 'rm -f /user/retroarch/cores/azahar_libretro.so'
 ```
 
 O launcher apaga somente os cartões que ele mesmo criou (os que têm
-`.giochi-emulador`), não pastas de jogos ou apps instalados por outros meios.
+`.giochi-emulador` ou `.giochi-rom`), não pastas de jogos ou apps instalados por
+outros meios.
 
 ## 8. Problemas comuns
 
 | Sintoma | O que provavelmente é | O que fazer |
 | --- | --- | --- |
 | Instalei e o ícone não aparece na aba Apps | O launcher ainda não revisou o disco (espera até 2 s) ou a instalação falhou no meio | Rode `bash scripts/aparelho.sh emuladores` e depois `giochi-launcher --sincronizar-emuladores` (veja a seção 3.1) |
+| Copiei uma ROM e não aparece na aba Jogos | O core/emulador do sistema não está instalado, é PS2 sem BIOS, o PPSSPP está sem assets ou o arquivo tem extensão ambígua | Veja o log do launcher (`roms: ... ignorado(s) — ...`) e rode `giochi-launcher --sincronizar-roms`; ponha a ROM em `/user/roms/<sistema>/` |
+| O ícone de um core aparecia na aba Apps e sumiu | Correto: core não é app; o cartão de um core de versão anterior foi apagado | Copie a ROM na pasta do sistema e abra o cartão dela na aba Jogos |
 | O cartão aparece, mas não abre | O runtime foi apagado ou está sem `+x` / sem ELF aarch64 | Rode `giochi-retro --status` ou `giochi-psp --status` e reinstale com `aparelho.sh emulador <id>` |
 | Tela preta ou "Error when switching mode" | Outro processo está segurando `/dev/dri/card0` (emulador órfão de execução anterior) | Feche o jogo pelo launcher ou `kill <pid>` do processo indicado no log; o DRM é exclusivo |
 | Menu do RetroArch em pé/vertical no X55 | O cartão não usou o overlay `gl` + `gl_sdl` | Reinstale o cartão rodando `--sincronizar-emuladores`; o overlay fica em `/user/apps/retroarch/emulador.cfg` |
@@ -443,7 +467,7 @@ O launcher apaga somente os cartões que ele mesmo criou (os que têm
 | Core de NDS não responde ao toque | O modo de toque do melonDS não é `Joystick` | `giochi-ds --touch Joystick` (stick direito move o cursor, R3 toca) |
 | PS2 para em `Could not find any valid PS2 BIOS File` | A BIOS do PS2 não está em `/user/retroarch/.config/retroarch/system/pcsx2/bios` (ela não vem na imagem nem no pacote) | Copie um dump legal do seu PS2 (ex.: `SCPH-*.bin`) para essa pasta; `giochi-ps2 --status` diz se a BIOS está presente |
 | PS2 carrega o core mas cai no software | RetroArch r4 não aceita o contexto OpenGL ES 3.1 do LRPS2 | Instale o RetroArch **r5**: `aparelho.sh emulador retroarch`; confira com `giochi-retro --status` |
-| ScummVM morre com `GLSL 0.00 is not supported` | `video_context_driver = "gl_sdl"` herdado do cfg do usuário vazou para o `glcore` | Instale o RetroArch r5 (cfg do sistema com `video_context_driver = ""`) ou rode `giochi-retro --cores`; no cartão do launcher o overlay `gl` + `gl_sdl` próprio já vence |
+| ScummVM morre com `GLSL 0.00 is not supported` | `video_context_driver = "gl_sdl"` herdado do cfg do usuário vazou para o `glcore` | Instale o RetroArch r5 (cfg do sistema com `video_context_driver = ""`) ou rode `giochi-retro --cores`; o cartão do RetroArch usa o overlay `gl` + `gl_sdl`, e os cartões de ROM chamam os wrappers (que aplicam o cfg do sistema) |
 | Dreamcast não abre com o core do buildbot | O `flycast_libretro.so` do buildbot pede GL de desktop e `libgomp.so.1`, que a imagem não tem | Remova o core do buildbot e use o pacote GLES3: `aparelho.sh emulador dc`; o marcador correto é `retroarch/cores/flycast_gles_libretro.so` |
 | Dreamcast mostra `Unable to find bios ... Exiting...` no log e continua | É o `msgboxf` do Flycast; sem BIOS ele segue para o HLE `reios` | Não é fatal — se o jogo abrir, ignore; para usar BIOS, ponha `dc_boot.bin`/`dc_flash.bin` em `/user/retroarch/.config/retroarch/system/dc/` |
 | Core de 3DS não abre ou falta `giochi-3ds` | O pacote precisa do core Azahar (`azahar_libretro.so`), não do `citra_libretro.so` do buildbot | `aparelho.sh emulador 3ds`; `giochi-3ds --status` avisa se houver `citra` no lugar e confirma o renderizador de software |
@@ -487,6 +511,17 @@ Matriz nova, medida no X55 em 22/12/2026 pelo Giochi System (detalhe em
 - **RetroArch r5** — `--enable-opengles3_1` e `video_context_driver = ""` no
   cfg do sistema; os cores novos foram instalados por
   `giochi-retro --instalar-core` e o r5 por `giochi-retro --instalar`.
+
+Em 29/12/2026 o launcher passou a **não** criar cartões de core na aba Apps e a
+criar cartões `kind: game` para as ROMs na aba Jogos (`ui-sdl/src/roms.rs`). No
+PC foram cobertos: 10 sistemas virando cartão com `metadata.json`, `capa.png`
+do console, script executável e marca `.giochi-rom`; poda ao remover a ROM ou o
+core; aviso de core/wrapper/BIOS/assets ausentes; extensão ambígua; caminho com
+espaço e apóstrofo executando o wrapper com `--controle` e `--rodar`; e
+`scripts/verificar-capas.mjs` passou a conferir 2 cartões na aba Apps (sem os
+cores) e 10 cartões de ROM na aba Jogos. **Não medido no X55** nesta rodada (o
+aparelho não foi alcançado): abrir um cartão de ROM no aparelho e o caminho
+`giochi-retro --rodar` com o cfg real do sistema.
 
 Ainda **não** foi medido com o aparelho na mão:
 

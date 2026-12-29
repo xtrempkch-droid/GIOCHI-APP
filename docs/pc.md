@@ -396,19 +396,33 @@ marca `.giochi-emulador`. O cartão é podado quando o emulador sai de `/user`, 
 `/user/retroarch` + `/user/ppsspp` entraram na assinatura periódica do catálogo
 para o ícone aparecer em até 2 s sem reiniciar.
 
-Os cartões são `retroarch`, `ppsspp`, `n64`, `nds`, `nes`, `gba`, `megadrive`,
-`dc`, `scummvm`, `ps2` e `3ds`. O script do RetroArch/cores usa `gl` + `gl_sdl`
-(overlay `emulador.cfg` no cartão, porque o `glcore` do pacote não gira no X55);
-o do PPSSPP aplica `InternalScreenRotation` e abre de dentro de `/user/ppsspp`.
-Os jogos J2ME (`.jar`/`.jad` avulsos em `/user/games`, `/user/roms/j2me` e
-`/user/j2me`) não são emulador com menu: cada arquivo vira um cartão
-`kind: game` por `ui-sdl/src/j2me.rs`, com script que chama
-`giochi-j2me --rodar <arquivo>`; ver [j2me.md](j2me.md).
-Os quatro cartões novos usam cores e ícones embutidos
-(`assets/emuladores/dc.png`, `scummvm.png`, `ps2.png`, `3ds.png`) e são
-conferidos por `scripts/verificar-capas.mjs`; o core de 3DS é de software, mas
-o cartão continua abrindo o RetroArch com `-L` e o mesmo overlay. O texto pronto
-para a página de ajuda do Giochi OS está em
+Os cartões da aba Apps são só os **frontends**: `retroarch` e `ppsspp`. Os cores
+libretro (`n64`, `nds`, `nes`, `gba`, `megadrive`, `dc`, `scummvm`, `ps2`,
+`3ds`) **não** viram cartão de app: abrir um core sem conteúdo só levava ao
+menu do RetroArch sem core carregado (o RetroArch ignora `-L` quando `--menu`
+está junto). Um cartão de core de versão anterior é podado na próxima revisão
+pela marca `.giochi-emulador`. O script do RetroArch usa `gl` + `gl_sdl`
+(overlay `emulador.cfg` no cartão, porque o `glcore` do pacote não gira no X55)
+e aponta `rgui_browser_directory = "/user"`; o do PPSSPP aplica
+`InternalScreenRotation` e abre de dentro de `/user/ppsspp`.
+
+No lugar dos cores, as **ROMs** viram cartões `kind: game` na aba Jogos:
+`ui-sdl/src/roms.rs` varre `/user/roms/<sistema>`, `/user/ppsspp/jogos` e
+`/user/games` e grava `/user/games/<slug>/` com `metadata.json` (`kind: game`,
+`category` do console), `capa.png` (ícone do console em `assets/emuladores/`),
+script executável e marca `.giochi-rom`. O script chama o wrapper do sistema
+(`giochi-retro --rodar <core> <rom>`, `giochi-psp --rodar`, `giochi-ds --rodar`,
+`giochi-dc --rodar`, `giochi-scummvm --rodar`, `giochi-ps2 --rodar` ou
+`giochi-3ds --rodar`) com `--controle` antes. Só cria cartão quando o core e o
+wrapper existem (e BIOS no PS2, assets no PPSSPP); a poda acompanha a remoção da
+ROM ou do emulador. Os jogos J2ME (`.jar`/`.jad` avulsos em `/user/games`,
+`/user/roms/j2me` e `/user/j2me`) seguem no mesmo padrão por
+`ui-sdl/src/j2me.rs`, com script que chama `giochi-j2me --rodar <arquivo>`; ver
+[j2me.md](j2me.md).
+
+`scripts/verificar-capas.mjs` confere os 2 cartões da aba Apps (e reprova se
+algum core aparecer lá) e os 10 cartões de ROM na aba Jogos, com `capa.png`
+igual ao asset. O texto pronto para a página de ajuda do Giochi OS está em
 [`docs/tutorial-emuladores.md`](tutorial-emuladores.md).
 
 ## Espaço: a pergunta é sobre `/user`, não sobre `/`
