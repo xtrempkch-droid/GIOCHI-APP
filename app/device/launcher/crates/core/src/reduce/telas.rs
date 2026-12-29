@@ -80,6 +80,13 @@ pub(super) fn push(state: State, overlay: Overlay) -> State {
 
 /// Desempilha e devolve o foco para onde estava.
 pub(super) fn go_back(state: State) -> State {
+    // A atualização está gravando a imagem no cartão: `B` não cancela um
+    // `--instalar` em andamento (o aplicador já está no meio da gravação).
+    if state.top_overlay() == Some(Overlay::Atualizacao)
+        && state.atualizacao.fase == Some(crate::state::FaseAtualizacao::Aplicando)
+    {
+        return state;
+    }
     if state.overlays.is_empty() {
         // Sem overlay, "voltar" sobe um nível dentro da própria aba.
         //
@@ -133,7 +140,10 @@ pub(super) fn desempilhar(state: State) -> State {
         return state;
     }
     let mut overlays = state.overlays.clone();
-    let era_aviso_driver = state.top_overlay() == Some(Overlay::AvisoReinicio);
+    let era_aviso_driver = matches!(
+        state.top_overlay(),
+        Some(Overlay::AvisoReinicio | Overlay::Atualizacao)
+    );
     overlays.pop();
 
     let zone = match overlays.last() {

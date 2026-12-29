@@ -1,10 +1,11 @@
-# Modo USB no launcher e esqueleto de atualização
+# Modo USB no launcher e atualização OTA
 
 > Entregue em 26/12/2026. O modo USB foi verificado no PC (testes, telas e
 > scripts falsos) e o início no X55; a **troca de modo pelo cabo** não foi
 > exercitada no X55 porque qualquer modo que não seja RNDIS derruba o próprio
-> SSH que a carrega (detalhe em §3). A atualização pelo launcher está só como
-> esqueleto comentado (§2).
+> SSH que a carrega (detalhe em §3). A **atualização pelo launcher (OTA)** foi
+> implementada em 29/12/2026 chamando o `/usr/bin/giochi-update` do Giochi
+> System (§2); verificada no PC com script falso, **não medida no X55**.
 
 ## 1. Modo USB em Config › Sistema
 
@@ -99,41 +100,100 @@ responder `target is busy`. O fluxo implementado é:
 - `crates/ui-sdl/src/main.rs` e o `main.rs` do Star Dust: `mod usb`, chamada de
   `usb::preparar_inicial` e log `usb: modo ativo <id>`.
 
-## 2. Atualização pelo launcher — esqueleto desativado
+## 2. Atualização pelo launcher (OTA) — 29/12/2026
 
-O pedido foi deixar pré-pronto, **por comentário**, o suporte a atualização
-pelo launcher. Nada baixa, executa ou reinicia hoje:
+O Giochi System tem o aplicador `/usr/bin/giochi-update` desde 27/12/2026
+(`GIOCHI-SYSTEM/docs/atualizacao.md`): o sistema **verifica e baixa sozinho**
+(`--auto` no boot e no gancho do `giochi-net`), mas **só instala com
+confirmação**. A confirmação é o que o launcher passou a oferecer:
 
-- `crates/ui-sdl/src/atualizacao.rs` (novo; também compartilhado com o Star
-  Dust por `#[path]`) guarda o desenho futuro em comentário: `Atualizacao`,
-  `verificar`, `aplicar`, `abrir_overlay`.
-- `views/telas.rs` tem a linha de Config › Sistema no índice 4 **comentada**
-  (`Chave::SetUpdate` / `SetUpdateNotImplemented`), e o número de linhas de
-  `system` continua **4**.
-- `reduce/navegacao.rs` tem o ramo `4 => abrir_overlay_atualizacao(state)`
-  comentado; `reduce/confirmar.rs` tem o ramo `("system", 4)` comentado.
-- As chaves `SetUpdate`, `SetUpdateNotImplemented` e futuros toasts de
-  atualização **não existem** em `Chave`/tabela de propósito: `Chave` é
-  `#[repr(usize)]` e toda chave precisa das dez traduções; criá-las agora só
-  para ficarem sem uso faria a tabela crescer sem tela que as mostre.
+- Config › Sistema ganhou a linha **Atualização do sistema** (índice 4;
+  `settings_rows("system")` passou de 4 para 5). O valor é o que o
+  `giochi-update` respondeu: *Verificar atualização*, *Em dia*, *Atualizar para
+  0.1.8*, *Indisponível nesta imagem*, ou a fase em andamento (*Verificando…*,
+  *Baixando…*, *Instalando atualização…*);
+- na abertura do launcher, `ui-sdl/src/atualizacao.rs` roda
+  `giochi-update --status --json` numa thread (`--status` não usa rede) e
+  preenche a linha;
+- `A` na linha 4:
+  - se a atualização já está baixada (`disponivel && baixado`), abre direto o
+    overlay de confirmação `Overlay::Atualizacao`;
+  - senão pede `--check --json`; se houver versão nova e não baixada, roda
+    `--baixar` (a linha mostra *Baixando…*) e só então abre a confirmação; sem
+    atualização, mostra *O sistema está em dia*; sem internet/relógio errado,
+    mostra o toast com a causa (`erro` do JSON: `sem-internet`, `relogio`);
+- no overlay de confirmação: `A` chama `/usr/bin/giochi-update --instalar`
+  (caminho absoluto, thread própria), mostra *Instalando atualização…* e grava
+  `atualizacao: giochi-update --instalar gravou a imagem — reiniciando` em
+  `/user/.giochi/launcher.log`; `B` cancela — mas é ignorado enquanto
+  `Aplicando`, para não fingir cancelar uma gravação já em curso. Em erro do
+  `--instalar`, o overlay fecha, o foco volta à linha 4 e o toast mostra a
+  mensagem do `stderr`;
+- imagem sem `/usr/bin/giochi-update` (PC, imagem antiga): a linha diz
+  *Indisponível nesta imagem* e `A` só avisa; o launcher não tenta baixar nem
+  instalar nada por conta própria.
 
-Quando o Giochi System tiver um canal/aplicador (por exemplo `giochi-update`
-com pacote assinado), a implementação segue os passos descritos no topo de
-`atualizacao.rs`: acrescentar as chaves e a linha 4 (subindo `settings_rows` e
-`settings_ajustavel`), abrir um overlay de confirmação com aviso de reinício
-como o do driver de vídeo, e só então chamar o aplicador com caminho explícito.
+O launcher **não** implementa download nem gravação: quem confere o sha256,
+valida o MBR, preserva `/user`, grava a imagem e reinicia é o `giochi-update`
+do sistema. O launcher só pergunta, mostra e chama o aplicador por caminho
+absoluto — um segundo caminho divergiria em silêncio.
+
+### Arquivos desta mudança
+
+- `crates/core/src/state.rs`: `Overlay::Atualizacao`, `Atualizacao`
+  (`lida`, `consultada`, `ausente`, `disponivel`, `baixado`, `versao`,
+  `instalada`, `tamanho_bytes`, `fase`, `erro`), `FaseAtualizacao`,
+  `AcaoAtualizacao`, `State.atualizacao`, `State.pedido_atualizacao`,
+  `settings_rows("system") = 5`.
+- `crates/core/src/cmd.rs`: `Cmd::AtualizacaoEstado { estado, abrir }`,
+  `Cmd::AtualizacaoFase`, `Cmd::AtualizacaoInstalada(Result<String, String>)`.
+- `crates/core/src/reduce/{ajustes,confirmar,telas,navegacao}.rs` e
+  `reduce.rs`: linha 4 chama `iniciar_atualizacao`; o overlay confirma com `A`
+  (`confirmar_atualizacao`) e `B` volta ao painel (exceto em `Aplicando`).
+- `crates/core/src/idioma.rs` + `idioma/tabela.rs`: 16 chaves novas
+  (`SetUpdate`, `UpdateCheck`, `UpdateChecking`, `UpdateDownloading`,
+  `UpdateApplying`, `UpdateUpToDate`, `UpdateAvailable`, `UpdateUnavailable`,
+  `UpdateTitle`, `UpdateBody`, `UpdateConfirm`, `UpdateNoNetwork`,
+  `UpdateNoClock`, `ToastUpdateNone`, `ToastUpdateError`,
+  `ToastUpdateRestarting`) nas dez colunas.
+- `crates/ui-sdl/src/atualizacao.rs`: worker `Atualizador` (`Pedido::Status` /
+  `Verificar` / `Instalar`), `estado_de_json`, `ler_estado`, `baixar`,
+  `instalar`, `GIOCHI_UPDATE_BIN` para script falso nos testes.
+- `crates/ui-sdl/src/views/{telas,overlays,chrome}.rs` + `cenarios.rs`:
+  linha na tela, overlay de confirmação, rodapé e `--tela atualizacao`.
+- `crates/ui-sdl/src/app.rs` e `launcher-star-dust/.../app.rs`: campo
+  `atualizador`, `tick_atualizacao` (drena os `Cmd` da thread) e envio do
+  pedido em `dispatch`.
+
+### Verificação (PC, 29/12/2026)
+
+- `bash scripts/compilar-launcher.sh --testes`: **485** testes (270 ui-sdl +
+  215 core); Star Dust: **265** testes;
+- `atualizacao.rs` cobre: JSON de `--status`, `--check` com versão baixada,
+  `sem-internet`, `relogio`, binário ausente, script falso de status/instalar
+  (ok e erro), `--check` seguido de `--baixar` e o worker real emitindo
+  `AtualizacaoFase(Baixando)` antes de `AtualizacaoEstado { abrir: true }`;
+- `reduce.rs` cobre: 5 linhas em `system`, `A` com atualização baixada abrindo
+  o overlay, `A` sem atualização pedindo verificação, `--status` sem abrir
+  overlay, erro de verificação/instalação virando toast, imagem sem
+  `giochi-update`, `B` ignorado em `Aplicando` e o resumo da linha em pt/en.
+
+**Não medido no X55:** o `giochi-update --check --json` / `--instalar`
+chamado pelo launcher (o `GIOCHI-APP#16` pede isso depois da implementação), e a
+primeira instalação real pelo fluxo do overlay. O aparelho não foi alcançado
+nesta rodada; o que está provado é o lado do app no PC com script falso.
 
 ## 3. Verificação
 
 PC:
 
-- `bash scripts/compilar-launcher.sh --testes`: **452** testes (246 ui-sdl + 206
+- `bash scripts/compilar-launcher.sh --testes`: **485** testes (270 ui-sdl + 215
   core);
-- `cargo test --workspace` no Star Dust: **241** testes;
+- `cargo test --workspace` no Star Dust: **265** testes;
 - `cargo clippy --all-targets -- -D warnings` nos dois: sem avisos;
 - `cargo check --workspace --no-default-features` nos dois: ok;
-- `node scripts/verificar-telas.mjs`: 15 telas × 3 tamanhos, incluindo
-  `sistema` com a linha nova cabendo;
+- `node scripts/verificar-telas.mjs`: 16 telas × 3 tamanhos, incluindo
+  `sistema` com a linha nova cabendo e `atualizacao` (o overlay);
 - `node scripts/verificar-capas.mjs` e `bash scripts/verificar-star-dust.sh`:
   ok;
 - troca de modo no PC com `GIOCHI_USB_BIN_DIR` apontando scripts falsos: `→` na

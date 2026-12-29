@@ -100,6 +100,9 @@ pub struct App {
     tentativa_desligar: TentativaUnica,
     /// Varredura e conexão de Wi-Fi/Bluetooth. Ver `crate::semfio`.
     sem_fio: crate::semfio::SemFio,
+    /// Atualização do sistema (OTA): chama `/usr/bin/giochi-update` numa
+    /// thread. Ver `crate::atualizacao`.
+    atualizador: crate::atualizacao::Atualizador,
     /// Assinatura do que estava instalado na última revisão.
     ///
     /// `None` = ainda não revisou. É o que impede a primeira revisão de
@@ -226,6 +229,11 @@ impl App {
             sem_fio.pedir(crate::semfio::Pedido::EscanearBt);
         }
 
+        // Atualização do sistema: a leitura local (`--status --json`, sem
+        // rede) preenche a linha de Config › Sistema já na abertura.
+        let atualizador = crate::atualizacao::Atualizador::novo();
+        atualizador.pedir(crate::atualizacao::Pedido::Status);
+
         // ── idioma e tema ────────────────────────────────────
         //
         // A ordem importa: o idioma é lido **antes** de qualquer tela, porque
@@ -332,6 +340,7 @@ impl App {
             aviso_sistema: None,
             tentativa_desligar: TentativaUnica::nova(),
             sem_fio,
+            atualizador,
             // A impressão é tirada **agora**: o `main` acabou de detectar, e
             // revisar no primeiro quadro só gastaria uma varredura para
             // chegar ao mesmo resultado.
@@ -462,6 +471,25 @@ impl App {
         self.sync_driver_video(driver_antes, self.state.settings.driver_video);
         self.sync_modo_usb(usb_antes, self.state.settings.modo_usb);
         self.sync_sistema(tela_antes, self.state.screen);
+        // Pedido de atualização: o núcleo decidiu o que fazer (`Verificar` na
+        // linha 4, `Instalar` na confirmação); quem fala com o `giochi-update`
+        // é a thread de `crate::atualizacao`.
+        if let Some(pedido) = self.state.pedido_atualizacao.take() {
+            match pedido {
+                giochi_launcher_core::state::AcaoAtualizacao::Verificar => {
+                    crate::log::registrar!(
+                        "atualizacao: verificando o canal (giochi-update --check --json)"
+                    );
+                    self.atualizador.pedir(crate::atualizacao::Pedido::Verificar);
+                }
+                giochi_launcher_core::state::AcaoAtualizacao::Instalar => {
+                    crate::log::registrar!(
+                        "atualizacao: confirmado — chamando giochi-update --instalar"
+                    );
+                    self.atualizador.pedir(crate::atualizacao::Pedido::Instalar);
+                }
+            }
+        }
     }
 
     /// Comandos que a UI traduz em ação de sistema.
@@ -996,6 +1024,7 @@ impl App {
 
         self.poll_gamepad(delta_seconds);
         self.tick_sem_fio();
+        self.tick_atualizacao();
         self.tick_toast(delta_seconds);
         self.tick_rotation(delta_seconds);
         self.tick_energia(delta_seconds);
@@ -1154,6 +1183,16 @@ impl App {
             crate::log::registrar!("{linha}");
         }
 
+        // Jogos J2ME (`.jar`/`.jad`) soltos em `/user/games` viram cartões
+        // `kind: game` como os demais — antes da detecção, como os emuladores.
+        let relatorio = crate::j2me::sincronizar_padrao();
+        if let Some(linha) = relatorio.resumo() {
+            crate::log::registrar!("{linha}");
+        }
+        for aviso in &relatorio.avisos {
+            crate::log::registrar!("j2me: {aviso}");
+        }
+
         let c = match crate::catalogo::Catalogo::detectar_podado() {
             Ok(mut c) => {
                 let historico = crate::historico::Historico::carregar();
@@ -1228,6 +1267,42 @@ impl App {
     /// cada quadro para não acumular evento.
     fn tick_sem_fio(&mut self) {
         for cmd in self.sem_fio.colher() {
+            self.dispatch(cmd);
+        }
+    }
+
+    /// Drena o que a thread de atualização devolveu.
+    ///
+    /// Sem isto o `--check`/`--baixar`/`--instalar` rodaria e o resultado não
+    /// chegaria à tela — a linha ficaria em "verificando…" para sempre.
+    fn tick_atualizacao(&mut self) {
+        for cmd in self.atualizador.colher() {
+            match &cmd {
+                Cmd::AtualizacaoEstado { estado, .. } => {
+                    crate::log::registrar!(
+                        "atualizacao: canal={} disponivel={} baixado={} versao={} instalada={}{}",
+                        if estado.ausente { "ausente" } else { "giochi-update" },
+                        estado.disponivel,
+                        estado.baixado,
+                        if estado.versao.is_empty() { "-" } else { &estado.versao },
+                        if estado.instalada.is_empty() { "-" } else { &estado.instalada },
+                        estado
+                            .erro
+                            .as_ref()
+                            .map(|e| format!(" erro={e}"))
+                            .unwrap_or_default()
+                    );
+                }
+                Cmd::AtualizacaoInstalada(Ok(_)) => {
+                    crate::log::registrar!(
+                        "atualizacao: giochi-update --instalar gravou a imagem — reiniciando"
+                    );
+                }
+                Cmd::AtualizacaoInstalada(Err(e)) => {
+                    crate::log::registrar!("aviso: atualização falhou: {e}");
+                }
+                _ => {}
+            }
             self.dispatch(cmd);
         }
     }

@@ -41,6 +41,25 @@ pub(crate) fn abrir_tela(state: &mut State, nome: &str) -> Result<(), String> {
                 giochi_launcher_core::state::DriverVideo::LibMali;
             state.overlays.push(Overlay::AvisoReinicio);
         }
+        "atualizacao" | "update" => {
+            state.tab = Tab::Settings;
+            state.settings_category = 4;
+            state.atualizacao = giochi_launcher_core::state::Atualizacao {
+                lida: true,
+                consultada: true,
+                disponivel: true,
+                baixado: true,
+                versao: "0.1.8".into(),
+                instalada: "0.1.7".into(),
+                tamanho_bytes: 72_277_372,
+                ..Default::default()
+            };
+            state.overlays.push(Overlay::Atualizacao);
+            state.focus = giochi_launcher_core::focus::Focus::at(
+                giochi_launcher_core::Zone::AvisoAcao,
+                0,
+            );
+        }
         "busca" | "search" => {
             state.tab = Tab::Home;
             state.search_query = "spa".into();
@@ -110,7 +129,8 @@ pub(crate) fn abrir_tela(state: &mut State, nome: &str) -> Result<(), String> {
             return Err(format!(
                 "tela desconhecida: {outro}\n\
                  use: home, biblioteca, apps, ajustes, sistema, busca, rapido, detalhe, \
-                 energia, sono, idiomas, wifi, senha, bluetooth, teste-controle, aviso-driver"
+                 energia, sono, idiomas, wifi, senha, bluetooth, teste-controle, aviso-driver, \
+                 atualizacao"
             ))
         }
     }

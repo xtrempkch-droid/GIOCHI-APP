@@ -157,8 +157,9 @@ pub(super) fn confirm(state: State) -> State {
                 ("system", 1) | ("system", 2) | ("system", 3) => {
                     toast_chave(state, crate::idioma::Chave::ToastUseArrows)
                 }
-                // Esqueleto da atualização pelo launcher (desativado):
-                // ("system", 4) => toast(state, "atualização ainda não implementada"),
+                // Atualização do sistema (OTA): consulta o canal / baixa e
+                // abre a confirmação; o aplicador é o `/usr/bin/giochi-update`.
+                ("system", 4) => iniciar_atualizacao(state),
                 _ => toast_chave(state, crate::idioma::Chave::ToastUseArrows),
             }
         }
@@ -341,7 +342,11 @@ pub(super) fn confirm(state: State) -> State {
             _ => state,
         },
         // Aviso de reinício: A (e B, pelo `go_back`) fecham o popup.
-        Zone::AvisoAcao => go_back(state),
+        // Atualização: A confirma a instalação; B (pelo `go_back`) cancela.
+        Zone::AvisoAcao => match state.top_overlay() {
+            Some(Overlay::Atualizacao) => confirmar_atualizacao(state),
+            _ => go_back(state),
+        },
     }
 }
 

@@ -80,6 +80,8 @@ mod historico;
 mod icons;
 #[path = "../../../../launcher/crates/ui-sdl/src/input_evdev.rs"]
 mod input_evdev;
+#[path = "../../../../launcher/crates/ui-sdl/src/j2me.rs"]
+mod j2me;
 #[path = "../../../../launcher/crates/ui-sdl/src/log.rs"]
 mod log;
 #[path = "../../../../launcher/crates/ui-sdl/src/portmaster.rs"]
@@ -361,6 +363,10 @@ fn main() -> Result<(), String> {
         return Ok(());
     }
 
+    if avulsos::sincronizar_j2me(&args)? {
+        return Ok(());
+    }
+
 
     let sdl = sdl2::init()?;
     let video = sdl.video()?;
@@ -450,6 +456,17 @@ fn main() -> Result<(), String> {
         }
         for aviso in &relatorio.avisos {
             crate::log::registrar!("emuladores: {aviso}");
+        }
+    }
+
+    // ── jogos Java ME (.jar / .jad) em /user/games ──────────
+    {
+        let relatorio = j2me::sincronizar_padrao();
+        if let Some(linha) = relatorio.resumo() {
+            crate::log::registrar!("{linha}");
+        }
+        for aviso in &relatorio.avisos {
+            crate::log::registrar!("j2me: {aviso}");
         }
     }
 

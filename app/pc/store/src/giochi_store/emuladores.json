@@ -231,6 +231,27 @@
       "status": "giochi-3ds --status",
       "depende": ["retroarch"],
       "aviso": "GPL-3.0: core em renderizador de SOFTWARE (sem GPU) — jogos 3D lentos; precisa do RetroArch"
+    },
+    {
+      "id": "j2me",
+      "titulo": "Java ME / J2ME (FreeJ2ME)",
+      "versao": "r1",
+      "developer": "hex007/freej2me (build Giochi System)",
+      "licenca": "GPL-3.0-or-later",
+      "licenca_url": "https://github.com/hex007/freej2me",
+      "descricao": "Java ME (.jar e .jad) pelo core FreeJ2ME, com freej2me-lr.jar e JRE 17 aarch64 embutido; o giochi-j2me resolve o MIDlet-Jar-URL do .jad.",
+      "url": "https://github.com/xtrempkch-droid/GIOCHI-APP/releases/download/emuladores-1/freej2me-aarch64-r1.tar.gz",
+      "sha256": "eafc6044765204994d5688d7123a56d30329b43452d1a312a02045d13c2c24ec",
+      "tamanho_bytes": 45664988,
+      "arquivo": "freej2me-aarch64-r1.tar.gz",
+      "formato": "tar",
+      "extrair_em": "",
+      "instalador": "giochi-j2me",
+      "depois": [],
+      "marcador": "retroarch/cores/freej2me_libretro.so",
+      "status": "giochi-j2me --status",
+      "depende": ["retroarch"],
+      "aviso": "GPL-3.0-or-later (e JRE OpenJDK GPL-2.0+CE): terceiro sem assinatura da Giochi; mora em /user/retroarch; o JRE desempacota (~136 MB) no primeiro --rodar"
     }
   ]
 }

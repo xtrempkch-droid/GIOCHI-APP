@@ -44,7 +44,7 @@ SCHEMA = "1.0"
 FORMATOS = ("tar", "zip")
 # Ferramentas do aparelho que sabem instalar um pacote com `--instalar <tar.gz>`.
 # Cores nao passam por elas: sao extraidos direto em /user/retroarch/cores.
-INSTALADORES = ("", "giochi-retro", "giochi-psp")
+INSTALADORES = ("", "giochi-retro", "giochi-psp", "giochi-j2me")
 FERRAMENTAS = (
     "giochi-retro",
     "giochi-psp",
@@ -53,6 +53,7 @@ FERRAMENTAS = (
     "giochi-scummvm",
     "giochi-ps2",
     "giochi-3ds",
+    "giochi-j2me",
 )
 
 CAMPOS = (

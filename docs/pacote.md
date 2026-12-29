@@ -102,11 +102,12 @@ aparelho durante a rodada e **removidos** no fim (a imagem não foi alterada).
 | launcher (da imagem) `--lancar compat-teste` | log: `sistema: iniciando compat-teste (/user/apps/compat-teste/bin/iniciar.sh)`; o processo filho era `/user/apps/compat-teste/bin/giochi-musica` (`exec` substituiu `sh` e `giochi-compat`) |
 | launcher `--lancar satryn-compat` | log: `sistema: iniciando satryn-compat (/user/apps/satryn-compat/bin/iniciar.sh)`, as três linhas do `giochi-compat` (`esta imagem NAO tem o compositor Wayland (cage)…`) e `terminou (código 2)` — em vez de `cannot open display` |
 
-**Continua não medido**: uma imagem construída com `GIOCHI_WITH_COMPAT=1`
-(`cage` + Xwayland + Mesa GLX + libs X11) e um jogo rodando de verdade sob o
-`cage`/Xwayland. Ainda não houve build completo com o fragmento; até ele
-existir, o que está provado é o empacotamento, a execução do wrapper pelo
-launcher e as duas decisões (SDL2 → direto; X11 → cage ausente, sai 2).
+**Continua não medido**: um jogo rodando de verdade sob o `cage`/Xwayland num
+aparelho. Em 29/12/2026 a equipe do Giochi System ligou `GIOCHI_WITH_COMPAT=1`
+no CI dos handhelds (o build completo com `cage` + Xwayland + Mesa GLX + libs
+X11 passou a ser compilado; a rodada ainda estava em andamento). O que está
+provado do lado do app é o empacotamento, a execução do wrapper pelo launcher e
+as duas decisões (SDL2 → direto; X11 → cage ausente, sai 2).
 
 ## O que **não** entra no pacote
 
@@ -338,7 +339,7 @@ depende do Giochi System.
 | `.giochi` lido de pendrive/SD pelo launcher | **não** — hoje só por `aparelho.sh instalar-pacote` |
 | loja (download, OAuth, butlerd) | **não** — ver [`loja.md`](loja.md) |
 | app Godot empacotado | **não** — falta export ARM64 |
-| compat X11/Wayland (`giochi-compat`) | **feito no empacotador** (26/12/2026, `GIOCHI-APP#15`); **não medido no aparelho** |
+| compat X11/Wayland (`giochi-compat`) | **feito no empacotador** (26/12/2026, `GIOCHI-APP#15`); medido no X55 o lado do app (27/12/2026); `GIOCHI_WITH_COMPAT=1` no CI do System em 29/12/2026 — **falta** um jogo sob o cage no aparelho |
 
 #### O cartão SD muda o modelo de confiança
 

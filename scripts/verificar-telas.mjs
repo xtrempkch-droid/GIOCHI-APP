@@ -64,6 +64,7 @@ const TELAS = [
   "bluetooth",
   "teste-controle",
   "aviso-driver",
+  "atualizacao",
 ];
 
 function argumentos(argv) {

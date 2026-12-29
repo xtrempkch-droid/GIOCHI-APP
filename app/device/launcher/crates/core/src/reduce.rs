@@ -144,6 +144,18 @@ pub fn reduce(state: State, cmd: Cmd) -> State {
         Cmd::TrocarIdioma(idioma) => trocar_idioma(state, idioma),
         Cmd::IdiomaEscolhido(idioma) => escolher_idioma(state, idioma),
         Cmd::TrocarTema(tema) => trocar_tema(state, tema),
+        // ── atualização do sistema (OTA) ─────────────────────
+        Cmd::AtualizacaoEstado { estado, abrir } => {
+            atualizacao_estado(state, estado, abrir)
+        }
+        Cmd::AtualizacaoFase(fase) => State {
+            atualizacao: crate::state::Atualizacao {
+                fase,
+                ..state.atualizacao
+            },
+            ..state
+        },
+        Cmd::AtualizacaoInstalada(r) => atualizacao_instalada(state, r),
         Cmd::AdjustVolume(delta) => {
             let value = state.settings.volume as i16 + delta as i16 * 5;
             set_volume(state, value)
@@ -2355,5 +2367,183 @@ mod tests {
         s = reduce(s, Cmd::ResultadoWifi(Some("senha recusada pela rede".into())));
         assert!(s.sem_fio.conectado.is_none());
         assert!(s.toast.message.contains("recusada"));
+    }
+
+    // ── atualização do sistema (OTA) ─────────────────────────
+
+    fn sistema_linha_4() -> State {
+        let mut s = demo();
+        s.tab = Tab::Settings;
+        s.settings_category = 4;
+        s.focus = Focus::at(Zone::SettingsContent, 4);
+        s
+    }
+
+    #[test]
+    fn sistema_tem_cinco_linhas_e_a_quarta_e_a_atualizacao() {
+        assert_eq!(crate::state::settings_rows(4), 5);
+        assert!(!crate::state::settings_ajustavel(4, 4));
+    }
+
+    /// `A` na linha 4 com atualização já baixada abre a confirmação direto.
+    #[test]
+    fn a_na_linha_4_com_atualizacao_baixada_abre_a_confirmacao() {
+        let mut s = sistema_linha_4();
+        s.atualizacao = crate::state::Atualizacao {
+            lida: true,
+            disponivel: true,
+            baixado: true,
+            versao: "0.1.8".into(),
+            instalada: "0.1.7".into(),
+            ..Default::default()
+        };
+        let s = reduce(s, Cmd::Confirm);
+        assert_eq!(s.top_overlay(), Some(Overlay::Atualizacao));
+        assert_eq!(s.focus.zone, Zone::AvisoAcao);
+        // Confirmar pede o `--instalar` e fica em "aplicando…".
+        let s = reduce(s, Cmd::Confirm);
+        assert_eq!(s.pedido_atualizacao, Some(crate::state::AcaoAtualizacao::Instalar));
+        assert_eq!(s.atualizacao.fase, Some(crate::state::FaseAtualizacao::Aplicando));
+        assert_eq!(s.top_overlay(), Some(Overlay::Atualizacao));
+        // `B` não cancela uma gravação em andamento.
+        let s = reduce(s, Cmd::Back);
+        assert_eq!(s.top_overlay(), Some(Overlay::Atualizacao));
+    }
+
+    /// `A` sem atualização conhecida pede a verificação e só abre a
+    /// confirmação quando o resultado (disponível + baixado) chega.
+    #[test]
+    fn verificar_so_abre_a_confirmacao_quando_o_resultado_chega() {
+        let s = sistema_linha_4();
+        let s = reduce(s, Cmd::Confirm);
+        assert_eq!(s.pedido_atualizacao, Some(crate::state::AcaoAtualizacao::Verificar));
+        assert_eq!(s.atualizacao.fase, Some(crate::state::FaseAtualizacao::Verificando));
+        assert_eq!(s.top_overlay(), None);
+
+        let s = reduce(
+            s,
+            Cmd::AtualizacaoEstado {
+                estado: crate::state::Atualizacao {
+                    lida: true,
+                    disponivel: true,
+                    baixado: true,
+                    versao: "0.1.8".into(),
+                    instalada: "0.1.7".into(),
+                    ..Default::default()
+                },
+                abrir: true,
+            },
+        );
+        assert_eq!(s.top_overlay(), Some(Overlay::Atualizacao));
+        assert_eq!(s.atualizacao.fase, None);
+        // `B` cancela e devolve o foco à linha do driver/atualização.
+        let s = reduce(s, Cmd::Back);
+        assert_eq!(s.top_overlay(), None);
+        assert_eq!(s.focus.zone, Zone::SettingsContent);
+        assert_eq!(s.focus.index, 4);
+    }
+
+    /// `--status` inicial (abrir=false) preenche a linha sem abrir tela.
+    #[test]
+    fn status_inicial_nao_abre_overlay() {
+        let s = sistema_linha_4();
+        let s = reduce(
+            s,
+            Cmd::AtualizacaoEstado {
+                estado: crate::state::Atualizacao {
+                    lida: true,
+                    disponivel: true,
+                    baixado: true,
+                    versao: "0.1.8".into(),
+                    ..Default::default()
+                },
+                abrir: false,
+            },
+        );
+        assert!(s.overlays.is_empty());
+        assert!(s.atualizacao.disponivel);
+    }
+
+    #[test]
+    fn erro_ao_verificar_vira_toast_e_volta_a_linha() {
+        let mut s = sistema_linha_4();
+        s.atualizacao.fase = Some(crate::state::FaseAtualizacao::Verificando);
+        let s = reduce(
+            s,
+            Cmd::AtualizacaoEstado {
+                estado: crate::state::Atualizacao {
+                    lida: true,
+                    erro: Some("sem-internet".into()),
+                    ..Default::default()
+                },
+                abrir: true,
+            },
+        );
+        assert!(s.overlays.is_empty());
+        assert!(s.toast.visible);
+        assert!(s.toast.message.to_lowercase().contains("internet"), "{}", s.toast.message);
+    }
+
+    #[test]
+    fn erro_ao_instalar_fecha_a_confirmacao_e_mostra_a_mensagem() {
+        let mut s = sistema_linha_4();
+        s.atualizacao = crate::state::Atualizacao {
+            lida: true,
+            disponivel: true,
+            baixado: true,
+            versao: "0.1.8".into(),
+            ..Default::default()
+        };
+        let s = reduce(s, Cmd::Confirm);
+        assert_eq!(s.top_overlay(), Some(Overlay::Atualizacao));
+        let s = reduce(
+            s,
+            Cmd::AtualizacaoInstalada(Err("sha256 não confere".into())),
+        );
+        assert_eq!(s.top_overlay(), None);
+        assert_eq!(s.focus.zone, Zone::SettingsContent);
+        assert_eq!(s.atualizacao.fase, None);
+        assert_eq!(s.atualizacao.erro.as_deref(), Some("sha256 não confere"));
+        assert!(s.toast.message.contains("sha256"));
+    }
+
+    #[test]
+    fn imagem_sem_giochi_update_avisa_e_nao_pede_nada() {
+        let mut s = sistema_linha_4();
+        s.atualizacao.ausente = true;
+        let s = reduce(s, Cmd::Confirm);
+        assert_eq!(s.pedido_atualizacao, None);
+        assert!(s.toast.visible);
+    }
+
+    #[test]
+    fn overlay_de_atualizacao_em_aplicando_nao_fecha_com_b() {
+        let mut s = sistema_linha_4();
+        s.atualizacao = crate::state::Atualizacao {
+            lida: true,
+            disponivel: true,
+            baixado: true,
+            versao: "0.1.8".into(),
+            ..Default::default()
+        };
+        s = reduce(s, Cmd::Confirm);
+        s = reduce(s, Cmd::Confirm);
+        assert_eq!(s.atualizacao.fase, Some(crate::state::FaseAtualizacao::Aplicando));
+        let s = reduce(s, Cmd::Back);
+        assert_eq!(s.top_overlay(), Some(Overlay::Atualizacao));
+    }
+
+    #[test]
+    fn resumo_da_atualizacao_mostra_o_que_importa() {
+        use crate::idioma::{Idioma, Chave};
+        use crate::state::Atualizacao;
+        let a = Atualizacao::default();
+        assert_eq!(a.resumo(Idioma::En), "Check for updates");
+        let a = Atualizacao { lida: true, consultada: true, ..Default::default() };
+        assert_eq!(a.resumo(Idioma::En), "Up to date");
+        let a = Atualizacao { lida: true, disponivel: true, versao: "0.1.8".into(), ..Default::default() };
+        assert_eq!(a.resumo(Idioma::En), "Update 0.1.8");
+        let a = Atualizacao { ausente: true, ..Default::default() };
+        assert_eq!(a.resumo(Idioma::En), crate::idioma::texto(Idioma::En, Chave::UpdateUnavailable));
     }
 }

@@ -97,8 +97,8 @@ pub(super) fn nav(state: State, dir: Dir) -> State {
                     };
                     trocar_modo_usb(state, novo)
                 }
-                // Esqueleto da atualização pelo launcher (desativado):
-                // 4 => abrir_overlay_atualizacao(state),
+                // A linha 4 (atualização) não é ajustável por ← →: o `A` abre a
+                // confirmação (`confirmar.rs`, `("system", 4)`).
                 _ => state,
             },
             // Aparência: linha 0 é o tema, linha 1 é o idioma. As duas já

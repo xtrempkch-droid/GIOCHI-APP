@@ -125,6 +125,133 @@ pub(super) fn trocar_modo_usb(state: State, modo: crate::state::ModoUsb) -> Stat
     }
 }
 
+/// `A` na linha 4 de Config › Sistema: pede a verificação/baixa.
+///
+/// A linha mostra o que o sistema já sabe (o `--auto` do boot/rede consulta e
+/// baixa sozinho). Se a imagem já tem a atualização baixada, abre direto a
+/// confirmação; senão pede ao `ui-sdl` um `--check` + `--baixar` e só empilha a
+/// confirmação quando o resultado chegar (`Cmd::AtualizacaoEstado { abrir: true }`).
+pub(super) fn iniciar_atualizacao(state: State) -> State {
+    use crate::state::{AcaoAtualizacao, FaseAtualizacao};
+    if state.atualizacao.ocupada() {
+        return state;
+    }
+    if state.atualizacao.ausente {
+        return toast_chave(state, crate::idioma::Chave::UpdateUnavailable);
+    }
+    if state.atualizacao.disponivel && state.atualizacao.baixado {
+        return push(state, Overlay::Atualizacao);
+    }
+    State {
+        atualizacao: crate::state::Atualizacao {
+            fase: Some(FaseAtualizacao::Verificando),
+            erro: None,
+            ..state.atualizacao
+        },
+        pedido_atualizacao: Some(AcaoAtualizacao::Verificar),
+        ..state
+    }
+}
+
+/// Resultado de `--status`, `--check` ou `--baixar` vindo do `giochi-update`.
+///
+/// `abrir` só é verdadeiro quando o usuário pediu a verificação (A na linha 4):
+/// a leitura inicial (`--status`) preenche a linha e não abre tela nenhuma.
+pub(super) fn atualizacao_estado(state: State, estado: crate::state::Atualizacao, abrir: bool) -> State {
+    use crate::idioma::Chave;
+    let idioma = state.settings.idioma;
+    let disponivel = estado.disponivel;
+    let baixado = estado.baixado;
+    let tem_erro = estado.erro.as_deref().is_some_and(|e| !e.is_empty());
+    let s = State {
+        atualizacao: estado,
+        pedido_atualizacao: None,
+        ..state
+    };
+    if !abrir {
+        return s;
+    }
+    if tem_erro {
+        let msg = s.atualizacao.erro_traduzido(idioma);
+        return toast(s, &msg);
+    }
+    if disponivel && baixado {
+        return push(s, Overlay::Atualizacao);
+    }
+    if disponivel {
+        // O canal diz que há versão nova, mas a imagem não ficou baixada:
+        // tratar como falha evita abrir uma confirmação que o `--instalar`
+        // recusaria por falta do arquivo.
+        let msg = s.atualizacao.erro_traduzido(idioma);
+        return toast(s, &msg);
+    }
+    let msg = crate::idioma::texto(idioma, Chave::ToastUpdateNone);
+    toast(s, msg)
+}
+
+/// `A` no overlay de confirmação: pede ao `ui-sdl` para chamar
+/// `/usr/bin/giochi-update --instalar`.
+///
+/// O overlay fica aberto mostrando "instalando…" — o aplicador grava a imagem,
+/// confere o sha256 e reinicia o aparelho. Em erro, o reducer desempilha e
+/// mostra a mensagem no toast.
+pub(super) fn confirmar_atualizacao(state: State) -> State {
+    use crate::state::{AcaoAtualizacao, FaseAtualizacao};
+    if state.atualizacao.fase == Some(FaseAtualizacao::Aplicando) {
+        return state;
+    }
+    if !(state.atualizacao.disponivel && state.atualizacao.baixado) {
+        return go_back(state);
+    }
+    State {
+        atualizacao: crate::state::Atualizacao {
+            fase: Some(FaseAtualizacao::Aplicando),
+            erro: None,
+            ..state.atualizacao
+        },
+        pedido_atualizacao: Some(AcaoAtualizacao::Instalar),
+        ..state
+    }
+}
+
+/// Resultado de `/usr/bin/giochi-update --instalar`.
+pub(super) fn atualizacao_instalada(state: State, resultado: Result<String, String>) -> State {
+    use crate::idioma::Chave;
+    use crate::state::FaseAtualizacao;
+    let idioma = state.settings.idioma;
+    match resultado {
+        Ok(_) => {
+            let s = State {
+                atualizacao: crate::state::Atualizacao {
+                    fase: Some(FaseAtualizacao::Aplicando),
+                    erro: None,
+                    ..state.atualizacao
+                },
+                ..state
+            };
+            let msg = crate::idioma::texto(idioma, Chave::ToastUpdateRestarting);
+            toast(s, msg)
+        }
+        Err(msg) => {
+            let s = if state.top_overlay() == Some(Overlay::Atualizacao) {
+                desempilhar(state)
+            } else {
+                state
+            };
+            let s = State {
+                atualizacao: crate::state::Atualizacao {
+                    fase: None,
+                    erro: Some(msg.clone()),
+                    ..s.atualizacao
+                },
+                ..s
+            };
+            let texto = crate::idioma::texto_com(idioma, Chave::ToastUpdateError, &msg);
+            toast(s, &texto)
+        }
+    }
+}
+
 pub(super) fn toast(state: State, message: &str) -> State {
     State {
         toast: Toast::show(message),

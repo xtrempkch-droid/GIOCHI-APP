@@ -265,6 +265,24 @@ chaves! {
     ToastUsbMode => "toast.usb_mode",
     ToastUsbError => "toast.usb_error",
     ToastDriverIndisponivel => "toast.driver_unavailable",
+
+    // ── atualização do sistema (OTA) ─────────────────────────
+    SetUpdate => "set.update",
+    UpdateCheck => "update.check",
+    UpdateChecking => "update.checking",
+    UpdateDownloading => "update.downloading",
+    UpdateApplying => "update.applying",
+    UpdateUpToDate => "update.up_to_date",
+    UpdateAvailable => "update.available",
+    UpdateUnavailable => "update.unavailable",
+    UpdateTitle => "update.title",
+    UpdateBody => "update.body",
+    UpdateConfirm => "update.confirm",
+    UpdateNoNetwork => "update.no_network",
+    UpdateNoClock => "update.no_clock",
+    ToastUpdateNone => "toast.update_none",
+    ToastUpdateError => "toast.update_error",
+    ToastUpdateRestarting => "toast.update_restarting",
 }
 
 /// Direção de escrita.

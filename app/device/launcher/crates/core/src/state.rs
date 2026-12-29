@@ -103,6 +103,9 @@ pub enum Overlay {
     /// launcher/console. O `ui-sdl` grava o arquivo de backend quando o valor
     /// muda; o núcleo só mostra o aviso e fecha com `A`/`B`.
     AvisoReinicio,
+    /// Confirmação da atualização do sistema (OTA): `A` grava a imagem baixada
+    /// pelo `/usr/bin/giochi-update` e o aparelho reinicia; `B` cancela.
+    Atualizacao,
 }
 
 impl Overlay {
@@ -119,7 +122,99 @@ impl Overlay {
             // Reusar `SettingsContent` mantém o foco de onde o usuário veio.
             Overlay::TesteControle => Zone::SettingsContent,
             Overlay::BoasVindas => Zone::IdiomaLista,
-            Overlay::AvisoReinicio => Zone::AvisoAcao,
+            Overlay::AvisoReinicio | Overlay::Atualizacao => Zone::AvisoAcao,
+        }
+    }
+}
+
+/// Fase de uma atualização do sistema em andamento.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FaseAtualizacao {
+    Verificando,
+    Baixando,
+    Aplicando,
+}
+
+/// Pedido do núcleo para a camada `ui-sdl` executar `/usr/bin/giochi-update`.
+///
+/// O núcleo é puro: ele decide *o que* fazer, e quem abre o processo é a UI
+/// (mesmo padrão de `State::lancar`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AcaoAtualizacao {
+    Verificar,
+    Instalar,
+}
+
+/// Estado da atualização do sistema, espelhado do JSON do `giochi-update`.
+///
+/// O aplicador existe no aparelho desde 27/12/2026 (`/usr/bin/giochi-update`,
+/// ver `GIOCHI-SYSTEM/docs/atualizacao.md`). O sistema verifica e baixa
+/// sozinho (`--auto` no boot e no gancho do `giochi-net`), mas **só instala
+/// com confirmação** — e a confirmação mora aqui, em Config › Sistema.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Atualizacao {
+    /// Já houve ao menos uma leitura (`--status`/`--check`)?
+    pub lida: bool,
+    /// O canal já foi consultado alguma vez (`ultima_verificacao` presente no
+    /// `--status`, ou `--check` executado)? Sem isso "em dia" seria mentira
+    /// numa imagem onde ninguém consultou o canal ainda.
+    pub consultada: bool,
+    /// `/usr/bin/giochi-update` não existe nesta imagem/PC.
+    pub ausente: bool,
+    pub disponivel: bool,
+    pub baixado: bool,
+    pub versao: String,
+    pub instalada: String,
+    pub tamanho_bytes: u64,
+    pub fase: Option<FaseAtualizacao>,
+    /// Código/mensagem do último erro (`sem-internet`, `relogio`, texto do
+    /// stderr do `--instalar`).
+    pub erro: Option<String>,
+}
+
+impl Atualizacao {
+    /// `true` enquanto há uma operação no ar (não aceita outro pedido).
+    pub fn ocupada(&self) -> bool {
+        self.fase.is_some()
+    }
+
+    /// Rótulo da linha em Config › Sistema.
+    pub fn resumo(&self, idioma: Idioma) -> String {
+        use crate::idioma::{texto, texto_com, Chave};
+        if self.ausente {
+            return texto(idioma, Chave::UpdateUnavailable).into();
+        }
+        match self.fase {
+            Some(FaseAtualizacao::Verificando) => texto(idioma, Chave::UpdateChecking).into(),
+            Some(FaseAtualizacao::Baixando) => texto(idioma, Chave::UpdateDownloading).into(),
+            Some(FaseAtualizacao::Aplicando) => texto(idioma, Chave::UpdateApplying).into(),
+            None if self.disponivel => {
+                let versao = if self.versao.is_empty() {
+                    "?"
+                } else {
+                    self.versao.as_str()
+                };
+                texto_com(idioma, Chave::UpdateAvailable, versao)
+            }
+            None if self.consultada => texto(idioma, Chave::UpdateUpToDate).into(),
+            None => texto(idioma, Chave::UpdateCheck).into(),
+        }
+    }
+
+    /// Traduz o código de erro do `--check`/`--baixar` do `giochi-update`.
+    pub fn erro_traduzido(&self, idioma: Idioma) -> String {
+        use crate::idioma::{texto, texto_com, Chave};
+        match self.erro.as_deref() {
+            Some("sem-internet") => texto(idioma, Chave::UpdateNoNetwork).into(),
+            Some("relogio") => texto(idioma, Chave::UpdateNoClock).into(),
+            Some(msg) if !msg.is_empty() => {
+                texto_com(idioma, Chave::ToastUpdateError, msg)
+            }
+            _ => texto_com(
+                idioma,
+                Chave::ToastUpdateError,
+                texto(idioma, Chave::UpdateNoNetwork),
+            ),
         }
     }
 }
@@ -750,6 +845,13 @@ pub struct State {
     /// obrigaria quem já escolheu a escolher de novo, e um overlay que
     /// reaparece é indistinguível de um app que esqueceu a configuração.
     pub idioma_definido: bool,
+    /// Atualização do sistema (OTA), lida de `/usr/bin/giochi-update`.
+    pub atualizacao: Atualizacao,
+    /// Pedido pendente para a UI executar no aplicador do sistema.
+    ///
+    /// Vale uma vez (`take()` em `App::dispatch`), como `lancar`: sem isso a
+    /// UI chamaria o `giochi-update` em todo quadro.
+    pub pedido_atualizacao: Option<AcaoAtualizacao>,
 }
 
 impl State {
@@ -780,6 +882,8 @@ impl State {
             grade_biblioteca: crate::viewport::Grade::default(),
             grade_apps: crate::viewport::Grade::default(),
             idioma_definido: false,
+            atualizacao: Atualizacao::default(),
+            pedido_atualizacao: None,
         }
     }
 
@@ -957,10 +1061,9 @@ pub fn settings_rows(category: usize) -> usize {
         "network" => 2,
         // Sete linhas de legenda + a linha que abre o testador ao vivo.
         "controller" => 8,
-        // Versão, desempenho, driver de vídeo e modo USB. O esqueleto da linha
-        // de atualização (índice 4, desativado) mora nos comentários de
-        // `views/telas.rs` e `ui-sdl/src/atualizacao.rs`.
-        "system" => 4,
+        // Versão, desempenho, driver de vídeo, modo USB e atualização do
+        // sistema (índice 4, que chama o `giochi-update` do Giochi System).
+        "system" => 5,
         _ => 0,
     }
 }

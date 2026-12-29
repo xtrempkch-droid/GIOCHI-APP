@@ -271,6 +271,10 @@ pub fn dicas(state: &State) -> Vec<(&'static str, &'static str)> {
             ("A", t(Chave::HintConfirm)),
             ("B", t(Chave::HintBack)),
         ],
+        Some(Overlay::Atualizacao) => vec![
+            ("A", t(Chave::HintConfirm)),
+            ("B", t(Chave::HintBack)),
+        ],
         // Configurações: as dicas mudam com a coluna em foco.
         //
         // Antes havia uma dica só para a aba inteira, e ela não dizia que ← →

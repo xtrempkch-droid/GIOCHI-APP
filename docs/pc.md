@@ -254,7 +254,7 @@ faltava — **baixar, conferir e entregar**.
 O catálogo é
 [`app/pc/store/src/giochi_store/emuladores.json`](../app/pc/store/src/giochi_store/emuladores.json)
 e viaja dentro do `.pyz` (`importlib.resources`, como os estáticos do painel).
-São onze itens:
+São doze itens:
 
 | id | o que é | licença | onde cai em `/user` |
 | --- | --- | --- | --- |
@@ -269,6 +269,7 @@ São onze itens:
 | `scummvm` | core ScummVM (~150 MB) | GPL-3.0-or-later | `/user/retroarch/cores` |
 | `ps2` | core LRPS2/PCSX2 (exige BIOS do PS2) | GPL-3.0-or-later | `/user/retroarch/cores` |
 | `3ds` | core Azahar em renderizador de software (sem GPU) | GPL-3.0 | `/user/retroarch/cores` |
+| `j2me` | Java ME (`.jar`/`.jad`) pelo core FreeJ2ME + `freej2me-lr.jar` + JRE 17 aarch64 (29/12/2026) | GPL-3.0-or-later | `/user/retroarch` |
 
 Cada item declara **URL https, tamanho e sha256 fixos**, o nome do arquivo, o
 formato (`tar`/`zip`), o marcador que prova a instalação (um ELF64 aarch64) e a
@@ -282,7 +283,10 @@ pede GL de desktop e `libgomp.so.1`; o `3ds` usa o `azahar_libretro.so` de
 software, porque o Citra do buildbot pede OpenGL de desktop 4.3 e o GLES do
 Azahar pede ES 3.2 contra o ES 3.1 do panfrost. Os pacotes estão na release
 [`emuladores-1`](https://github.com/xtrempkch-droid/GIOCHI-APP/releases/tag/emuladores-1)
-do GIOCHI-APP, com `.sha256` ao lado de cada um. Vita3K e Cemu ficaram de fora:
+do GIOCHI-APP, com `.sha256` ao lado de cada um. O `j2me` (FreeJ2ME) foi
+acrescentado em 29/12/2026: o pacote é construído pelo GIOCHI-SYSTEM
+(`scripts/j2me-build.sh`, determinístico) e publicado na mesma release; o
+detalhe do app está em [j2me.md](j2me.md). Vita3K e Cemu ficaram de fora:
 os bloqueios gráficos medidos (Vulkan/GL 4.4/4.5, `libudev` no Cemu) estão em
 `GIOCHI-SYSTEM/docs/emuladores.md`.
 
@@ -328,6 +332,7 @@ bash scripts/aparelho.sh emulador dc
 bash scripts/aparelho.sh emulador scummvm
 bash scripts/aparelho.sh emulador ps2
 bash scripts/aparelho.sh emulador 3ds
+bash scripts/aparelho.sh emulador j2me     # core FreeJ2ME + jar + JRE 17 (45,7 MB)
 ```
 
 O PC **não duplica** o que é do aparelho: quem instala o runtime é
@@ -340,7 +345,7 @@ chama `giochi-ps2 --instalar`, que imprime as instruções da BIOS). Os pacotes
 `dc` e `3ds` trazem `retroarch/cores/` no tar e são extraídos na raiz de `/user`.
 Antes de enviar, o script confere `/user` montado (não grava no rootfs), a
 dependência (`retroarch`), a presença do wrapper do sistema que atende o core
-(`giochi-dc`, `giochi-scummvm`, `giochi-ps2`, `giochi-3ds`) e o espaço livre.
+(`giochi-dc`, `giochi-scummvm`, `giochi-ps2`, `giochi-3ds`, `giochi-j2me`) e o espaço livre.
 
 O painel expõe o mesmo:
 
@@ -395,6 +400,10 @@ Os cartões são `retroarch`, `ppsspp`, `n64`, `nds`, `nes`, `gba`, `megadrive`,
 `dc`, `scummvm`, `ps2` e `3ds`. O script do RetroArch/cores usa `gl` + `gl_sdl`
 (overlay `emulador.cfg` no cartão, porque o `glcore` do pacote não gira no X55);
 o do PPSSPP aplica `InternalScreenRotation` e abre de dentro de `/user/ppsspp`.
+Os jogos J2ME (`.jar`/`.jad` avulsos em `/user/games`, `/user/roms/j2me` e
+`/user/j2me`) não são emulador com menu: cada arquivo vira um cartão
+`kind: game` por `ui-sdl/src/j2me.rs`, com script que chama
+`giochi-j2me --rodar <arquivo>`; ver [j2me.md](j2me.md).
 Os quatro cartões novos usam cores e ícones embutidos
 (`assets/emuladores/dc.png`, `scummvm.png`, `ps2.png`, `3ds.png`) e são
 conferidos por `scripts/verificar-capas.mjs`; o core de 3DS é de software, mas

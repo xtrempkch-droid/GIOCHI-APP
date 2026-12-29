@@ -2,5 +2,5 @@
 # Hash do fonte (*.rs, Cargo.toml, Cargo.lock) que produziu bin/giochi-launcher.
 # O teste tests/bin-atualizado.test.mjs recalcula e reprova se divergir.
 bin=giochi-launcher
-arquivos=51
-fonte=12ae834da8cc4546a2591597b6fe2b939cfdb5f827f22e21fdff946b921de3ba
+arquivos=52
+fonte=9211f8b632873835259b4ffe7306916eb5693ec7c0b07e173a7271345f45986b

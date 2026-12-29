@@ -24,8 +24,8 @@
 | apps em `app/apps.json` | **7**: `launcher` (imagem, tema — com 2 temas internos) , `launcher-star-dust` (imagem, tema, prova byte a byte) + **`musica`** (imagem, app) + `forge`, `store`, `painel`, `loja` (host) |
 | `validate-app.mjs --all` | **7 válidos** (nenhum em scaffold) |
 | `tests/run-all.mjs` | **307/307** JS |
-| `compilar-launcher.sh --testes` | **460** Rust (254 ui-sdl + 206 core) |
-| Star Dust | **249** Rust |
+| `compilar-launcher.sh --testes` | **485** Rust (270 ui-sdl + 215 core) |
+| Star Dust | **265** Rust |
 | `compilar-musica.sh --testes` | **197** Rust (142 núcleo sem SDL + 55 binário) |
 | `compilar-loja.sh --testes` | **147** Rust (100 núcleo + 47 interface) |
 | `testar-apps-pc.sh` | **231** Python (61 forge + 54 store + **116 painel**) |
@@ -33,7 +33,8 @@
 | `/user` no X55 (p3) | **115 GiB desde a imagem `main-64b7d0d6`** (01/12/2026) — partição e filesystem com o mesmo tamanho, medido; antes eram 702 MiB de exFAT numa partição de 115 GiB (§17 pedido 7) |
 | idiomas da interface | **10** (os do site), padrão **inglês**, escolhidos na primeira abertura e em Config › Aparência (§6.10) |
 | ports do PortMaster | **listados na aba Apps** desde 26/11/2026 (§6.11): `/user/ports` → cartão em `/user/apps`, lançado por `giochi-ports --rodar`; a **loja** tem cartão próprio (`portmaster`, `--liberar-drm`) |
-| emuladores da loja | **11** no `giochi-store emuladores` (20/12/2026, matriz nova em 22/12/2026, §9): RetroArch 1.22.2 **r5**, PPSSPP 2.0.1, N64 (`parallel_n64_gles`), NDS (melonDS), NES (FCEUmm), GBA (mGBA), Mega Drive (Genesis Plus GX), Dreamcast (`flycast_gles_libretro.so`), ScummVM, PlayStation 2 (LRPS2/PCSX2) e Nintendo 3DS (Azahar em software) — baixados com sha256 e instalados em `/user` por `aparelho.sh emulador`; viram **cartões com ícone na aba Apps** pelo launcher (`emuladores.rs`, §9), e o tutorial pronto para o OS está em [`docs/tutorial-emuladores.md`](docs/tutorial-emuladores.md) |
+| emuladores da loja | **12** no `giochi-store emuladores` (20/12/2026, matriz nova em 22/12/2026, J2ME em 29/12/2026, §9): RetroArch 1.22.2 **r5**, PPSSPP 2.0.1, N64 (`parallel_n64_gles`), NDS (melonDS), NES (FCEUmm), GBA (mGBA), Mega Drive (Genesis Plus GX), Dreamcast (`flycast_gles_libretro.so`), ScummVM, PlayStation 2 (LRPS2/PCSX2), Nintendo 3DS (Azahar em software) e **Java ME/J2ME** (FreeJ2ME + `freej2me-lr.jar` + JRE 17 aarch64) — baixados com sha256 e instalados em `/user` por `aparelho.sh emulador`; viram **cartões com ícone na aba Apps** pelo launcher (`emuladores.rs`, §9), e o tutorial pronto para o OS está em [`docs/tutorial-emuladores.md`](docs/tutorial-emuladores.md). Os `.jar`/`.jad` avulsos viram cartões `kind: game` na aba Jogos por `j2me.rs` ([`docs/j2me.md`](docs/j2me.md)) |
+| atualização OTA pelo launcher | **implementada** (29/12/2026, `GIOCHI-APP#16`, §6.14): Config › Sistema linha 4 chama `/usr/bin/giochi-update --check --json`/`--baixar`/`--instalar`, confirma no overlay `Overlay::Atualizacao` e grava no log; verificada no PC com script falso, **não medida no X55** ([`docs/usb-e-atualizacao.md`](docs/usb-e-atualizacao.md)) |
 
 O que roda no aparelho é **o launcher** e os apps que ele detecta. Até
 15/11/2026 o catálogo saía vazio por construção e a aba Apps desenhava **oito
@@ -64,7 +65,8 @@ nenhum passo manual.
 | idiomas | [`docs/idiomas.md`](docs/idiomas.md) |
 | emuladores (instalar, cartões/ícones, tutorial para o OS) | §9 e [`docs/tutorial-emuladores.md`](docs/tutorial-emuladores.md) |
 | Home: carrossel de cinco, driver de vídeo e log do launcher (24/12/2026) | §6.13 e [`docs/carrossel-driver-log.md`](docs/carrossel-driver-log.md) |
-| Modo USB no launcher (RNDIS/ECM/Host/Armazenamento/Desligado) e esqueleto de atualização (26/12/2026) | §6.14 e [`docs/usb-e-atualizacao.md`](docs/usb-e-atualizacao.md) |
+| Modo USB no launcher (RNDIS/ECM/Host/Armazenamento/Desligado) e atualização OTA (26/12/2026; OTA em 29/12/2026) | §6.14 e [`docs/usb-e-atualizacao.md`](docs/usb-e-atualizacao.md) |
+| Java ME (J2ME): `.jar`/`.jad` na loja e na aba Jogos (29/12/2026) | §9 e [`docs/j2me.md`](docs/j2me.md) |
 
 ## 1.0 O Giochi é um sistema de **console portátil** — regra do dono, 01/12/2026
 
@@ -351,7 +353,7 @@ node tests/run-all.mjs                      # 307 testes JS (lista vem de readdi
 bash scripts/testar-apps-pc.sh              # 231 testes Python (forge + store + painel)
 
 bash scripts/compilar-launcher.sh           # build x86-64, resolve o SDL2
-bash scripts/compilar-launcher.sh --testes  # 460 testes
+bash scripts/compilar-launcher.sh --testes  # 485 testes
 node scripts/verificar-vazamento.mjs        # RSS kB/quadro com star-dust (pega vazamento)
 bash scripts/compilar-loja.sh --testes      # 147 testes
 bash scripts/compilar-musica.sh --testes    # 197 testes (142 núcleo + 55 binário)
@@ -391,6 +393,10 @@ GIOCHI_PORTS=/tmp/p/ports GIOCHI_APPS=/tmp/p/apps \
 GIOCHI_RETROARCH_DIR=/tmp/e/retroarch GIOCHI_PSP_DIR=/tmp/e/ppsspp \
   GIOCHI_APPS=/tmp/e/apps \
   ./app/device/launcher/target/debug/giochi-launcher --sincronizar-emuladores
+# j2me: .jar/.jad em /user/games → cartões kind game (§9, docs/j2me.md)
+GIOCHI_J2ME_DIRS=/tmp/j/games GIOCHI_J2ME_CARDS=/tmp/j/games \
+  GIOCHI_RETROARCH_DIR=/tmp/j/retroarch \
+  ./app/device/launcher/target/debug/giochi-launcher --sincronizar-j2me
 
 # pedido para outro repo: corpo pronto → URL do `issues/new` (§1.1)
 node scripts/abrir-issue.mjs --lista
@@ -463,7 +469,7 @@ no Buildroot e o KMSDRM dispensa compositor.
 | 6.11 | ports do PortMaster | [`docs/portmaster.md`](docs/portmaster.md) |
 | 6.12 | backend de desenho × GPU desta imagem | este arquivo (§6.12) |
 | 6.13 | Home, carrossel, driver de vídeo e log | [`docs/carrossel-driver-log.md`](docs/carrossel-driver-log.md) |
-| 6.14 | modo USB e esqueleto de atualização | [`docs/usb-e-atualizacao.md`](docs/usb-e-atualizacao.md) |
+| 6.14 | modo USB e atualização OTA | [`docs/usb-e-atualizacao.md`](docs/usb-e-atualizacao.md) |
 
 ### 6.1 Rotação — a orientação é fato do sistema
 
@@ -1234,7 +1240,7 @@ e uma imagem compilada com `GIOCHI_WITH_LIBMALI=1` em hardware (o
 GIOCHI-SYSTEM ainda não mediu esse modo; os testes de `gpu.rs` cobrem marcador,
 `S16mali start` e detecção).
 
-### 6.14 Modo USB em Config › Sistema e esqueleto de atualização — 26/12/2026
+### 6.14 Modo USB em Config › Sistema e atualização OTA — 29/12/2026
 
 > Detalhe, tabela de comandos e verificação: [`docs/usb-e-atualizacao.md`](docs/usb-e-atualizacao.md).
 
@@ -1259,25 +1265,32 @@ enquanto `/user` está com o PC, e na saída roda `--ms-stop`, `/etc/init.d/S20u
 e `log::retomar_arquivo` depois de conferir `/proc/mounts`. O `--ms-stop` já
 restaura o RNDIS; se o sysfs confirmar, não reconstrói o gadget.
 
-**Atualização pelo launcher: só esqueleto, desativado por comentário.**
-`ui-sdl/src/atualizacao.rs` (compartilhado com o Star Dust por `#[path]`) guarda
-o desenho futuro em comentário; a linha 4 de `system`, o ramo de navegação e o
-de confirmação estão comentados em `views/telas.rs`, `reduce/navegacao.rs` e
-`reduce/confirmar.rs`. `settings_rows("system")` continua **4**, e as chaves
-`SetUpdate`/`SetUpdateNotImplemented` **não existem** em `Chave`/tabela de
-propósito (toda chave precisa das dez traduções). Nada baixa nem aplica
-atualização hoje.
+**Atualização pelo launcher (OTA): implementada em 29/12/2026.** O Giochi
+System tem `/usr/bin/giochi-update` desde 27/12/2026 (`--auto` verifica e baixa
+no boot/rede, `--instalar` só com confirmação). O launcher ganhou a linha 4 de
+`system` (`Atualização do sistema`; `settings_rows("system") = 5`), que mostra o
+que o aplicador respondeu, e o overlay `Overlay::Atualizacao`: `A` pede
+`--check --json`, roda `--baixar` se houver versão nova não baixada e chama
+`/usr/bin/giochi-update --instalar` só depois da confirmação (caminho absoluto,
+thread própria em `ui-sdl/src/atualizacao.rs` — compartilhado com o Star Dust
+por `#[path]`); `B` cancela, exceto em `Aplicando`. 16 chaves novas nas dez
+colunas (`SetUpdate`, `Update*`, `ToastUpdate*`). Imagem sem o aplicador (PC,
+imagem antiga) mostra *Indisponível nesta imagem*. O launcher não baixa nem
+grava imagem por conta própria: hash, MBR e `/user` são do `giochi-update`.
 
-**Verificado:** 460 testes Rust do launcher (254 ui-sdl + 206 core), 249 do Star
-Dust, clippy `-D warnings` e `--no-default-features` nos dois, `verificar-telas`
-15 telas × 3 tamanhos, `verificar-capas`, `verificar-star-dust`, e troca de modo
-no PC com `GIOCHI_USB_BIN_DIR` (sucesso e rollback com script falso). **Medido no
-X55 em 26/12/2026** (`main-d78628bf`): binários arm64 instalados com sha256
-conferido, `aparelho.sh verificar` = 99,9 % e 0 falha de GPU, log do launcher
-com `usb: modo ativo rndis`. **Não medido no X55:** a troca real de modo pelo
-cabo (ECM/Desligado/Armazenamento derrubam o `usb0` que carrega o SSH; Host é
+**Verificado (29/12/2026):** 485 testes Rust do launcher (270 ui-sdl + 215 core),
+265 do Star Dust, clippy `-D warnings` e `--no-default-features` nos dois,
+`verificar-telas` 16 telas × 3 tamanhos (inclui `atualizacao`), `verificar-capas`,
+`verificar-star-dust`, e OTA no PC com script falso (`GIOCHI_UPDATE_BIN`:
+`--status`, `--check` + `--baixar`, `--instalar` ok/erro), além da troca de modo
+USB com `GIOCHI_USB_BIN_DIR`. **Medido no X55 em 26/12/2026**
+(`main-d78628bf`): binários arm64 instalados com sha256 conferido,
+`aparelho.sh verificar` = 99,9 % e 0 falha de GPU, log do launcher com
+`usb: modo ativo rndis`. **Não medido no X55:** a troca real de modo pelo cabo
+(ECM/Desligado/Armazenamento derrubam o `usb0` que carrega o SSH; Host é
 recusado antes do script) — fazer o primeiro teste de Armazenamento com o
-console na mão.
+console na mão — e o `giochi-update --check/--instalar` chamado pelo launcher
+(`GIOCHI-APP#16`).
 
 ## 7. Apps sobre a engine: Star Dust e Música
 
@@ -1393,16 +1406,16 @@ navegação leem dela.
 
 O Giochi System suporta RetroArch (`giochi-retro`), PPSSPP (`giochi-psp`) e
 cores libretro (`giochi-ds`, `giochi-dc`, `giochi-scummvm`, `giochi-ps2`,
-`giochi-3ds` e o Core Downloader). Todos são de terceiros
+`giochi-3ds`, `giochi-j2me` e o Core Downloader). Todos são de terceiros
 (GPL/MPL) e por isso moram em `/user`, não na imagem assinada. O que faltava era
 a **loja baixar e entregar**:
 
 | Peça | Onde | O que faz |
 | --- | --- | --- |
-| catálogo | `app/pc/store/src/giochi_store/emuladores.json` (viaja no `.pyz`) | 11 itens: `retroarch` (r5), `ppsspp`, `n64`, `nds`, `nes`, `gba`, `megadrive`, `dc`, `scummvm`, `ps2`, `3ds`; cada um com URL https, sha256, tamanho, marcador e ferramenta do console |
+| catálogo | `app/pc/store/src/giochi_store/emuladores.json` (viaja no `.pyz`) | 12 itens: `retroarch` (r5), `ppsspp`, `n64`, `nds`, `nes`, `gba`, `megadrive`, `dc`, `scummvm`, `ps2`, `3ds`, `j2me`; cada um com URL https, sha256, tamanho, marcador e ferramenta do console |
 | download/conferência | `giochi_store.emuladores` | `baixar` confere **tamanho e sha256**, grava o `.sha256` ao lado e recusa cache/arquivo local que não bate; `extrair` valida o tar/zip antes de escrever, preserva o bit de execução e exige que o marcador seja **ELF64 aarch64** |
 | CLI | `giochi-store emuladores` | `--listar`, `--id <id> --destino <dir>` (pacote cru), `--id <id> --ponto <dir>` (extrai no layout de `/user`), `--arquivo <local>` (mesma conferência) |
-| aparelho | `scripts/aparelho.sh emuladores` / `emulador <id>` | baixa no PC, envia para `/user/.emuladores` e chama a ferramenta do sistema (`giochi-retro --instalar` / `giochi-psp --instalar`) ou extrai o core em `/user/retroarch/cores`; checa `/user` montado, dependência (`retroarch`), ferramenta do sistema (inclusive o wrapper do `--status`: `giochi-dc`, `giochi-scummvm`, `giochi-ps2`, `giochi-3ds`) e espaço antes |
+| aparelho | `scripts/aparelho.sh emuladores` / `emulador <id>` | baixa no PC, envia para `/user/.emuladores` e chama a ferramenta do sistema (`giochi-retro --instalar` / `giochi-psp --instalar` / `giochi-j2me --instalar`) ou extrai o core em `/user/retroarch/cores`; checa `/user` montado, dependência (`retroarch`), ferramenta do sistema (inclusive o wrapper do `--status`: `giochi-dc`, `giochi-scummvm`, `giochi-ps2`, `giochi-3ds`, `giochi-j2me`) e espaço antes |
 | painel | `GET /api/emuladores`, `POST /api/console/emuladores` | lista o catálogo com o estado lido dos marcadores em `/user` (`None` quando o console não respondeu ≠ ausente) e instala no clique |
 
 Os artefatos estão publicados na release `emuladores-1` do GIOCHI-APP (o
@@ -1416,9 +1429,14 @@ depois `giochi-retro --cores`. PPSSPP é o 2.0.1 r1. Em 22/12/2026 entraram os
 pacotes `flycast-gles-aarch64-r1.tar.gz` (Dreamcast, core GLES3 próprio),
 `scummvm_libretro.so.zip`, `pcsx2_libretro.so.zip` e
 `azahar-aarch64-r1.tar.gz` (3DS em software), com os hashes que o GIOCHI-SYSTEM
-mediu. Os cores vêm de snapshots do buildbot com sha256 fixo; Vita3K e Cemu
-ficaram bloqueados por limite gráfico medido (ver
-`GIOCHI-SYSTEM/docs/emuladores.md`).
+mediu. Em 29/12/2026 entrou o `freej2me-aarch64-r1.tar.gz` (45 664 988 B,
+sha256 `eafc6044…`, core FreeJ2ME + `freej2me-lr.jar` + Temurin JRE 17 aarch64):
+o pacote é construído pelo GIOCHI-SYSTEM (`scripts/j2me-build.sh`, determinístico)
+e publicado na release `emuladores-1`; `giochi_store.emuladores` aceita
+`giochi-j2me` em `INSTALADORES`/`FERRAMENTAS`, e `aparelho.sh emulador j2me`
+exige `retroarch` e chama `giochi-j2me --instalar`. Os cores vêm de snapshots do
+buildbot com sha256 fixo; Vita3K e Cemu ficaram bloqueados por limite gráfico
+medido (ver `GIOCHI-SYSTEM/docs/emuladores.md`).
 
 Medido no X55 em 20/12/2026: `aparelho.sh emulador retroarch`, `ppsspp`, `n64`,
 `nds`, `gba` instalaram baixando da release (hash conferido), e
@@ -1466,6 +1484,23 @@ foram executados no aparelho (8 s, 6 descritores de `/dev/dri`, `gl_sdl` e
 `InternalScreenRotation = 2`). Em 22/12/2026 os quatro cartões novos foram
 acrescentados e `verificar-capas.mjs` passou com **11 cartões** com capa na aba
 Apps (PC); a captura no X55 desses cartões novos não foi refeita.
+
+### Jogos Java ME (`.jar`/`.jad`) na aba Jogos — 29/12/2026
+
+O Giochi System suporta Java ME pelo `giochi-j2me` (`GIOCHI-SYSTEM/docs/j2me.md`):
+os jogos são **arquivos avulsos** em `/user/games`, `/user/roms/j2me` e
+`/user/j2me`, e o launcher detecta pastas com `metadata.json`. O
+`ui-sdl/src/j2me.rs` (compartilhado com o Star Dust por `#[path]`) varre os
+`.jar`/`.jad` (pulando o `.jad` que tem `.jar` de mesmo nome, como o
+`giochi-j2me --jogos`), cria `/user/games/j2me-<nome>/` com `metadata.json`
+(`kind: game`, `category: J2ME`), script `bin/<slug>` (`exec
+/usr/bin/giochi-j2me --rodar '<caminho>' "$@"`) e marca `.giochi-j2me`, e poda
+quando o arquivo some. Só cria/mantém quando
+`/user/retroarch/cores/freej2me_libretro.so` existe. As três raízes entram em
+`catalogo::raizes_para_assinatura` (revisão de 2 s) e `--sincronizar-j2me`
+roda o mesmo sem abrir a interface. Coberto por testes em PC; **não medido no
+X55** (`docs/j2me.md` §3).
+
 O tutorial pronto para a página de ajuda do Giochi OS está em
 [`docs/tutorial-emuladores.md`](docs/tutorial-emuladores.md) (Markdown compatível
 com `scripts/lib/markdown.mjs` do OS).
@@ -1508,7 +1543,10 @@ Quem decide entre `cage` + Xwayland e KMSDRM é o `giochi-elf-needs` do
 aparelho, pelo `DT_NEEDED`; o empacotador só vê se há um ELF a embrulhar (não lê
 `DT_NEEDED`). A regra vale nos dois empacotadores (`scripts/empacotar.mjs` via
 `scripts/lib/compat.mjs`, e `giochi-forge`/`painel` em `package.py`) e no
-invólucro do importador do itch.io. Detalhe e o que **não** foi medido:
+invólucro do importador do itch.io. A equipe do Giochi System ligou
+`GIOCHI_WITH_COMPAT=1` no CI dos handhelds em 29/12/2026 (build completo com
+`cage` + Xwayland + GLX + libs X11); falta medir um jogo sob o `cage` no
+aparelho. Detalhe e o que **não** foi medido:
 [`docs/pacote.md`](docs/pacote.md) e [`docs/godot.md`](docs/godot.md).
 
 Completo: [`docs/historico/pc-e-pacote.md`](docs/historico/pc-e-pacote.md),
@@ -1830,7 +1868,7 @@ armadilha aqui; o caso completo em
 | lista de ports do PortMaster desce **pelo aparelho** | **medido** em 03/12/2026 no X55 (`main-6f77ed5`, imagem limpa): cache zerado à mão (`data: {}`, `last_checked: null`), Wi-Fi em `Kill.exe` e relógio acertado → o próprio PortMaster baixou e gravou `last_checked: 2026-12-03T18:05:17`, `version: 2`, **1526 ports**. Antes disso o mesmo aparelho dizia `No internet connection found, running in offline mode` |
 | `ntpd -q` só acerta com `-n` | **medido** no X55: sem `-n`, `ntpd -q -p pool.ntp.org` sai com 0 e o relógio continua em 2017; 15 s depois está em 2026 (o filho daemonizado). Com `-n`, imprime `setting time to 2026-12-03 18:05:51 (offset +294396949.497002s)` e sai já certo |
 | o `opengles2` falhava a GPU em todo quadro, e foi corrigido | **medido** no X55 em 13/12/2026, antes e depois. Antes (`main-71fa755b`): `panfrost: TRANSLATION_FAULT_1` a cada 2 quadros apresentados, com 30 linhas de SDL puro como cliente; `SDL_VIDEO_KMSDRM_ROTATE=0` → 0, `270`/padrão → +20, `software` → 0, `sdl2` 0.37 e 0.38 idênticos. Depois: os mesmos 40 quadros → **0**, e o launcher com 40 teclas em 2D e em 3D → **0** (antes +10 cada). O log deixou de imprimir `FBO de rotacao ativo`. §6.12, `GIOCHI-SYSTEM#24` |
-| o wrapper `giochi-compat` rodou no launcher | **medido** no X55 em 27/12/2026 (imagem `main-d78628bf`, sem o fragmento compat): pacote com `bin/iniciar.sh` (0755) instalado por `instalar-pacote` e lançado pelo launcher — o log mostra `iniciando … (/user/apps/<slug>/bin/iniciar.sh)` e o filho já é o binário (`exec`); ELF SDL2 → exec direto (o `musica` desenhou 1280×720, 0 falhas de GPU); `satryn.arm64` (X11) → `giochi-compat` sai 2 com `esta imagem NAO tem o compositor Wayland (cage)` e a linha `GIOCHI_WITH_COMPAT=1`, em vez de `cannot open display`. **Não medido**: imagem com o fragmento e o jogo sob o cage (`docs/pacote.md`) |
+| o wrapper `giochi-compat` rodou no launcher | **medido** no X55 em 27/12/2026 (imagem `main-d78628bf`, sem o fragmento compat): pacote com `bin/iniciar.sh` (0755) instalado por `instalar-pacote` e lançado pelo launcher — o log mostra `iniciando … (/user/apps/<slug>/bin/iniciar.sh)` e o filho já é o binário (`exec`); ELF SDL2 → exec direto (o `musica` desenhou 1280×720, 0 falhas de GPU); `satryn.arm64` (X11) → `giochi-compat` sai 2 com `esta imagem NAO tem o compositor Wayland (cage)` e a linha `GIOCHI_WITH_COMPAT=1`, em vez de `cannot open display`. **Não medido**: um jogo sob o cage — o System ligou `GIOCHI_WITH_COMPAT=1` no CI dos handhelds em 29/12/2026 (`docs/pacote.md`) |
 
 | o launcher não vaza memória por quadro desenhado | **medido** no X55 em 27/12/2026 (imagem `main-d78628bf`, tema `star-dust`, `opengles2`): sem a correção `maps`/RSS cresciam linear (~480 mappings e ~1,6 MB por 6 s), `max_map_count` estourado em ~150 s e 106 quedas `139` no `init.log`; com `unsafe { texture.destroy() }` em `draw.rs::text` o launcher supervisionado ficou **225 s com o mesmo PID**, `maps` 141–160 e RSS 30,4–30,5 MB (0 quedas novas), `aparelho.sh verificar` = **99,9 %** e 0 falhas de GPU. No PC (`dummy`/software, 640x480): sem `destroy` RSS 21,2 → 41,4 MB em 12 s (~70 kB/quadro), com ele 20,9 → 21,2 MB (~0,3 kB/quadro); `scripts/verificar-vazamento.mjs` reprova o negativo e passa o positivo (§13) |
 
@@ -1911,7 +1949,8 @@ raiz, então o registro não viaja para a imagem (conferido com a função deles
 | --- | --- |
 | app `image` que não seja shell | **existe**: `musica` (§7) |
 | modo USB em Config › Sistema (RNDIS/ECM/Host/Armazenamento/Desligado) | **feito** (26/12/2026): `ModoUsb` no núcleo, `usb.rs` chamando `giochi-usb`/`giochi-usbnet`, preferência em `/user/.config/giochi/usb_mode`, rollback e toasts; `Armazenamento` não persiste e pausa o log antes de desmontar `/user` (§6.14). **Falta medir no X55** a troca real pelo cabo (ECM/off/armazenamento derrubam o SSH) — Host é recusado ali antes do script (sem `usb-role-switch`) |
-| atualização pelo launcher | **esqueleto comentado** (26/12/2026): `ui-sdl/src/atualizacao.rs` e comentários em `views/telas.rs`, `reduce/navegacao.rs`, `reduce/confirmar.rs`; linha 4 de `system` ainda desligada e sem chaves de idioma. **Não implementada** (§6.14) |
+| atualização pelo launcher (OTA, `GIOCHI-APP#16`) | **implementada** (29/12/2026): linha 4 de `system` + `Overlay::Atualizacao`, `ui-sdl/src/atualizacao.rs` (worker `--status`/`--check`/`--baixar`/`--instalar` por `/usr/bin/giochi-update`), 16 chaves de idioma, `--tela atualizacao`; verificada no PC com script falso (`tests` Rust), **não medida no X55** (§6.14, [`docs/usb-e-atualizacao.md`](docs/usb-e-atualizacao.md)) |
+| **J2ME (`GIOCHI-APP`, `.jar`/`.jad`)** | **feito** (29/12/2026): item `j2me` no `emuladores.json` (FreeJ2ME + jar + JRE 17; pacote publicado na release `emuladores-1`, sha256 `eafc6044…`), `giochi-j2me` em `INSTALADORES`/`FERRAMENTAS` do store, e cartões `kind: game` por `ui-sdl/src/j2me.rs` para `.jar`/`.jad` em `/user/games`, `/user/roms/j2me`, `/user/j2me` ([`docs/j2me.md`](docs/j2me.md)). **Falta medir no X55** a instalação e o jogo abrindo pelo launcher |
 | libmali experimental em Config › Sistema | **feito no launcher** (26/12/2026): `DriverVideo::LibMali` (`libmali`), `gpu.rs` detecta marcador/imagem, garante `mali_kbase` via `S16mali start` no boot e recusa com toast o driver que a imagem não tem (§6.13). **Falta medir em hardware**: nenhuma imagem compilada com `GIOCHI_WITH_LIBMALI=1` foi construída/bootada (o próprio GIOCHI-SYSTEM registra que nada foi medido nesse modo); o X55 atual é panfrost |
 | ports do PortMaster na aba Apps | **feito** (26/11/2026) — cartão por port, lançado por `giochi-ports` (§6.11) |
 | a GUI do PortMaster na aba Apps | **feito** (26/11/2026) — cartão `portmaster`, com crédito no título/metadata/script, aberto por `giochi-ports --liberar-drm` (§6.11) |
@@ -1923,7 +1962,7 @@ raiz, então o registro não viaja para a imagem (conferido com a função deles
 | **interface do PC** (catálogo, ficha, enviar) | **feita** (01/12/2026) no `app/pc/painel`: `POST /api/enviar` com SSH (instala) e cartão (copia e avisa), `GET /api/ficha` com manifesto e membros. Copiar não é instalar — a tela diz qual modo instala |
 | **itch.io como fonte** | **feito** (01/12/2026): `giochi_store.itch` lê `/my-games` e `/games/:id/uploads`, filtra `linux+arm64`; `itch_importar` converte o zip em `.giochi` **sem `.sig`** (terceiro não leva a chave da Giochi) |
 | **selo** do conteúdo importado | **decidido**: sem `.sig` → `sideload` no catálogo, com `procedencia: itch.io` na ficha. Uma terceira origem `importado` fica para quando houver chave do PC |
-| compat X11/Wayland no `.giochi` (`GIOCHI-APP#15`) | **feito no app** (26/12/2026): pacote `aarch64` com `entrypoint` ELF ganha `bin/iniciar.sh` (0755) chamando `/usr/bin/giochi-compat`, no empacotador Node (`scripts/lib/compat.mjs`), no `giochi-forge` e no invólucro do itch.io; `metadata.schema.json` e launcher sem mudança (§10, `docs/pacote.md`). **Medido no X55 em 27/12/2026** (imagem `main-d78628bf`, *sem* o fragmento compat): `--check` no `satryn.arm64` real dá `visual=1 — X11 (libX11.so.6 libGL.so.1)`; `giochi-compat` sai 2 com a linha de reconstrução; pacote `compat-teste` (ELF SDL2) passou pelo launcher → `bin/iniciar.sh` → `giochi-compat` → exec direto → `musica` desenhou 1280×720, 0 falhas de GPU; pacote `satryn-compat` passou pelo launcher e recebeu a mensagem certa. **Falta**: imagem com `GIOCHI_WITH_COMPAT=1` (cage + Xwayland + GLX) e um jogo rodando sob o cage |
+| compat X11/Wayland no `.giochi` (`GIOCHI-APP#15`) | **feito no app** (26/12/2026): pacote `aarch64` com `entrypoint` ELF ganha `bin/iniciar.sh` (0755) chamando `/usr/bin/giochi-compat`, no empacotador Node (`scripts/lib/compat.mjs`), no `giochi-forge` e no invólucro do itch.io; `metadata.schema.json` e launcher sem mudança (§10, `docs/pacote.md`). **Medido no X55 em 27/12/2026** (imagem `main-d78628bf`, *sem* o fragmento compat): `--check` no `satryn.arm64` real dá `visual=1 — X11 (libX11.so.6 libGL.so.1)`; `giochi-compat` sai 2 com a linha de reconstrução; pacote `compat-teste` (ELF SDL2) passou pelo launcher → `bin/iniciar.sh` → `giochi-compat` → exec direto → `musica` desenhou 1280×720, 0 falhas de GPU; pacote `satryn-compat` passou pelo launcher e recebeu a mensagem certa. **Falta**: um jogo rodando sob o cage — o System ligou `GIOCHI_WITH_COMPAT=1` no CI dos handhelds em 29/12/2026 (build ainda em andamento) |
 | partição de dados (`/user` = p3 `GIOCHI_USER`) | **feita no Giochi System** (`S20userdata`, commit `43e52a5`) — a imagem medida em 27/11/2026 ainda é anterior; o app não monta `/user` e o diagnóstico diz qual dos dois mundos está no cartão (`docs/cartao-sd.md`). O defeito de a p3 ter 115 GiB e o filesystem 702 MiB foi **corrigido** na imagem `main-64b7d0d6` (pedido 7 do §17) |
 | migrar jogos de `/user/apps` para `/user/games` | **manual** — feito no R35S em 15/11/2026; um `scripts/migrar-raizes.sh` evitaria repetir |
 | barra de progresso no app de música | **não existe** — o `SDL_mixer` não informa a posição; a barra mostraria número inventado |

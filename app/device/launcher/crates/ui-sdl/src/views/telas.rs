@@ -817,15 +817,12 @@ pub(crate) fn linhas_da_categoria(category: &str, state: &State) -> Vec<(String,
                 t(state, Chave::SetUsbMode).into(),
                 state.settings.modo_usb.label(state.settings.idioma).into(),
             ),
-            // ATUALIZAÇÃO PELO LAUNCHER — esqueleto desativado de propósito.
-            // A linha ainda não existe na tela; quando o mecanismo de download
-            // e assinatura for implementado, ela entra aqui e o número de
-            // linhas de "system" em `core::state::settings_rows` sobe para 5:
-            //
-            // (
-            //     t(state, Chave::SetUpdate).into(),
-            //     t(state, Chave::SetUpdateNotImplemented).into(),
-            // ),
+            // Atualização do sistema (OTA): o valor é o que o `giochi-update`
+            // respondeu (`--status`/`--check`), nunca um estado inventado aqui.
+            (
+                t(state, Chave::SetUpdate).into(),
+                state.atualizacao.resumo(state.settings.idioma),
+            ),
         ],
         _ => Vec::new(),
     }

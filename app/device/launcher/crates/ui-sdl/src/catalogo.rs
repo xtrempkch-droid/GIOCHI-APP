@@ -514,6 +514,7 @@ fn raizes_para_assinatura() -> Vec<String> {
     let mut lista = raizes();
     let mut extras = vec![crate::portmaster::raiz_ports().to_string_lossy().into_owned()];
     extras.extend(crate::emuladores::raizes_de_origem());
+    extras.extend(crate::j2me::raizes_de_observacao());
     for caminho in extras {
         if !lista.contains(&caminho) {
             lista.push(caminho);

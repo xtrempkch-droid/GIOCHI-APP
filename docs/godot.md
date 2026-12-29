@@ -125,8 +125,14 @@ a linha de reconstrução. Um ELF SDL2 empacotado com `bin/iniciar.sh` foi
 lançado pelo launcher, caiu no `exec` direto e desenhou (0 falhas de GPU).
 Passo a passo em [pacote.md](pacote.md), seção *Compat X11/Wayland*.
 
-**Não medido**: ainda não houve build completo com `GIOCHI_WITH_COMPAT=1` nem
-um jogo rodando sob o cage/Xwayland — o que está provado é o lado do app.
+**Atualização de 29/12/2026:** a equipe do Giochi System ligou
+`GIOCHI_WITH_COMPAT=1` no CI dos handhelds (além dos testes de fragmento, o
+build completo passou a incluir cage + Xwayland + GLX + libs X11); o CI daquela
+rodada ainda estava compilando quando este documento foi escrito.
+
+**Não medido**: um jogo rodando de verdade sob o cage/Xwayland num aparelho —
+o que está provado é o lado do app (empacotar, instalar, o launcher executar
+`bin/iniciar.sh` e o `giochi-compat` decidir pelo `DT_NEEDED`).
 
 ## O que isso significa para o `forge`
 

@@ -58,6 +58,7 @@ mod gpu;
 mod historico;
 mod icons;
 mod input_evdev;
+mod j2me;
 mod log;
 mod portmaster;
 mod power;
@@ -292,6 +293,10 @@ fn main() -> Result<(), String> {
         return Ok(());
     }
 
+    if avulsos::sincronizar_j2me(&args)? {
+        return Ok(());
+    }
+
 
     let sdl = sdl2::init()?;
     let video = sdl.video()?;
@@ -400,6 +405,21 @@ fn main() -> Result<(), String> {
         }
         for aviso in &relatorio.avisos {
             crate::log::registrar!("emuladores: {aviso}");
+        }
+    }
+
+    // ── jogos Java ME (.jar / .jad) em /user/games ──────────
+    //
+    // O `giochi-j2me --jogos` lê arquivos avulsos; o launcher lista pastas com
+    // `metadata.json`. Esta ponte materializa um cartão `kind: game` por
+    // arquivo — e só quando o core FreeJ2ME está instalado em `/user/retroarch`.
+    {
+        let relatorio = j2me::sincronizar_padrao();
+        if let Some(linha) = relatorio.resumo() {
+            crate::log::registrar!("{linha}");
+        }
+        for aviso in &relatorio.avisos {
+            crate::log::registrar!("j2me: {aviso}");
         }
     }
 

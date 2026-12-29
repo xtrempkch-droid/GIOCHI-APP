@@ -237,6 +237,26 @@ pub enum Cmd {
     TrocarIdioma(crate::idioma::Idioma),
     IdiomaEscolhido(crate::idioma::Idioma),
     TrocarTema(crate::tema::Tema),
+
+    // ── atualização do sistema (OTA) ─────────────────────────
+    //
+    // O núcleo decide e mostra; quem executa `/usr/bin/giochi-update` é o
+    // `ui-sdl` (thread própria, como o Wi-Fi). Estes comandos trazem o
+    // resultado de volta ao estado.
+    /// Resultado de `--status`, `--check` ou `--baixar`.
+    ///
+    /// `abrir` = o usuário pediu a verificação (A na linha 4): só então a
+    /// confirmação é empilhada. A leitura inicial (`--status`) preenche a linha
+    /// sem abrir tela nenhuma.
+    AtualizacaoEstado {
+        estado: crate::state::Atualizacao,
+        abrir: bool,
+    },
+    /// Fase intermediária publicada pelo worker (ex.: `Baixando`).
+    AtualizacaoFase(Option<crate::state::FaseAtualizacao>),
+    /// Resultado de `--instalar`: `Ok` = imagem gravada e reiniciando; `Err` =
+    /// mensagem do aplicador, mostrada no toast.
+    AtualizacaoInstalada(Result<String, String>),
 }
 
 impl Cmd {
@@ -331,7 +351,10 @@ impl Cmd {
             | Cmd::BootDone
             | Cmd::HideToast
             | Cmd::Wake
-            | Cmd::Reboot => false,
+            | Cmd::Reboot
+            | Cmd::AtualizacaoEstado { .. }
+            | Cmd::AtualizacaoFase(_)
+            | Cmd::AtualizacaoInstalada(_) => false,
         }
     }
 }

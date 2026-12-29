@@ -745,7 +745,7 @@ class TestCatalogoEmuladores(unittest.TestCase):
         ids = {i["id"] for i in itens}
         for esperado in (
             "retroarch", "ppsspp", "n64", "nds", "nes", "gba", "megadrive",
-            "dc", "scummvm", "ps2", "3ds",
+            "dc", "scummvm", "ps2", "3ds", "j2me",
         ):
             self.assertIn(esperado, ids)
         for item in itens:
@@ -786,6 +786,7 @@ class TestCatalogoEmuladores(unittest.TestCase):
             ("scummvm", "giochi-scummvm"),
             ("ps2", "giochi-ps2"),
             ("3ds", "giochi-3ds"),
+            ("j2me", "giochi-j2me"),
         ):
             self.assertEqual(
                 emuladores.resolver(itens, ident)["status"],
@@ -794,7 +795,7 @@ class TestCatalogoEmuladores(unittest.TestCase):
             )
 
     def test_wrappers_novos_sao_aceitos_e_wrapper_desconhecido_e_recusado(self):
-        for ferramenta in ("giochi-dc", "giochi-scummvm", "giochi-ps2", "giochi-3ds"):
+        for ferramenta in ("giochi-dc", "giochi-scummvm", "giochi-ps2", "giochi-3ds", "giochi-j2me"):
             item = emuladores.validar_item(
                 _item_emulador("r.tar.gz", b"x", status=f"{ferramenta} --status")
             )
