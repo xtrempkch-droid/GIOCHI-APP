@@ -209,7 +209,8 @@ jobs:
           echo "--demo: catalogo de demonstracao, como pedido"
 
       # O `--dump-frame` não precisa de tela; a pergunta é "cabe e aproveita o
-      # painel" em 640x480, 800x600 e 1280x720, não "desenhou algo". A lista de
+      # painel" em 640x480, 800x600, 1280x720 e 1920x1080 (Full HD), não
+      # "desenhou algo". A lista de
       # telas vem do próprio `--tela` (12 telas); uma tela nova que não entre
       # nela deixa o teste cego — e é o que o script documenta.
       - name: Telas em múltiplas resoluções

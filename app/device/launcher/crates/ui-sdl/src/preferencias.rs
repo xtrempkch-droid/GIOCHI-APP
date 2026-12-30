@@ -29,9 +29,24 @@
 //! Um corte de energia no meio da escrita deixaria o arquivo truncado — e um
 //! arquivo truncado não é "sem preferência", é uma preferência que não parseia.
 //! Grava no `.tmp` e move: o `rename` no mesmo sistema de arquivos é atômico.
+//!
+//! ## `/user/config/launcher.json` (GIOCHI-APP#10)
+//!
+//! A configuração consolidada mora em `/user/config/launcher.json` — a pasta
+//! que o Giochi System passou a criar em 03/12/2026. Os arquivos de
+//! `/user/.config/giochi/` **continuam sendo gravados**: o `giochi-init` lê
+//! `brightness` no boot, e as ferramentas desta árvore leem os outros. A
+//! primeira abertura depois da atualização **migra** o que estava neles para o
+//! JSON; depois disso a leitura prefere o JSON (que é atualizado a cada
+//! escolha) e o arquivo legado é espelho de compatibilidade.
+//!
+//! Um JSON truncado por queda de energia é tratado como "sem perfil": cada
+//! campo cai no arquivo legado, e o aviso diz o que aconteceu.
 
 use std::fs;
 use std::path::{Path, PathBuf};
+
+use serde_json::{json, Map, Value};
 
 use giochi_launcher_core::idioma::Idioma;
 use giochi_launcher_core::state::{CarrosselHome, DriverVideo, ModoUsb};
@@ -57,6 +72,8 @@ pub const ARQUIVO_DRIVER: &str = "/user/.config/giochi/video_driver";
 /// O `mass-storage` não é gravado aqui: desmonta `/user` e não é reaplicado no
 /// boot. Ver `usb.rs`.
 pub const ARQUIVO_USB_MODE: &str = "/user/.config/giochi/usb_mode";
+/// Configuração consolidada (GIOCHI-APP#10): `/user/config/launcher.json`.
+pub const ARQUIVO_PERFIL: &str = "/user/config/launcher.json";
 /// Sobrepõe o arquivo do backend — diagnóstico, não escolha.
 pub const VAR_BACKEND: &str = "GIOCHI_RENDER";
 /// Sobrepõe o arquivo — diagnóstico, não escolha do usuário.
@@ -90,6 +107,87 @@ fn gravar(caminho: &str, valor: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// No PC (e no CI) `/user` não existe: gravar o perfil ali falharia a cada
+/// abertura. O caminho dos testes é temporário e não passa por esta guarda.
+fn sem_user(caminho: &Path) -> bool {
+    caminho == Path::new(ARQUIVO_PERFIL) && !Path::new("/user").is_dir()
+}
+
+/// Lê o objeto do `launcher.json`.
+///
+/// `None` = arquivo ausente (cai tudo nos legados). `Some(mapa)` = existe e
+/// parseou; corrompido devolve `Some(vazio)` **com aviso**, porque um arquivo
+/// que existe e não parseia não é "sem preferência": é preferência perdida, e
+/// o log precisa dizer isso.
+fn ler_perfil_de(caminho: &Path) -> Option<Map<String, Value>> {
+    let texto = fs::read_to_string(caminho).ok()?;
+    match serde_json::from_str::<Value>(&texto) {
+        Ok(Value::Object(mapa)) => Some(mapa),
+        Ok(_) => {
+            crate::log::registrar!(
+                "aviso: {} não é um objeto JSON; usando os arquivos de /user/.config/giochi",
+                caminho.display()
+            );
+            Some(Map::new())
+        }
+        Err(e) => {
+            crate::log::registrar!(
+                "aviso: {} não parseia ({e}); usando os arquivos de /user/.config/giochi",
+                caminho.display()
+            );
+            Some(Map::new())
+        }
+    }
+}
+
+fn perfil_str_em(caminho: &Path, chave: &str) -> Option<String> {
+    let mapa = ler_perfil_de(caminho)?;
+    let s = mapa.get(chave)?.as_str()?.trim();
+    (!s.is_empty()).then(|| s.to_string())
+}
+
+fn perfil_num_em(caminho: &Path, chave: &str) -> Option<u64> {
+    ler_perfil_de(caminho)?.get(chave)?.as_u64()
+}
+
+fn gravar_perfil_em(caminho: &Path, mapa: &Map<String, Value>) -> Result<(), String> {
+    let destino = caminho;
+    if let Some(dir) = destino.parent() {
+        fs::create_dir_all(dir).map_err(|e| format!("criar {}: {e}", dir.display()))?;
+    }
+    let mut tmp: PathBuf = destino.to_path_buf();
+    tmp.set_extension("tmp");
+    let texto = serde_json::to_string_pretty(&Value::Object(mapa.clone()))
+        .map_err(|e| format!("serializar perfil: {e}"))?;
+    fs::write(&tmp, format!("{texto}\n")).map_err(|e| format!("gravar {}: {e}", tmp.display()))?;
+    fs::rename(&tmp, destino).map_err(|e| format!("mover para {}: {e}", destino.display()))?;
+    Ok(())
+}
+
+fn atualizar_campo_em(caminho: &Path, chave: &str, valor: Value) -> Result<(), String> {
+    if sem_user(caminho) {
+        return Ok(());
+    }
+    let mut mapa = ler_perfil_de(caminho).unwrap_or_default();
+    mapa.entry("versao".to_string()).or_insert_with(|| json!(1));
+    mapa.insert(chave.to_string(), valor);
+    gravar_perfil_em(caminho, &mapa)
+}
+
+/// Atualiza um campo do perfil — melhor esforço: a escolha já foi gravada no
+/// arquivo legado, e falhar aqui não pode virar erro na tela do usuário.
+fn registrar_campo(chave: &str, valor: Value) {
+    if let Err(e) = atualizar_campo_em(Path::new(ARQUIVO_PERFIL), chave, valor) {
+        crate::log::registrar!("aviso: {ARQUIVO_PERFIL}: {e}");
+    }
+}
+
+/// Valor de texto do perfil (vazio e não-texto contam como ausente).
+fn perfil_str(chave: &str) -> Option<String> {
+    perfil_str_em(Path::new(ARQUIVO_PERFIL), chave)
+}
+
+
 /// Idioma efetivo: `GIOCHI_IDIOMA` primeiro, depois o arquivo.
 ///
 /// `None` significa **primeira abertura** — é o que autoriza a tela de
@@ -106,6 +204,14 @@ pub fn carregar_idioma() -> Option<Idioma> {
                 "aviso: {VAR_IDIOMA}={v:?} não é um dos dez idiomas; ignorado \
                  (aceitos: en, zh, hi, es, fr, ar, bn, pt, ru, ur)"
             );
+        }
+    }
+    if let Some(codigo) = perfil_str("idioma") {
+        match Idioma::de_codigo(&codigo) {
+            Some(idioma) => return Some(idioma),
+            None => crate::log::registrar!(
+                "aviso: {ARQUIVO_PERFIL} tem idioma={codigo:?}, que não é um dos dez; caindo no arquivo legado"
+            ),
         }
     }
     let conteudo = ler(ARQUIVO_IDIOMA)?;
@@ -125,11 +231,21 @@ pub fn carregar_idioma() -> Option<Idioma> {
 }
 
 pub fn salvar_idioma(idioma: Idioma) -> Result<(), String> {
-    gravar(ARQUIVO_IDIOMA, idioma.codigo())
+    let r = gravar(ARQUIVO_IDIOMA, idioma.codigo());
+    registrar_campo("idioma", json!(idioma.codigo()));
+    r
 }
 
 /// Tema gravado, se houver um válido.
 pub fn carregar_tema() -> Option<Tema> {
+    if let Some(id) = perfil_str("tema") {
+        match Tema::de_id(&id) {
+            Some(tema) => return Some(tema),
+            None => crate::log::registrar!(
+                "aviso: {ARQUIVO_PERFIL} tem tema={id:?}, que não é um tema; caindo no arquivo legado"
+            ),
+        }
+    }
     let conteudo = ler(ARQUIVO_TEMA)?;
     let codigo = ler_codigo(&conteudo)?;
     let tema = Tema::de_id(codigo);
@@ -140,11 +256,21 @@ pub fn carregar_tema() -> Option<Tema> {
 }
 
 pub fn salvar_tema(tema: Tema) -> Result<(), String> {
-    gravar(ARQUIVO_TEMA, tema.id())
+    let r = gravar(ARQUIVO_TEMA, tema.id());
+    registrar_campo("tema", json!(tema.id()));
+    r
 }
 
 /// Fonte do carrossel da Home gravada; ausente/inválida cai em "recentes".
 pub fn carregar_home_carrossel() -> CarrosselHome {
+    if let Some(id) = perfil_str("carrossel_home") {
+        match CarrosselHome::de_id(&id) {
+            Some(modo) => return modo,
+            None => crate::log::registrar!(
+                "aviso: {ARQUIVO_PERFIL} tem carrossel_home={id:?}; ignorando (segue o arquivo legado)"
+            ),
+        }
+    }
     carregar_home_carrossel_de(Path::new(ARQUIVO_HOME))
 }
 
@@ -165,13 +291,23 @@ fn carregar_home_carrossel_de(caminho: &Path) -> CarrosselHome {
 }
 
 pub fn salvar_home_carrossel(modo: CarrosselHome) -> Result<(), String> {
-    gravar(ARQUIVO_HOME, modo.id())
+    let r = gravar(ARQUIVO_HOME, modo.id());
+    registrar_campo("carrossel_home", json!(modo.id()));
+    r
 }
 
 /// Driver de GPU gravado em Config › Sistema, ou `None` quando ninguém
 /// escolheu ainda (arquivo ausente) — "não escolhido" ≠ "escolhido panfrost":
 /// numa imagem libmali o padrão do build é o libmali.
 pub fn carregar_driver_salvo() -> Option<DriverVideo> {
+    if let Some(id) = perfil_str("driver_video") {
+        if let Some(driver) = DriverVideo::de_id(&id) {
+            return Some(driver);
+        }
+        crate::log::registrar!(
+            "aviso: {ARQUIVO_PERFIL} tem driver_video={id:?}, que não é um driver; caindo no arquivo legado"
+        );
+    }
     carregar_driver_de(Path::new(ARQUIVO_DRIVER))
 }
 
@@ -190,12 +326,22 @@ fn carregar_driver_de(caminho: &Path) -> Option<DriverVideo> {
 }
 
 pub fn salvar_driver(driver: DriverVideo) -> Result<(), String> {
-    gravar(ARQUIVO_DRIVER, driver.id())
+    let r = gravar(ARQUIVO_DRIVER, driver.id());
+    registrar_campo("driver_video", json!(driver.id()));
+    r
 }
 
 /// Modo USB gravado; ausente/inválido devolve `None` (o launcher fica no modo
 /// que o sistema já subiu).
 pub fn carregar_modo_usb() -> Option<ModoUsb> {
+    if let Some(id) = perfil_str("modo_usb") {
+        if let Some(modo) = ModoUsb::de_id(&id) {
+            return Some(modo);
+        }
+        crate::log::registrar!(
+            "aviso: {ARQUIVO_PERFIL} tem modo_usb={id:?}, que não é um modo USB; caindo no arquivo legado"
+        );
+    }
     let conteudo = ler(ARQUIVO_USB_MODE)?;
     match ler_codigo(&conteudo).and_then(ModoUsb::de_id) {
         Some(modo) => Some(modo),
@@ -209,7 +355,120 @@ pub fn carregar_modo_usb() -> Option<ModoUsb> {
 }
 
 pub fn salvar_modo_usb(modo: ModoUsb) -> Result<(), String> {
-    gravar(ARQUIVO_USB_MODE, modo.id())
+    let r = gravar(ARQUIVO_USB_MODE, modo.id());
+    registrar_campo("modo_usb", json!(modo.id()));
+    r
+}
+
+/// Brilho escolhido no `launcher.json` (percentual, 5..=100). `None` = sem
+/// perfil ou campo ausente — quem chama segue com o arquivo legado.
+pub fn brilho_salvo_perfil() -> Option<u8> {
+    brilho_salvo_em(Path::new(ARQUIVO_PERFIL))
+}
+
+fn brilho_salvo_em(caminho: &Path) -> Option<u8> {
+    let pct = u8::try_from(perfil_num_em(caminho, "brilho")?).ok()?;
+    Some(pct.clamp(giochi_launcher_core::state::BRILHO_MIN, 100))
+}
+
+/// Grava o brilho (percentual) no perfil consolidado — espelho do arquivo que
+/// o `backlight` escreve para o `giochi-init`.
+pub fn salvar_brilho(pct: u8) {
+    registrar_campo(
+        "brilho",
+        json!(pct.clamp(giochi_launcher_core::state::BRILHO_MIN, 100)),
+    );
+}
+
+/// Volume escolhido no `launcher.json` (0..=100).
+pub fn volume_salvo_perfil() -> Option<u8> {
+    volume_salvo_em(Path::new(ARQUIVO_PERFIL))
+}
+
+fn volume_salvo_em(caminho: &Path) -> Option<u8> {
+    let pct = u8::try_from(perfil_num_em(caminho, "volume")?).ok()?;
+    Some(pct.min(100))
+}
+
+/// Grava o volume no perfil consolidado — espelho do arquivo legado.
+pub fn salvar_volume(pct: u8) {
+    registrar_campo("volume", json!(pct.min(100)));
+}
+
+/// Consolida em `/user/config/launcher.json` o que estava nos arquivos de
+/// `/user/.config/giochi/` (GIOCHI-APP#10).
+///
+/// Só cria o arquivo: se o perfil já existe, cada escolha nova atualiza o
+/// campo correspondente e a migração não o sobrescreve. Os valores de
+/// diagnóstico (`--idioma`, `--tema`) não entram — a origem é o arquivo legado,
+/// não o estado forçado desta sessão.
+pub fn migrar_perfil(state: &giochi_launcher_core::State) {
+    let perfil = PerfilInicial {
+        idioma: ler(ARQUIVO_IDIOMA).and_then(|c| ler_codigo(&c).and_then(Idioma::de_codigo)),
+        tema: ler(ARQUIVO_TEMA).and_then(|c| ler_codigo(&c).and_then(Tema::de_id)),
+        brilho: state.settings.brightness,
+        volume: state.settings.volume,
+        home: state.settings.home_carrossel,
+        driver: state.settings.driver_video,
+        usb: state.settings.modo_usb,
+        render: ler(ARQUIVO_BACKEND).and_then(|c| ler_codigo(&c).and_then(Backend::de_id)),
+    };
+    let caminho = Path::new(ARQUIVO_PERFIL);
+    match migrar_perfil_em(caminho, &perfil) {
+        Ok(true) => crate::log::registrar!(
+            "perfil: {ARQUIVO_PERFIL} criado a partir de /user/.config/giochi \
+             (idioma={} tema={} brilho={} volume={})",
+            perfil.idioma.map(|i| i.codigo()).unwrap_or("-"),
+            perfil.tema.map(|t| t.id()).unwrap_or("-"),
+            perfil.brilho,
+            perfil.volume
+        ),
+        Ok(false) => {}
+        Err(e) => crate::log::registrar!("aviso: perfil: {e}"),
+    }
+}
+
+/// Valores que a migração consolida no `launcher.json`.
+struct PerfilInicial {
+    idioma: Option<Idioma>,
+    tema: Option<Tema>,
+    brilho: u8,
+    volume: u8,
+    home: CarrosselHome,
+    driver: DriverVideo,
+    usb: ModoUsb,
+    render: Option<Backend>,
+}
+
+/// Núcleo da migração, com caminho explícito para o teste usar temporário.
+///
+/// Devolve `Ok(true)` quando criou o arquivo e `Ok(false)` quando ele já
+/// existia (não sobrescreve) ou quando não há `/user` (PC/CI).
+fn migrar_perfil_em(caminho: &Path, p: &PerfilInicial) -> Result<bool, String> {
+    if caminho.exists() || sem_user(caminho) {
+        return Ok(false);
+    }
+    let mut mapa = Map::new();
+    mapa.insert("versao".to_string(), json!(1));
+    if let Some(i) = p.idioma {
+        mapa.insert("idioma".to_string(), json!(i.codigo()));
+    }
+    if let Some(t) = p.tema {
+        mapa.insert("tema".to_string(), json!(t.id()));
+    }
+    mapa.insert(
+        "brilho".to_string(),
+        json!(p.brilho.clamp(giochi_launcher_core::state::BRILHO_MIN, 100)),
+    );
+    mapa.insert("volume".to_string(), json!(p.volume.min(100)));
+    mapa.insert("carrossel_home".to_string(), json!(p.home.id()));
+    mapa.insert("driver_video".to_string(), json!(p.driver.id()));
+    mapa.insert("modo_usb".to_string(), json!(p.usb.id()));
+    if let Some(b) = p.render {
+        mapa.insert("render".to_string(), json!(b.id()));
+    }
+    gravar_perfil_em(caminho, &mapa)?;
+    Ok(true)
 }
 
 /// Backend de desenho pedido ao SDL.
@@ -283,6 +542,17 @@ pub fn carregar_backend(forcado: Option<Backend>) -> Backend {
     if let Some(b) = forcado {
         return b;
     }
+    if let Some(id) = perfil_str("render") {
+        if let Some(b) = Backend::de_id(&id) {
+            if b != Backend::Auto {
+                crate::log::registrar!("render: {} (de {ARQUIVO_PERFIL})", b.id());
+            }
+            return b;
+        }
+        crate::log::registrar!(
+            "aviso: {ARQUIVO_PERFIL} tem render={id:?}, que não é um backend; caindo no arquivo legado"
+        );
+    }
     let Some(conteudo) = ler(ARQUIVO_BACKEND) else {
         return Backend::Auto;
     };
@@ -303,7 +573,9 @@ pub fn carregar_backend(forcado: Option<Backend>) -> Backend {
 }
 
 pub fn salvar_backend(backend: Backend) -> Result<(), String> {
-    gravar(ARQUIVO_BACKEND, backend.id())
+    let r = gravar(ARQUIVO_BACKEND, backend.id());
+    registrar_campo("render", json!(backend.id()));
+    r
 }
 
 #[cfg(test)]
@@ -468,6 +740,124 @@ mod tests {
         );
         // E o `.tmp` do `rename` não fica para trás.
         assert!(!dir.join("language.tmp").exists(), "o temporário tem de sumir");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// O `launcher.json` guarda os campos, atualiza um sem apagar os outros e
+    /// um arquivo corrompido não derruba a leitura (vira "sem perfil").
+    #[test]
+    fn perfil_json_grava_campos_sem_apagar_os_outros() {
+        let dir = std::env::temp_dir().join(format!("giochi-perfil-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let caminho = dir.join("launcher.json");
+
+        // Ausente: nenhum campo.
+        assert_eq!(perfil_str_em(&caminho, "idioma"), None);
+        assert_eq!(perfil_num_em(&caminho, "brilho"), None);
+
+        atualizar_campo_em(&caminho, "idioma", json!("pt")).expect("grava idioma");
+        atualizar_campo_em(&caminho, "brilho", json!(60)).expect("grava brilho");
+        assert_eq!(perfil_str_em(&caminho, "idioma").as_deref(), Some("pt"));
+        assert_eq!(perfil_num_em(&caminho, "brilho"), Some(60));
+        let texto = fs::read_to_string(&caminho).unwrap();
+        assert!(texto.contains("\"versao\""), "o schema fica no arquivo: {texto}");
+        assert!(texto.ends_with('\n'));
+
+        // Sobrescrever um campo preserva o outro; o `.tmp` do rename some.
+        atualizar_campo_em(&caminho, "idioma", json!("en")).expect("regrava idioma");
+        assert_eq!(perfil_str_em(&caminho, "idioma").as_deref(), Some("en"));
+        assert_eq!(perfil_num_em(&caminho, "brilho"), Some(60));
+        assert!(!dir.join("launcher.tmp").exists());
+
+        // Corrompido: lê como vazio e a próxima escrita recupera o arquivo.
+        fs::write(&caminho, "{ isso não é json").unwrap();
+        assert_eq!(perfil_str_em(&caminho, "idioma"), None);
+        atualizar_campo_em(&caminho, "volume", json!(45)).expect("recupera");
+        assert_eq!(perfil_num_em(&caminho, "volume"), Some(45));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A migração cria o `launcher.json` a partir dos legados uma vez só e não
+    /// sobrescreve escolhas feitas depois.
+    #[test]
+    fn migracao_do_perfil_cria_uma_vez_e_nao_sobrescreve() {
+        let dir = std::env::temp_dir().join(format!("giochi-migra-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let caminho = dir.join("launcher.json");
+
+        let perfil = PerfilInicial {
+            idioma: Some(Idioma::Pt),
+            tema: Some(Tema::StarDust),
+            brilho: 65,
+            volume: 45,
+            home: CarrosselHome::MaisJogados,
+            driver: DriverVideo::Panfrost,
+            usb: ModoUsb::RedeRndis,
+            render: Some(Backend::Acelerado),
+        };
+        let criou = migrar_perfil_em(&caminho, &perfil).expect("migra");
+        assert!(criou);
+        assert_eq!(perfil_str_em(&caminho, "idioma").as_deref(), Some("pt"));
+        assert_eq!(perfil_str_em(&caminho, "tema").as_deref(), Some("star-dust"));
+        assert_eq!(perfil_num_em(&caminho, "brilho"), Some(65));
+        assert_eq!(perfil_num_em(&caminho, "volume"), Some(45));
+        assert_eq!(
+            perfil_str_em(&caminho, "carrossel_home").as_deref(),
+            Some("mais-jogados")
+        );
+        assert_eq!(
+            perfil_str_em(&caminho, "driver_video").as_deref(),
+            Some("panfrost")
+        );
+        assert_eq!(perfil_str_em(&caminho, "modo_usb").as_deref(), Some("rndis"));
+        assert_eq!(perfil_str_em(&caminho, "render").as_deref(), Some("opengles2"));
+
+        // Segunda chamada: o arquivo existe, então não mexe no que o usuário
+        // escolheu depois (mesmo que os argumentos sejam outros).
+        let perfil2 = PerfilInicial {
+            idioma: Some(Idioma::En),
+            tema: None,
+            brilho: 20,
+            volume: 10,
+            home: CarrosselHome::Recentes,
+            driver: DriverVideo::Panfrost,
+            usb: ModoUsb::RedeRndis,
+            render: None,
+        };
+        let criou2 = migrar_perfil_em(&caminho, &perfil2).expect("segunda");
+        assert!(!criou2);
+        assert_eq!(perfil_str_em(&caminho, "idioma").as_deref(), Some("pt"));
+        assert_eq!(perfil_num_em(&caminho, "brilho"), Some(65));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// O percentual do brilho no JSON respeita o piso de 5% — um `1` gravado à
+    /// mão não pode reabrir o aparelho no escuro (`AGENTS` §6.5); o volume para
+    /// em 100. Ausente ou fora de faixa não inventa valor.
+    #[test]
+    fn brilho_e_volume_do_perfil_ficam_na_faixa() {
+        let dir = std::env::temp_dir().join(format!("giochi-perfil-faixa-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let caminho = dir.join("launcher.json");
+        assert_eq!(brilho_salvo_em(&caminho), None);
+        assert_eq!(volume_salvo_em(&caminho), None);
+
+        atualizar_campo_em(&caminho, "brilho", json!(1)).unwrap();
+        atualizar_campo_em(&caminho, "volume", json!(150)).unwrap();
+        assert_eq!(brilho_salvo_em(&caminho), Some(5), "abaixo do piso vira 5%");
+        assert_eq!(volume_salvo_em(&caminho), Some(100), "acima de 100 para em 100");
+
+        atualizar_campo_em(&caminho, "brilho", json!(70)).unwrap();
+        atualizar_campo_em(&caminho, "volume", json!(35)).unwrap();
+        assert_eq!(brilho_salvo_em(&caminho), Some(70));
+        assert_eq!(volume_salvo_em(&caminho), Some(35));
+
+        // Campo errado (texto onde se espera número) conta como ausente.
+        atualizar_campo_em(&caminho, "brilho", json!("alto")).unwrap();
+        assert_eq!(brilho_salvo_em(&caminho), None);
 
         let _ = fs::remove_dir_all(&dir);
     }

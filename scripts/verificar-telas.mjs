@@ -143,8 +143,10 @@ function argumentos(argv) {
   }
 
   // Os dois painéis que existem de fato: X35H e X55. 800×600 é uma tela
-  // intermediária usada para ver se a transição entre os dois é suave.
-  if (opcoes.tamanhos.length === 0) opcoes.tamanhos = ["640x480", "800x600", "1280x720"];
+  // intermediária usada para ver se a transição entre os dois é suave, e
+  // 1920×1080 (Full HD/HDMI, issue #10) é a maior da tabela de perfis.
+  if (opcoes.tamanhos.length === 0)
+    opcoes.tamanhos = ["640x480", "800x600", "1280x720", "1920x1080"];
 
   // A rotação só tem efeito num painel retrato.
   //

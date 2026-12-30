@@ -188,8 +188,15 @@ impl App {
             }
         }
 
-        let backlight = Backlight::discover();
+        let mut backlight = Backlight::discover();
         if let Some(pct) = backlight.fracao_atual() {
+            state.settings.brightness = pct;
+        }
+        // `/user/config/launcher.json` (GIOCHI-APP#10) guarda o percentual
+        // escolhido e vence o arquivo legado; reaplicá-lo também mantém o
+        // `/user/.config/giochi/brightness` (que o `giochi-init` lê) em dia.
+        if let Some(pct) = crate::preferencias::brilho_salvo_perfil() {
+            backlight.definir_fracao(pct);
             state.settings.brightness = pct;
         }
 
@@ -200,6 +207,9 @@ impl App {
         let mut volume = Volume::novo(abrir_mixer());
         if volume.disponivel() {
             volume.restaurar_salvo();
+        }
+        if let Some(pct) = crate::preferencias::volume_salvo_perfil() {
+            volume.definir(pct);
         }
         state.settings.volume = volume.atual();
         crate::log::registrar!(
@@ -304,6 +314,12 @@ impl App {
                 state.settings.idioma.indice(),
             );
         }
+
+        // Primeira abertura depois da atualização: consolida em
+        // `/user/config/launcher.json` o que estava nos arquivos de
+        // `/user/.config/giochi` (GIOCHI-APP#10). Se o perfil já existe, não
+        // toca — cada escolha nova atualiza o campo correspondente.
+        crate::preferencias::migrar_perfil(&state);
 
         // Lido **antes** do literal: `state` é movido para dentro dele, e o
         // campo de efeitos vem depois de `state` na ordem de avaliação.
@@ -808,6 +824,7 @@ impl App {
         }
         let aplicado = self.volume.definir(agora);
         crate::log::registrar!("volume: {antes}% -> {aplicado}%");
+        crate::preferencias::salvar_volume(aplicado);
     }
 
     /// Leva o slider de brilho ao hardware.
@@ -821,6 +838,7 @@ impl App {
             return;
         }
         self.backlight.definir_fracao(agora);
+        crate::preferencias::salvar_brilho(agora);
     }
 
     /// Apaga o painel ao dormir e devolve o brilho ao acordar.
