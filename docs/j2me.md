@@ -13,15 +13,18 @@
 | campo | valor |
 | --- | --- |
 | id | `j2me` |
-| pacote | `freej2me-aarch64-r1.tar.gz` (45 664 988 B, sha256 `eafc6044…`) |
-| URL | release [`emuladores-1`](https://github.com/xtrempkch-droid/GIOCHI-APP/releases/tag/emuladores-1) do GIOCHI-APP |
+| pacote | `freej2me-aarch64-r3.tar.gz` (45 960 674 B, sha256 `7faf8e28…`; ARMv8.0, JRE 17 sem symlink/hardlink) |
+| URL | release [`emuladores-2`](https://github.com/xtrempkch-droid/GIOCHI-APP/releases/tag/emuladores-2) do GIOCHI-APP |
 | marcador | `retroarch/cores/freej2me_libretro.so` |
 | instalador | `giochi-j2me --instalar <pacote>` |
 | depende | `retroarch` |
 
 O pacote é construído pelo GIOCHI-SYSTEM (`scripts/j2me-build.sh`,
 determinístico — dois builds dão o mesmo sha256) e publicado na mesma release
-dos outros emuladores. `giochi_store.emuladores` aceita `giochi-j2me` em
+dos outros emuladores. O r1 saiu na `emuladores-1`; o **r3** (30/12/2026) está
+na `emuladores-2`: compilado com o toolchain ARMv8.0 (R35S + X55) e com o JRE
+repacotado sem symlink/hardlink (desempacota no exFAT dos dois aparelhos).
+`giochi_store.emuladores` aceita `giochi-j2me` em
 `INSTALADORES`/`FERRAMENTAS`; o download continua conferindo **tamanho e
 sha256** fixos.
 

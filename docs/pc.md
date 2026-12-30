@@ -258,34 +258,42 @@ São doze itens:
 
 | id | o que é | licença | onde cai em `/user` |
 | --- | --- | --- | --- |
-| `retroarch` | RetroArch 1.22.2 r5 (KMSDRM, GLES 3.1, `video_context_driver` vazio) | GPL-3.0 | `/user/retroarch` |
-| `ppsspp` | PPSSPP 2.0.1 r1 (GLES2, SDL3 embutido) | GPL-2.0-or-later | `/user/ppsspp` |
-| `n64` | core `parallel_n64_gles` (GLES3) | GPL-2.0-or-later | `/user/retroarch/cores` |
+| `retroarch` | RetroArch 1.22.2 r6 (KMSDRM, GLES 3.1, `video_context_driver` vazio; ARMv8.0) | GPL-3.0 | `/user/retroarch` |
+| `ppsspp` | PPSSPP 2.0.1 r3 (GLES2, SDL3 embutido; ARMv8.0) | GPL-2.0-or-later | `/user/ppsspp` |
+| `n64` | core `parallel_n64_gles` (GLES3, r2 ARMv8.0) | GPL-2.0-or-later | `/user/retroarch/cores` |
 | `nds` | core melonDS | GPL-3.0-or-later | `/user/retroarch/cores` |
 | `nes` | core FCEUmm | GPL-2.0 | `/user/retroarch/cores` |
 | `gba` | core mGBA | MPL-2.0 | `/user/retroarch/cores` |
 | `megadrive` | core Genesis Plus GX | não comercial | `/user/retroarch/cores` |
-| `dc` | core Flycast GLES3 próprio (Dreamcast; BIOS opcional via `reios`) | GPL-2.0 | `/user/retroarch/cores` |
+| `dc` | core Flycast GLES3 próprio (Dreamcast; BIOS opcional via `reios`; r2 ARMv8.0) | GPL-2.0 | `/user/retroarch/cores` |
 | `scummvm` | core ScummVM (~150 MB) | GPL-3.0-or-later | `/user/retroarch/cores` |
 | `ps2` | core LRPS2/PCSX2 (exige BIOS do PS2) | GPL-3.0-or-later | `/user/retroarch/cores` |
-| `3ds` | core Azahar em renderizador de software (sem GPU) | GPL-3.0 | `/user/retroarch/cores` |
-| `j2me` | Java ME (`.jar`/`.jad`) pelo core FreeJ2ME + `freej2me-lr.jar` + JRE 17 aarch64 (29/12/2026) | GPL-3.0-or-later | `/user/retroarch` |
+| `3ds` | core Azahar em renderizador de software (sem GPU; r2 ARMv8.0) | GPL-3.0 | `/user/retroarch/cores` |
+| `j2me` | Java ME (`.jar`/`.jad`) pelo core FreeJ2ME + `freej2me-lr.jar` + JRE 17 aarch64 (r3 ARMv8.0, 30/12/2026) | GPL-3.0-or-later | `/user/retroarch` |
 
 Cada item declara **URL https, tamanho e sha256 fixos**, o nome do arquivo, o
 formato (`tar`/`zip`), o marcador que prova a instalação (um ELF64 aarch64) e a
-ferramenta do console que sabe instalar. O `retroarch` é o **r5** — o r4 tinha
-`glcore`, a URL do buildbot e os diretórios em `/user`, mas não aceitava o
-contexto OpenGL ES 3.1 que o LRPS2 (PS2) pede nem trazia
-`video_context_driver = ""` no cfg do sistema (o `gl_sdl` herdado quebrava o
-`glcore` do ScummVM com `GLSL 0.00 is not supported`). O `dc` usa o core GLES3
-próprio (`flycast_gles_libretro.so`), porque o `flycast_libretro.so` do buildbot
-pede GL de desktop e `libgomp.so.1`; o `3ds` usa o `azahar_libretro.so` de
-software, porque o Citra do buildbot pede OpenGL de desktop 4.3 e o GLES do
-Azahar pede ES 3.2 contra o ES 3.1 do panfrost. Os pacotes estão na release
-[`emuladores-1`](https://github.com/xtrempkch-droid/GIOCHI-APP/releases/tag/emuladores-1)
-do GIOCHI-APP, com `.sha256` ao lado de cada um. O `j2me` (FreeJ2ME) foi
-acrescentado em 29/12/2026: o pacote é construído pelo GIOCHI-SYSTEM
-(`scripts/j2me-build.sh`, determinístico) e publicado na mesma release; o
+ferramenta do console que sabe instalar. O `retroarch` é o **r6** — a mesma
+árvore do r5 (o r4 tinha `glcore`, a URL do buildbot e os diretórios em
+`/user`, mas não aceitava o contexto OpenGL ES 3.1 que o LRPS2 (PS2) pede nem
+trazia `video_context_driver = ""` no cfg do sistema; o `gl_sdl` herdado
+quebrava o `glcore` do ScummVM com `GLSL 0.00 is not supported`) compilada com
+o toolchain **ARMv8.0**, que roda no Cortex-A35 do R35S e no Cortex-A55 do
+X55/X35H. É a mesma razão das revisões novas de `ppsspp` (r3), `n64` (r2), `dc`
+(r2), `3ds` (r2) e `j2me` (r3): as revisões anteriores usavam o toolchain do
+X55 (ARMv8.1) e morrem com **SIGILL** no R35S (`ldapr`/`ldadd*`/`cas*`…). O
+`dc` usa o core GLES3 próprio (`flycast_gles_libretro.so`), porque o
+`flycast_libretro.so` do buildbot pede GL de desktop e `libgomp.so.1`; o `3ds`
+usa o `azahar_libretro.so` de software, porque o Citra do buildbot pede OpenGL
+de desktop 4.3 e o GLES do Azahar pede ES 3.2 contra o ES 3.1 do panfrost. Os
+pacotes ARMv8.0 estão na release
+[`emuladores-2`](https://github.com/xtrempkch-droid/GIOCHI-APP/releases/tag/emuladores-2)
+do GIOCHI-APP, com `.sha256` ao lado de cada um; os cores que não mudaram
+(`nds`, `nes`, `gba`, `megadrive`, `scummvm`, `ps2`) continuam na
+[`emuladores-1`](https://github.com/xtrempkch-droid/GIOCHI-APP/releases/tag/emuladores-1).
+O `j2me` (FreeJ2ME) foi acrescentado em 29/12/2026 e recompilado para ARMv8.0
+com o JRE 17 repacotado sem symlink/hardlink (r3, 30/12/2026): o pacote é
+construído pelo GIOCHI-SYSTEM (`scripts/j2me-build.sh`, determinístico); o
 detalhe do app está em [j2me.md](j2me.md). Vita3K e Cemu ficaram de fora:
 os bloqueios gráficos medidos (Vulkan/GL 4.4/4.5, `libudev` no Cemu) estão em
 `GIOCHI-SYSTEM/docs/emuladores.md`.
@@ -307,7 +315,7 @@ giochi-store emuladores --id dc --ponto /media/$USER/GIOCHI_USER
 
 # usar o tarball do build irmão sem publicar antes (mesma conferência)
 giochi-store emuladores --id ppsspp --arquivo \
-  ../GIOCHI-SYSTEM/out/ppsspp/ppsspp-2.0.1-aarch64-r1.tar.gz --destino /tmp/emu
+  ../GIOCHI-SYSTEM/out/ppsspp/ppsspp-2.0.1-aarch64-r3.tar.gz --destino /tmp/emu
 ```
 
 O download vai para o temporário **do próprio destino** (mesmo sistema de
@@ -381,6 +389,26 @@ core LRPS2/PCSX2 (11 MB) instalou e o `--status` acusou a BIOS ausente, como
 esperado. O RetroArch r5 e os cores foram instalados por
 `giochi-retro --instalar` / `--instalar-core`; o `giochi-store emuladores`
 baixa os cinco pacotes novos desta release com hash conferido (validado no PC).
+
+### Emuladores ARMv8.0 no X55 — 30/12/2026
+
+A release `emuladores-2` publicou os seis pacotes refeitos com o toolchain
+ARMv8.0 (R35S + X55). O catálogo (`emuladores.json`) aponta para eles e a
+conferência de tamanho/sha256 foi feita nas duas pontas:
+
+- **PC**: `giochi-store emuladores --id n64 --destino` e `--id retroarch`
+  baixaram da release `emuladores-2` os 2 423 000 B e 6 470 238 B declarados,
+  com sha256 batendo (`edc19473…`, `7e76d462…`);
+- **X55** (`giochi-store` + `aparelho.sh emulador`, download real e hash
+  conferido): `retroarch` r6 → `giochi-retro --status` = pronto (runtime
+  1.22.2, compilado contra o sysroot `r35s`); `n64` r2 extraído; `dc` r2 →
+  `giochi-dc --status` = ok (core 33 552 840 B); `3ds` r2 → `giochi-3ds
+  --status` = ok (core 35 607 888 B); `ppsspp` r3 → `giochi-psp --status` =
+  pronto; `j2me` r3 → `giochi-j2me --status` = ok (JRE sem links, 46 583 734 B).
+
+No **R35S** (Cortex-A35) o GIOCHI-SYSTEM mediu os seis pacotes abrindo e
+animando (`GIOCHI-SYSTEM/docs/emuladores.md` §1.8), e repetiu a matriz no X55
+(§1.9) — o mesmo pacote serve nos dois SoCs.
 
 ### No launcher: cartão com ícone na aba Apps (20/12/2026)
 
@@ -677,6 +705,7 @@ app sem CI, e o sintoma é silêncio, não falha.
 | o painel serve página, estáticos e API | **executado**: `/`, `/app.js`, `/estilo.css`, `/itch-render.js`, `/api/aparelhos`, `/api/consoles`, `/api/emuladores` |
 | a loja baixa e instala emuladores de terceiro | **executado** em 20/12/2026: `aparelho.sh emulador` instalou RetroArch (r4), PPSSPP 2.0.1, N64, NDS e GBA no X55 a partir da release `emuladores-1`; `giochi-retro/psp/ds --status` = pronto |
 | o catálogo novo baixa e extrai os cinco pacotes | **executado** no PC em 22/12/2026: `giochi-store emuladores --arquivo <local> --ponto <dir>` para RetroArch r5, `dc`, `3ds`, `scummvm` e `ps2`, com tamanho e sha256 conferidos e marcador ELF64 aarch64; a instalação por `aparelho.sh` no X55 não foi repetida nesta rodada |
+| o catálogo ARMv8.0 baixa da release `emuladores-2` e instala no X55 | **executado** em 30/12/2026: os seis pacotes (RetroArch r6, PPSSPP r3, N64 r2, Flycast r2, Azahar r2, FreeJ2ME r3) baixados com tamanho+sha256 conferidos e instalados por `aparelho.sh emulador`; `--status` de todos ok; o R35S foi medido pelo GIOCHI-SYSTEM (`docs/emuladores.md` §1.8) |
 | o painel acha o console pelo cabo | **executado** em 01/12/2026: `/api/consoles` devolveu o X55 (`powkiddy-x55`, aarch64, 696 MiB livres) em 0,5 s |
 | o painel entra numa imagem **sem a chave** | **executado** em 01/12/2026: `authorized_keys` apagado → `/api/consoles` sem senha devolveu 0; com `X-Giochi-Senha` devolveu o X55 com `auth: senha`; `POST /api/console/preparar` instalou a chave e a chamada seguinte voltou com `auth: chave` |
 | o painel envia um jogo importado | **executado**: API key → coleção → `.giochi` → `/api/enviar` → extraído no aparelho e catálogo republicado |

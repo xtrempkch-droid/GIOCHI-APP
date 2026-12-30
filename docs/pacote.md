@@ -102,12 +102,32 @@ aparelho durante a rodada e **removidos** no fim (a imagem não foi alterada).
 | launcher (da imagem) `--lancar compat-teste` | log: `sistema: iniciando compat-teste (/user/apps/compat-teste/bin/iniciar.sh)`; o processo filho era `/user/apps/compat-teste/bin/giochi-musica` (`exec` substituiu `sh` e `giochi-compat`) |
 | launcher `--lancar satryn-compat` | log: `sistema: iniciando satryn-compat (/user/apps/satryn-compat/bin/iniciar.sh)`, as três linhas do `giochi-compat` (`esta imagem NAO tem o compositor Wayland (cage)…`) e `terminou (código 2)` — em vez de `cannot open display` |
 
-**Continua não medido**: um jogo rodando de verdade sob o `cage`/Xwayland num
-aparelho. Em 29/12/2026 a equipe do Giochi System ligou `GIOCHI_WITH_COMPAT=1`
-no CI dos handhelds (o build completo com `cage` + Xwayland + Mesa GLX + libs
-X11 passou a ser compilado; a rodada ainda estava em andamento). O que está
-provado do lado do app é o empacotamento, a execução do wrapper pelo launcher e
-as duas decisões (SDL2 → direto; X11 → cage ausente, sai 2).
+### Medido no X55 em 30/12/2026 — imagem `main-9a78acd` (0.1.7.1), **com** o cage
+
+A imagem 0.1.7.1 já é construída com `GIOCHI_WITH_COMPAT=1`: traz
+`/usr/bin/cage`, `/usr/bin/Xwayland`, Mesa GLX (`libGL`), `libX11`, udev,
+`giochi-compat`, `giochi-elf-needs` e `giochi-compat-filho`. Com o DRM liberado
+(o launcher parado pelo `dev-free-console`), o **`satryn.arm64` rodou de verdade
+sob o cage**:
+
+| passo | medido |
+| --- | --- |
+| `giochi-compat --check /user/games/satryn/satryn.arm64` | `pede: visual=1 — X11 (libX11.so.6 libGL.so.1)`; cage ok, Xwayland `libX11` ok, GLX `libGL` ok, udev presente, rotação do painel, DRM master livre |
+| `giochi-compat -- /user/games/satryn/satryn.arm64 --video-driver GLES2` | o cage abriu o DRM (`backend/drm`), subiu o Xwayland (`Xwayland :0 -rootless`) e o Godot iniciou: `Using GLES2 video driver`, `OpenGL ES 2.0 Renderer: softpipe`, `JoypadLinux: udev enabled and loaded successfully` |
+| `drm-capture --bandas` | conteúdo de tela cheia no buffer retrato (1241/1280 linhas, 705/720 colunas; bandas verticais = composto girado para a tela em paisagem) |
+| entrada | botões injetados no `Giochi Gamepad` (`/dev/input/event5`: A, START, A) mudaram o quadro **10,78 % → 27,25 % → 11,16 %** dos pixels — o jogo anima e responde |
+| GPU | `dmesg`: **0** falhas de página do panfrost |
+
+Duas observações honestas: (1) no Mesa 24.0.9 desta imagem o `satryn` precisa
+de `--video-driver GLES2` — o padrão dele é GLES3, que pede OpenGL 3.3 Core e
+esta Mesa não expõe (é do jogo/driver, não do wrapper); (2) no Xwayland desta
+imagem o `glamor` não inicializou e caiu para software (`Failed to initialize
+glamor, falling back to sw` → `softpipe`). O caminho X11/Wayland está provado no
+aparelho; desempenho sob GLX acelerado fica para quando o lado do sistema
+resolver o glamor.
+
+Em 29/12/2026 a equipe do Giochi System ligou `GIOCHI_WITH_COMPAT=1` no CI dos
+handhelds — é a imagem que foi medida aqui.
 
 ## O que **não** entra no pacote
 
@@ -339,7 +359,7 @@ depende do Giochi System.
 | `.giochi` lido de pendrive/SD pelo launcher | **não** — hoje só por `aparelho.sh instalar-pacote` |
 | loja (download, OAuth, butlerd) | **não** — ver [`loja.md`](loja.md) |
 | app Godot empacotado | **não** — falta export ARM64 |
-| compat X11/Wayland (`giochi-compat`) | **feito no empacotador** (26/12/2026, `GIOCHI-APP#15`); medido no X55 o lado do app (27/12/2026); `GIOCHI_WITH_COMPAT=1` no CI do System em 29/12/2026 — **falta** um jogo sob o cage no aparelho |
+| compat X11/Wayland (`giochi-compat`) | **feito no empacotador** (26/12/2026, `GIOCHI-APP#15`); medido no X55 o lado do app (27/12/2026) e **o `satryn.arm64` rodando sob o cage/Xwayland** na imagem 0.1.7.1 (30/12/2026, `main-9a78acd`): renderiza/desenha em tela cheia, responde ao controle, 0 falhas de GPU (com GLES2 e renderizador software do Xwayland; ver a seção *Compat*) |
 
 #### O cartão SD muda o modelo de confiança
 

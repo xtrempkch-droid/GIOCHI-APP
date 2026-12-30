@@ -10,7 +10,7 @@ nenhum foi escrito "por completude".
 | --- | --- | --- |
 | `scripts/aparelho.sh` | PC | operação e diagnóstico do aparelho por SSH (inclui `emulador <id>`) |
 | `scripts/verificar-frame.mjs` | PC | decide se o quadro renderizado é a UI ou lixo |
-| `scripts/verificar-telas.mjs` | PC | as 15 telas em 3 tamanhos: cabe? ocupa quanto? |
+| `scripts/verificar-telas.mjs` | PC | as 16 telas em 4 tamanhos (640×480, 800×600, 1280×720, 1920×1080): cabe? ocupa quanto? |
 | `scripts/verificar-capas.mjs` | PC | o `capa.png` do pacote aparece no carrossel e nos ícones? E os emuladores instalados viram cartões com a capa embutida na aba Apps? |
 | `scripts/verificar-mapa.mjs` | PC | um `buttons.map` contra os símbolos que o launcher entende |
 | `scripts/empacotar.mjs` | PC | pasta de app → `.giochi` assinado |

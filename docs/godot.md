@@ -127,12 +127,19 @@ Passo a passo em [pacote.md](pacote.md), seção *Compat X11/Wayland*.
 
 **Atualização de 29/12/2026:** a equipe do Giochi System ligou
 `GIOCHI_WITH_COMPAT=1` no CI dos handhelds (além dos testes de fragmento, o
-build completo passou a incluir cage + Xwayland + GLX + libs X11); o CI daquela
-rodada ainda estava compilando quando este documento foi escrito.
+build completo passou a incluir cage + Xwayland + GLX + libs X11).
 
-**Não medido**: um jogo rodando de verdade sob o cage/Xwayland num aparelho —
-o que está provado é o lado do app (empacotar, instalar, o launcher executar
-`bin/iniciar.sh` e o `giochi-compat` decidir pelo `DT_NEEDED`).
+**Medido no X55 em 30/12/2026** (imagem 0.1.7.1, `main-9a78acd`, **com** o
+fragmento): o `satryn.arm64` rodou sob o `cage` + Xwayland via `giochi-compat`
+— o cage abriu o DRM, o Xwayland subiu, o Godot iniciou com
+`--video-driver GLES2` (`OpenGL ES 2.0 Renderer: softpipe`, `JoypadLinux: udev
+enabled`), desenhou em tela cheia (captura do scanout), animou e respondeu ao
+controle injetado (10,78 % → 27,25 % → 11,16 % de pixels mudados), com **0**
+falhas de página do panfrost. Duas ressalvas: o `satryn` precisa de
+`--video-driver GLES2` porque o Mesa 24.0.9 não expõe GL 3.3 Core, e o
+Xwayland desta imagem caiu para software (`Failed to initialize glamor`) —
+desempenho sob GLX acelerado não foi medido. Detalhe em
+[pacote.md](pacote.md), seção *Compat X11/Wayland*.
 
 ## O que isso significa para o `forge`
 

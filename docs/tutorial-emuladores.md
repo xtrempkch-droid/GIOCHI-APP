@@ -22,12 +22,15 @@ Giochi suporta: **RetroArch**, **PPSSPP** e os cores libretro (**Nintendo 64**,
   cartões na aba **Jogos**, já abrindo no emulador do sistema. Não é preciso
   reiniciar o console.
 - Tudo abaixo foi medido no **X55** em 20/12/2026, com a matriz nova de
-  emuladores medida em 22/12/2026. Em outro aparelho, as mesmas telas e pastas
+  emuladores medida em 22/12/2026 e os pacotes ARMv8.0 (que também rodam no
+  R35S) medidos em 30/12/2026. Em outro aparelho, as mesmas telas e pastas
   existem; a rotação da tela é ajustada pelo sistema.
-- O **RetroArch** atual é o **r5** (`1.22.2-r5`). Ele aceita o contexto OpenGL ES
-  3.1 que o core de PlayStation 2 pede e traz `video_context_driver` vazio no
-  cfg do sistema, o que evita o `gl_sdl` do cfg do usuário quebrar o `glcore` do
-  ScummVM. Atualize o RetroArch junto com os cores novos.
+- O **RetroArch** atual é o **r6** (`1.22.2-r6`, release `emuladores-2`). Ele
+  aceita o contexto OpenGL ES 3.1 que o core de PlayStation 2 pede, traz
+  `video_context_driver` vazio no cfg do sistema (o que evita o `gl_sdl` do cfg
+  do usuário quebrar o `glcore` do ScummVM) e é compilado com o toolchain
+  ARMv8.0 — roda no R35S (Cortex-A35) e no X55/X35H. Atualize o RetroArch junto
+  com os cores novos.
 
 ## 1. Quais emuladores existem
 
@@ -41,8 +44,8 @@ Giochi suporta: **RetroArch**, **PPSSPP** e os cores libretro (**Nintendo 64**,
 | `gba` | **Game Boy Advance** | Core `mGBA` para RetroArch (também Game Boy/Color). | MPL-2.0 | `retroarch` |
 | `megadrive` | **Mega Drive** | Core `Genesis Plus GX` para RetroArch (também Master System). | Licença não comercial | `retroarch` |
 | `dc` | **Dreamcast** | Core `Flycast GLES3` próprio para RetroArch; sem GL de desktop e sem `libgomp`. BIOS opcional (usa o HLE `reios`). | GPL-2.0 | `retroarch` |
-| `scummvm` | **ScummVM** | Core `ScummVM` para RetroArch; abre pastas de dados ou arquivos `.scummvm`. | GPL-3.0-or-later | `retroarch` (r5) |
-| `ps2` | **PlayStation 2** | Core `LRPS2/PCSX2` para RetroArch; exige a **BIOS do PS2**. | GPL-3.0-or-later | `retroarch` (r5) e BIOS |
+| `scummvm` | **ScummVM** | Core `ScummVM` para RetroArch; abre pastas de dados ou arquivos `.scummvm`. | GPL-3.0-or-later | `retroarch` (r6) |
+| `ps2` | **PlayStation 2** | Core `LRPS2/PCSX2` para RetroArch; exige a **BIOS do PS2**. | GPL-3.0-or-later | `retroarch` (r6) e BIOS |
 | `3ds` | **Nintendo 3DS** | Core `Azahar` para RetroArch em **renderizador de software** (não usa a GPU). | GPL-3.0 | `retroarch` |
 
 Os cores **não** têm runtime próprio: todos rodam pelo RetroArch. Por isso o
@@ -101,9 +104,10 @@ bash scripts/aparelho.sh emulador ps2
 bash scripts/aparelho.sh emulador 3ds
 ```
 
-Para atualizar o RetroArch r4 para o r5, rode o mesmo comando de instalação do
-`retroarch`; o pacote novo vai por cima e o `giochi-retro --instalar` troca o
-runtime **e** o cfg do sistema (com `video_context_driver = ""`).
+Para atualizar o RetroArch para o r6 (ARMv8.0, R35S + X55), rode o mesmo
+comando de instalação do `retroarch`; o pacote novo vai por cima e o
+`giochi-retro --instalar` troca o runtime **e** o cfg do sistema (com
+`video_context_driver = ""`).
 
 Cada comando:
 
@@ -126,7 +130,7 @@ qualquer byte, dizendo qual ferramenta falta; atualize a imagem do console.
 Para usar um pacote já baixado, sem internet no PC:
 
 ```bash
-bash scripts/aparelho.sh emulador ppsspp --arquivo ppsspp-2.0.1-aarch64-r1.tar.gz
+bash scripts/aparelho.sh emulador ppsspp --arquivo ppsspp-2.0.1-aarch64-r3.tar.gz
 ```
 
 Também dá para listar o catálogo e baixar um pacote sem console conectado:
@@ -180,7 +184,7 @@ Cada cartão tem um script próprio, que já prepara o ambiente do aparelho:
 
 - **RetroArch** abre com o driver `gl` + `gl_sdl`, que usa o SDL2 e respeita a
   rotação da tela do X55; o cfg base do pacote
-  (`/user/retroarch/bin/retroarch.cfg`, no r5 com
+  (`/user/retroarch/bin/retroarch.cfg`, no r6 com
   `video_context_driver = ""`) é mantido e recebe um overlay do cartão (driver
   de vídeo, contexto e `rgui_browser_directory = "/user"`, para **Load Content**
   começar onde estão `roms/` e `games/` em vez de `/`);
@@ -414,7 +418,7 @@ do Azahar e lembra que o renderizador é de software.
 Se o `giochi-retro --status` acusar cfg sem `video_context_driver = ""` (o
 efeito do `gl_sdl` herdado que quebra o `glcore` do ScummVM), rode
 `giochi-retro --cores`: ele escreve a linha vazia e conserta sem reinstalar o
-runtime. O caminho definitivo é o RetroArch **r5**.
+runtime. O caminho definitivo é o RetroArch **r6**.
 
 ### 7.2 Atualizar um emulador
 
@@ -424,10 +428,12 @@ launcher atualiza o cartão na próxima revisão. Se o arquivo já estiver igual
 sincronização do cartão não reescreve nada.
 
 Para atualizar o RetroArch, rode `aparelho.sh emulador retroarch`: o catálogo
-aponta para o **r5** e o `giochi-retro --instalar` substitui o runtime e o cfg.
-Os cores novos (Flycast GLES3, ScummVM, PCSX2 e Azahar) foram fixados nos hashes
-da release `emuladores-1` em 22/12/2026; se um core do buildbot mudar de noite
-no upstream, o pacote da Giochi continua o mesmo que foi medido.
+aponta para o **r6** e o `giochi-retro --instalar` substitui o runtime e o cfg.
+Os pacotes ARMv8.0 (RetroArch r6, PPSSPP r3, N64 r2, Flycast r2, Azahar r2,
+FreeJ2ME r3) foram fixados nos hashes da release `emuladores-2` em 30/12/2026;
+os cores que não mudaram (NDS, NES, GBA, Mega Drive, ScummVM, PS2) continuam na
+`emuladores-1`. Se um core do buildbot mudar de noite no upstream, o pacote da
+Giochi continua o mesmo que foi medido.
 
 ### 7.3 Remover
 
@@ -466,8 +472,8 @@ outros meios.
 | Core de NDS não abre | Falta o `retroarch` ou o `melonDS` não foi configurado | Instale o `retroarch`, depois `aparelho.sh emulador nds`; rode `giochi-ds --status` |
 | Core de NDS não responde ao toque | O modo de toque do melonDS não é `Joystick` | `giochi-ds --touch Joystick` (stick direito move o cursor, R3 toca) |
 | PS2 para em `Could not find any valid PS2 BIOS File` | A BIOS do PS2 não está em `/user/retroarch/.config/retroarch/system/pcsx2/bios` (ela não vem na imagem nem no pacote) | Copie um dump legal do seu PS2 (ex.: `SCPH-*.bin`) para essa pasta; `giochi-ps2 --status` diz se a BIOS está presente |
-| PS2 carrega o core mas cai no software | RetroArch r4 não aceita o contexto OpenGL ES 3.1 do LRPS2 | Instale o RetroArch **r5**: `aparelho.sh emulador retroarch`; confira com `giochi-retro --status` |
-| ScummVM morre com `GLSL 0.00 is not supported` | `video_context_driver = "gl_sdl"` herdado do cfg do usuário vazou para o `glcore` | Instale o RetroArch r5 (cfg do sistema com `video_context_driver = ""`) ou rode `giochi-retro --cores`; o cartão do RetroArch usa o overlay `gl` + `gl_sdl`, e os cartões de ROM chamam os wrappers (que aplicam o cfg do sistema) |
+| PS2 carrega o core mas cai no software | RetroArch r4 não aceita o contexto OpenGL ES 3.1 do LRPS2 | Instale o RetroArch **r6**: `aparelho.sh emulador retroarch`; confira com `giochi-retro --status` |
+| ScummVM morre com `GLSL 0.00 is not supported` | `video_context_driver = "gl_sdl"` herdado do cfg do usuário vazou para o `glcore` | Instale o RetroArch r6 (cfg do sistema com `video_context_driver = ""`) ou rode `giochi-retro --cores`; o cartão do RetroArch usa o overlay `gl` + `gl_sdl`, e os cartões de ROM chamam os wrappers (que aplicam o cfg do sistema) |
 | Dreamcast não abre com o core do buildbot | O `flycast_libretro.so` do buildbot pede GL de desktop e `libgomp.so.1`, que a imagem não tem | Remova o core do buildbot e use o pacote GLES3: `aparelho.sh emulador dc`; o marcador correto é `retroarch/cores/flycast_gles_libretro.so` |
 | Dreamcast mostra `Unable to find bios ... Exiting...` no log e continua | É o `msgboxf` do Flycast; sem BIOS ele segue para o HLE `reios` | Não é fatal — se o jogo abrir, ignore; para usar BIOS, ponha `dc_boot.bin`/`dc_flash.bin` em `/user/retroarch/.config/retroarch/system/dc/` |
 | Core de 3DS não abre ou falta `giochi-3ds` | O pacote precisa do core Azahar (`azahar_libretro.so`), não do `citra_libretro.so` do buildbot | `aparelho.sh emulador 3ds`; `giochi-3ds --status` avisa se houver `citra` no lugar e confirma o renderizador de software |
@@ -508,9 +514,12 @@ Matriz nova, medida no X55 em 22/12/2026 pelo Giochi System (detalhe em
   desktop do core), a 1280×720;
 - **PCSX2/LRPS2** — core de 11 MB instalado, `giochi-ps2 --status` OK e BIOS
   ausente (como esperado); o core carrega e para na falta da BIOS;
-- **RetroArch r5** — `--enable-opengles3_1` e `video_context_driver = ""` no
-  cfg do sistema; os cores novos foram instalados por
-  `giochi-retro --instalar-core` e o r5 por `giochi-retro --instalar`.
+- **RetroArch r6** — ARMv8.0; o r5 já trazia `--enable-opengles3_1` e
+  `video_context_driver = ""` no cfg do sistema; os cores novos foram
+  instalados por `giochi-retro --instalar-core` e o r6 por
+  `giochi-retro --instalar`. Em 30/12/2026 o X55 instalou os seis pacotes
+  ARMv8.0 da release `emuladores-2` por `aparelho.sh emulador` com hash
+  conferido, e o R35S (Cortex-A35) foi medido pelo GIOCHI-SYSTEM.
 
 Em 29/12/2026 o launcher passou a **não** criar cartões de core na aba Apps e a
 criar cartões `kind: game` para as ROMs na aba Jogos (`ui-sdl/src/roms.rs`). No

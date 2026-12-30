@@ -6,44 +6,50 @@
 > histórico de 01/12, quando não rodava — serve para quem quiser saber por que
 > cada peça existe, não como estado atual.
 
-## 0. ESTADO ATUAL — 22/12/2026: **funciona, e a loja instala**
+## 0. ESTADO ATUAL — 30/12/2026: **funciona, e a loja instala**
 
 O `GIOCHI-SYSTEM` atendeu os pedidos 10, 11 e 13, e o RetroArch roda. Desde
 20/12/2026 a **loja do PC** baixa o pacote e o aparelho instala pelo
 `giochi-retro`: veja [`docs/pc.md`](pc.md) §"Emuladores de terceiro". Em
 22/12/2026 o catálogo passou para o **r5** e ganhou os cores Flycast GLES3
-(Dreamcast), ScummVM, LRPS2/PCSX2 (PS2) e Azahar (3DS, software). O que está
-do §0.1 para baixo é o histórico de 01/12, quando ele não rodava.
+(Dreamcast), ScummVM, LRPS2/PCSX2 (PS2) e Azahar (3DS, software). Em 30/12/2026
+o RetroArch passou para o **r6** (release `emuladores-2`): a mesma árvore do
+r5 compilada com o toolchain **ARMv8.0**, que roda no R35S (Cortex-A35) e no
+X55/X35H; o r5 continua válido no X55, mas tem instruções ARMv8.1 que matam o
+R35S com SIGILL. O que está do §0.1 para baixo é o histórico de 01/12, quando
+ele não rodava.
 
 ### Instalar pelo PC (caminho de hoje)
 
 ```bash
 bash scripts/aparelho.sh emulador retroarch
-# baixa o r5 (release emuladores-1 do GIOCHI-APP), confere o sha256,
+# baixa o r6 (release emuladores-2 do GIOCHI-APP), confere o sha256,
 # envia para /user/.emuladores e roda:
-#   giochi-retro --instalar /user/.emuladores/retroarch-1.22.2-aarch64-r5.tar.gz
+#   giochi-retro --instalar /user/.emuladores/retroarch-1.22.2-aarch64-r6.tar.gz
 #   giochi-retro --cores
 ```
 
-O pacote é o **r5** (`retroarch-1.22.2-aarch64-r5.tar.gz`, sha256
-`fbfe94324f362a71f71fb795aba863e8c7f34b6f7510c4b60d595f10516b2df5`), que traz
+O pacote é o **r6** (`retroarch-1.22.2-aarch64-r6.tar.gz`, sha256
+`7e76d462064d350b49f7427474e6edad4a6c56762671bf512598d0a485102c73`), que traz
 `video_driver = "glcore"`, `video_context_driver = ""` (o `gl_sdl` herdado
 quebrava o `glcore` do ScummVM com `GLSL 0.00 is not supported`),
 `core_updater_buildbot_url`, `libretro_directory = "/user/retroarch/cores"` e
 `menu_driver = "rgui"`, e foi compilado com `--enable-opengles3_1` (o LRPS2/PS2
-pede contexto OpenGL ES 3.1; o r4 recusava). O `r2` publicado na release do
-sistema (`runtime-retroarch-1.22.2`) ainda tem `video_driver = "kms"`, nome que
-não existe no build — por isso a loja publicou o r4 e depois o r5 na release
-`emuladores-1`. O `--instalar` também escreve o mapa do controle (o índice do
-SDL, não o `jsN` do sysfs — §0.0).
+pede contexto OpenGL ES 3.1; o r4 recusava). O r4 e o r5 saíram na release
+`emuladores-1`; o **r6** (30/12/2026) é a mesma árvore compilada com o toolchain
+ARMv8.0 (`r35s`) e está na release `emuladores-2` — é o que roda no R35S e no
+X55. O `r2` publicado na release do sistema (`runtime-retroarch-1.22.2`) ainda
+tem `video_driver = "kms"`, nome que não existe no build — por isso a loja
+publicou o r4, o r5 e o r6. O `--instalar` também escreve o mapa do controle
+(o índice do SDL, não o `jsN` do sysfs — §0.0).
 
 ### Instalar à mão (sem a loja)
 
 ```bash
-# 1. baixe o -r5 (ou use --arquivo com o tarball local)
+# 1. baixe o -r6 (ou use --arquivo com o tarball local)
 curl -sL -o ra.tar.gz \
-  https://github.com/xtrempkch-droid/GIOCHI-APP/releases/download/emuladores-1/retroarch-1.22.2-aarch64-r5.tar.gz
-sha256sum ra.tar.gz     # fbfe94324f362a71f71fb795aba863e8c7f34b6f7510c4b60d595f10516b2df5
+  https://github.com/xtrempkch-droid/GIOCHI-APP/releases/download/emuladores-2/retroarch-1.22.2-aarch64-r6.tar.gz
+sha256sum ra.tar.gz     # 7e76d462064d350b49f7427474e6edad4a6c56762671bf512598d0a485102c73
 
 # 2. envie e instale com o giochi-retro (ele confere o sha256 ao lado e mapeia o controle)
 scp ra.tar.gz root@10.55.0.2:/user/ra.tar.gz

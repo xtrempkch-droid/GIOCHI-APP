@@ -5,7 +5,8 @@
 > exercitada no X55 porque qualquer modo que não seja RNDIS derruba o próprio
 > SSH que a carrega (detalhe em §3). A **atualização pelo launcher (OTA)** foi
 > implementada em 29/12/2026 chamando o `/usr/bin/giochi-update` do Giochi
-> System (§2); verificada no PC com script falso, **não medida no X55**.
+> System (§2); verificada no PC com script falso e **medida no X55 em
+> 30/12/2026**, incluindo uma instalação real pelo overlay (§2.1).
 
 ## 1. Modo USB em Config › Sistema
 
@@ -178,10 +179,45 @@ absoluto — um segundo caminho divergiria em silêncio.
   overlay, erro de verificação/instalação virando toast, imagem sem
   `giochi-update`, `B` ignorado em `Aplicando` e o resumo da linha em pt/en.
 
-**Não medido no X55:** o `giochi-update --check --json` / `--instalar`
-chamado pelo launcher (o `GIOCHI-APP#16` pede isso depois da implementação), e a
-primeira instalação real pelo fluxo do overlay. O aparelho não foi alcançado
-nesta rodada; o que está provado é o lado do app no PC com script falso.
+### Medido no X55 em 30/12/2026 — imagem 0.1.7.1 (`main-9a78acd`)
+
+O X55 rodava a imagem 0.1.7.1 (com `/usr/bin/giochi-update`) e os binários do
+launcher do commit `8c98ad9` (os do `bin/` do repositório, md5 idêntico).
+Primeiro, com o Wi-Fi conectado por `giochi-net --wifi`, o próprio aparelho
+consultou o GitHub:
+
+```console
+$ giochi-update --status --json
+{"ok":true,"canal":"giochi-os","instalada":"0.1.7.1","disponivel":false,"versao":"0.1.7.1","baixado":false,"arquivo":"","ultima_verificacao":"2026-12-30T06:59:28Z"}
+$ giochi-update --check --json
+{"ok":true,"canal":"giochi-os","instalada":"0.1.7.1","disponivel":false,"versao":"0.1.7.1","commit":"","tamanho_bytes":72314132,"baixado":false,"arquivo":""}
+```
+
+E o launcher, ao subir, chamou o `--status --json` do aplicador (log:
+`atualizacao: canal=giochi-update disponivel=false baixado=false versao=-
+instalada=0.1.7.1`).
+
+Como não havia release mais nova que a 0.1.7.1, o "tem atualização" foi
+produzido apontando `/etc/giochi/os-version` para **0.1.6** (backup em `/user`,
+restaurado/sobrescrito pela imagem no fim). O `--check --json` passou a devolver
+`instalada: "0.1.6"`, `disponivel: true`, `versao: "0.1.7.1"`,
+`tamanho_bytes: 72314132`, `baixado: false`. O launcher foi aberto em
+Config › Sistema com o foco na linha 4 (`--tela sistema --foco conteudo:4`) e
+os botões foram injetados no `Giochi Gamepad` (`/dev/input/event5`):
+
+| passo | medido |
+| --- | --- |
+| `A` na linha 4 | log `atualizacao: verificando o canal (giochi-update --check --json)`; o worker chamou `--check --json` e, como `disponivel && !baixado`, chamou `--baixar` |
+| download | `giochi-powkiddy-x55-0.1.7.1.img.xz` baixado de verdade do GitHub para `/user/.giochi/update/`: **72 314 132 B**, sha256 `93b21a75…` igual ao `system.imageSha256` do `release.json` da v0.1.7.1; o estado gravou `baixado=1` |
+| retorno ao launcher | log `atualizacao: canal=giochi-update disponivel=true baixado=true versao=0.1.7.1 instalada=0.1.6`; o overlay `Overlay::Atualizacao` abriu (captura 720×1280 do overlay) |
+| `A` no overlay | log `atualizacao: confirmado — chamando giochi-update --instalar`; o aplicador conferiu o sha256 de novo, remontou `/` em somente leitura, gravou p1+p2, preservou `/user` e reiniciou (`launcher encerrando`; o aparelho sumiu do SSH e voltou com `uptime` novo) |
+| depois do boot | `/etc/giochi/os-version` = **0.1.7.1**; `estado` com `instalado_em=2026-12-30T07:04:30Z`, `versao_instalada=0.1.7.1`, `disponivel=0`, `baixado=0`, imagem removida; log do launcher `atualizacao: canal=giochi-update disponivel=false baixado=false versao=0.1.7.1 instalada=0.1.7.1`; `/user` preservado (emuladores ARMv8.0, cartões de ROM, configuração) |
+
+**O que não foi medido:** a transição para uma imagem **mais nova** que a
+0.1.7.1 — não existia release nova na data; a instalação acima gravou a própria
+0.1.7.1 oficial por cima de si mesma (o caminho de hash, MBR, p1+p2 e reboot é
+o mesmo). O `--check`/`--baixar`/`--instalar` do aplicador, porém, foram os do
+sistema, sem script falso, pela rede do próprio aparelho.
 
 ## 3. Verificação
 
