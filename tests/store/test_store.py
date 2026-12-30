@@ -754,12 +754,36 @@ class TestCatalogoEmuladores(unittest.TestCase):
             self.assertGreater(item["tamanho_bytes"], 0, item["id"])
             self.assertTrue(item["aviso"], item["id"])
             self.assertIn(item["formato"], emuladores.FORMATOS)
-        # RetroArch vai o r5: o r4 nao aceita o ES 3.1 do LRPS2 (PS2) e o
-        # video_context_driver vazio e' o que impede o gl_sdl de quebrar o
-        # glcore do ScummVM.
+        # RetroArch vai o r6 (a mesma arvore do r5 — ES 3.1 do LRPS2 e
+        # video_context_driver vazio — compilada com o toolchain ARMv8.0, que
+        # roda no R35S e no X55).
         retro = emuladores.resolver(itens, "retroarch")
-        self.assertEqual(retro["versao"], "1.22.2-r5")
-        self.assertEqual(retro["arquivo"], "retroarch-1.22.2-aarch64-r5.tar.gz")
+        self.assertEqual(retro["versao"], "1.22.2-r6")
+        self.assertEqual(retro["arquivo"], "retroarch-1.22.2-aarch64-r6.tar.gz")
+        # Os seis pacotes refeitos para ARMv8.0 (Cortex-A35 do R35S) estao na
+        # release emuladores-2 com sha256/tamanho fixos (#17). Trocar so o
+        # arquivo sem o hash faria o --instalar recusar o pacote baixado.
+        armv8 = {
+            "retroarch": ("1.22.2-r6", "retroarch-1.22.2-aarch64-r6.tar.gz", 6470238,
+                          "7e76d462064d350b49f7427474e6edad4a6c56762671bf512598d0a485102c73"),
+            "ppsspp": ("2.0.1-r3", "ppsspp-2.0.1-aarch64-r3.tar.gz", 22789678,
+                       "77dcc3a28b2eee860885fb76118ef7fc72158fdb0ffa0bd30f0e5f69e0152da0"),
+            "n64": ("r2", "parallel-n64-gles-aarch64-r2.tar.gz", 2423000,
+                    "edc194737f1f80e31f7cd160b3c2de54a2df236f2f7ae627ce2adefe3b52b67a"),
+            "dc": ("r2", "flycast-gles-aarch64-r2.tar.gz", 2702797,
+                   "0166454968689d12948e93fe44c75e9a7285476ce2ef085eba25a6e2aece477f"),
+            "3ds": ("2128.0-alpha1-r2", "azahar-aarch64-r2.tar.gz", 10379835,
+                    "c3bd9c662bbb859dadf491c586338fb2b34f8d14d436bf6e28196751342813df"),
+            "j2me": ("r3", "freej2me-aarch64-r3.tar.gz", 45960674,
+                     "7faf8e287165b44962b5c7605fb17f80dcc6226e59bf7f4b4ba5e5b9bb8d94f2"),
+        }
+        for ident, (versao, arquivo, tamanho, sha) in armv8.items():
+            item = emuladores.resolver(itens, ident)
+            self.assertEqual(item["versao"], versao, ident)
+            self.assertEqual(item["arquivo"], arquivo, ident)
+            self.assertEqual(item["tamanho_bytes"], tamanho, ident)
+            self.assertEqual(item["sha256"], sha, ident)
+            self.assertIn("/releases/download/emuladores-2/" + arquivo, item["url"], ident)
         # Os cores moram no libretro_directory do RetroArch e dependem dele.
         for ident in ("n64", "nds", "nes", "gba", "megadrive", "dc", "scummvm", "ps2", "3ds"):
             item = emuladores.resolver(itens, ident)
